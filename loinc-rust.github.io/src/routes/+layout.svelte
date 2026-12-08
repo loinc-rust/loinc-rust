@@ -5,54 +5,99 @@
 	import { ThemePicker } from '@lilydesignsystem/svelte-theme-picker';
 	import { TextSizePicker } from '@lilydesignsystem/svelte-text-size-picker';
 	import { SharePicker } from '@lilydesignsystem/svelte-share-picker';
+	import LocalePicker from '@lilydesignsystem/svelte-locale-picker';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { shareTargets } from '#lib/share-targets.js';
+	import { content, REPO_URL, SITE_URL } from '#lib/content.js';
+	import { inline } from '#lib/markup.js';
+	import {
+		DEFAULT_LOCALE,
+		isLocale,
+		LOCALES,
+		LOCALE_LABELS,
+		LOCALE_TAGS,
+		localeDir,
+		localePath
+	} from '#lib/locales.js';
 
-	let { children } = $props();
+	let { data, children } = $props();
 
+	const locale = $derived(data.locale);
+	const c = $derived(content(locale));
+	const home = $derived(data.root ? '/' : localePath(locale));
 	const year = new Date().getFullYear();
+
+	// The prerendered HTML already carries the right lang and dir (src/hooks.server.ts);
+	// this keeps them right after client-side navigation to another locale.
+	$effect(() => {
+		document.documentElement.lang = LOCALE_TAGS[locale];
+		document.documentElement.dir = localeDir(locale);
+	});
+
+	// Each locale is a separate prerendered page, so picking one navigates there.
+	function changeLocale(code: string) {
+		if (code !== locale && isLocale(code)) goto(localePath(code));
+	}
 </script>
 
 <svelte:head>
+	<title>{data.title}</title>
 	<link rel="icon" href={favicon} />
+	<link rel="canonical" href={`${SITE_URL}${home}`} />
+	{#each LOCALES as code (code)}
+		<link rel="alternate" hreflang={LOCALE_TAGS[code]} href={`${SITE_URL}${localePath(code)}`} />
+	{/each}
+	<link rel="alternate" hreflang="x-default" href={`${SITE_URL}/`} />
 </svelte:head>
 
-<SkipLink href="#content" label="Skip to content" />
+<SkipLink href="#content" label={c.ui.skip} />
 
-<Header label="Site header">
+<Header label={c.ui.header}>
 	<div class="container">
-		<a class="brand" href="/">
-			loinc-rust <small>LOINC for Rust</small>
+		<a class="brand" href={home}>
+			loinc-rust <small>{c.hero.headline}</small>
 		</a>
 		<div class="header-right">
-			<NavigationMenu label="Primary">
-				<a href="#axes-heading">Six axes</a>
-				<a href="#crates-heading">Crates</a>
-				<a href="#quick-start-heading">Quick start</a>
-				<a href="https://docs.rs/loinc-rust">Docs</a>
-				<a href="https://github.com/loinc-rust/loinc-rust">GitHub</a>
+			<NavigationMenu label={c.ui.nav}>
+				<a href="#axes-heading">{c.nav.axes}</a>
+				<a href="#crates-heading">{c.nav.crates}</a>
+				<a href="#quick-start-heading">{c.nav.quickStart}</a>
+				<a href="https://docs.rs/loinc-rust">{c.nav.docs}</a>
+				<a href={REPO_URL}>GitHub</a>
 			</NavigationMenu>
 			<div class="header-utilities">
+				<LocalePicker
+					label={c.ui.language}
+					locales={[...LOCALES]}
+					value={locale}
+					defaultValue={DEFAULT_LOCALE}
+					localeLabels={LOCALE_LABELS}
+					onChange={changeLocale}
+				/>
 				<ThemePicker
-					label="Color theme"
+					label={c.ui.theme}
 					themesUrl="/themes"
 					themes={['light', 'dark']}
+					themeLabels={c.ui.themes}
+					systemLabel={c.ui.system}
 					detectFromSystem
 					storageKey="loinc-rust-theme"
 				/>
 				<TextSizePicker
-					label="Text size"
+					label={c.ui.textSize}
 					sizes={['small', 'medium', 'large', 'x-large']}
+					sizeLabels={c.ui.sizes}
 					storageKey="loinc-rust-text-size"
 				/>
 				<SharePicker
-					label="Share this page"
+					label={c.ui.share}
 					url={page.url.href}
-					title={page.data.title}
+					title={data.title}
 					targets={shareTargets}
-					copyLabel="Copy link"
-					copiedLabel="Link copied"
-					copyFailedLabel="Couldn't copy link"
+					copyLabel={c.ui.copy}
+					copiedLabel={c.ui.copied}
+					copyFailedLabel={c.ui.copyFailed}
 				/>
 			</div>
 		</div>
@@ -61,25 +106,13 @@
 
 {@render children()}
 
-<Footer label="Site footer">
+<Footer label={c.ui.footer}>
 	<div class="container">
 		<p>
 			© {year}
 			<a href="https://github.com/loinc-rust">loinc-rust</a>
-			· Code licensed
-			<a
-				href="https://github.com/loinc-rust/loinc-rust/blob/main/loinc-rust.github.io/LICENSE"
-				>Apache-2.0</a
-			>
-			· Built with
-			<a href="https://svelte.dev">SvelteKit</a>
-			and the
-			<a href="https://lilydesignsystem.github.io/">Lily Design System</a>
+			· {@html inline(c.footer.credits)}
 		</p>
-		<p>
-			LOINC® is a registered United States trademark of Regenstrief Institute, Inc. This project is an independent work: it is not affiliated with, endorsed by, or certified by Regenstrief Institute, and it ships no LOINC content. LOINC content is copyright © Regenstrief Institute, Inc. and the LOINC Committee,
-			available at no cost under the
-			<a href="https://loinc.org/license/">LOINC license</a>.
-		</p>
+		<p>{@html inline(c.footer.trademark)}</p>
 	</div>
 </Footer>

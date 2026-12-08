@@ -11,6 +11,9 @@ importers:
       '@lilydesignsystem/svelte-headless':
         specifier: ^0.13.1
         version: 0.13.1(svelte@5.60.2)
+      '@lilydesignsystem/svelte-locale-picker':
+        specifier: ^0.3.3
+        version: 0.3.3(@lilydesignsystem/svelte-headless@0.13.1(svelte@5.60.2))(svelte@5.60.2)
       '@lilydesignsystem/svelte-share-picker':
         specifier: ^0.3.2
         version: 0.3.2(@lilydesignsystem/svelte-headless@0.13.1(svelte@5.60.2))(svelte@5.60.2)
@@ -64,6 +67,13 @@ packages:
     resolution: {integrity: sha512-Ye3CIn6zAiFSFPlgxtwnYW6oud/nhDknL2SxusEsokMy6zusWFNc5TtMrtKkOhR7HwwvoXv7OlKQyoXMHONlTQ==}
     engines: {node: '>=26'}
     peerDependencies:
+      svelte: ^5.0.0
+
+  '@lilydesignsystem/svelte-locale-picker@0.3.3':
+    resolution: {integrity: sha512-qD7K1K/4nMvebHHVydHisiYGUQRETqFfF3QjQ6CvckQ5nObrzKZRvQRFjYp0Wut+z+rQZy4HCBrmvd0vmFja2Q==}
+    engines: {node: '>=26'}
+    peerDependencies:
+      '@lilydesignsystem/svelte-headless': '>=0.4.0 <1.0.0'
       svelte: ^5.0.0
 
   '@lilydesignsystem/svelte-share-picker@0.3.2':
@@ -546,6 +556,11 @@ snapshots:
   '@lilydesignsystem/svelte-headless@0.13.1(svelte@5.60.2)':
     dependencies:
       aria-query: 5.3.2
+      svelte: 5.60.2
+
+  '@lilydesignsystem/svelte-locale-picker@0.3.3(@lilydesignsystem/svelte-headless@0.13.1(svelte@5.60.2))(svelte@5.60.2)':
+    dependencies:
+      '@lilydesignsystem/svelte-headless': 0.13.1(svelte@5.60.2)
       svelte: 5.60.2
 
   '@lilydesignsystem/svelte-share-picker@0.3.2(@lilydesignsystem/svelte-headless@0.13.1(svelte@5.60.2))(svelte@5.60.2)':

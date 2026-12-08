@@ -207,7 +207,7 @@ section + section {
 .skip-link {
 	position: absolute;
 	top: -3rem;
-	left: var(--space-4);
+	inset-inline-start: var(--space-4);
 	background: var(--color-primary);
 	color: var(--color-primary-contrast);
 	padding: var(--space-2) var(--space-4);
@@ -284,12 +284,14 @@ section + section {
 
 /* ---------- Theme / text-size / share pickers ---------- */
 
+.locale-picker,
 .theme-picker,
 .text-size-picker,
 .share-picker {
 	position: relative;
 }
 
+.locale-picker-button,
 .theme-picker-button,
 .text-size-picker-button,
 .share-picker-button {
@@ -307,6 +309,7 @@ section + section {
 	cursor: pointer;
 }
 
+.locale-picker-button:hover,
 .theme-picker-button:hover,
 .text-size-picker-button:hover,
 .share-picker-button:hover {
@@ -314,12 +317,13 @@ section + section {
 	color: var(--color-primary);
 }
 
+.locale-picker-list,
 .theme-picker-list,
 .text-size-picker-list,
 .share-picker-list {
 	position: absolute;
 	top: calc(100% + var(--space-2));
-	right: 0;
+	inset-inline-end: 0;
 	z-index: 50;
 	min-width: 9rem;
 	margin: 0;
@@ -331,12 +335,14 @@ section + section {
 	box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
 }
 
+.locale-picker-list[hidden],
 .theme-picker-list[hidden],
 .text-size-picker-list[hidden],
 .share-picker-list[hidden] {
 	display: none;
 }
 
+.locale-picker-option,
 .theme-picker-option,
 .text-size-picker-option {
 	padding: var(--space-2) var(--space-3);
@@ -345,25 +351,29 @@ section + section {
 	cursor: pointer;
 }
 
+.locale-picker-option:hover,
 .theme-picker-option:hover,
 .text-size-picker-option:hover,
+.locale-picker-option[data-active],
 .theme-picker-option[data-active],
 .text-size-picker-option[data-active] {
 	background: var(--color-surface);
 }
 
+.locale-picker-option[aria-selected='true'],
 .theme-picker-option[aria-selected='true'],
 .text-size-picker-option[aria-selected='true'] {
 	color: var(--color-primary);
 	font-weight: 600;
 }
 
+.locale-picker-tooltip,
 .theme-picker-tooltip,
 .text-size-picker-tooltip,
 .share-picker-tooltip {
 	position: absolute;
 	top: calc(100% + var(--space-2));
-	right: 0;
+	inset-inline-end: 0;
 	z-index: 40;
 	padding: var(--space-1) var(--space-2);
 	white-space: nowrap;
@@ -387,7 +397,7 @@ section + section {
 	background: none;
 	color: var(--color-text);
 	font: inherit;
-	text-align: left;
+	text-align: start;
 	text-decoration: none;
 	cursor: pointer;
 }
@@ -655,7 +665,7 @@ pre.code-block {
 }
 
 .data-table caption {
-	text-align: left;
+	text-align: start;
 	color: var(--color-text-muted);
 	margin-bottom: var(--space-2);
 	font-size: 0.85rem;
@@ -663,7 +673,7 @@ pre.code-block {
 
 .data-table-th,
 .data-table-td {
-	text-align: left;
+	text-align: start;
 	padding: var(--space-3) var(--space-4);
 	border-bottom: 1px solid var(--color-border);
 	vertical-align: top;
@@ -688,4 +698,36 @@ pre.code-block {
 
 .table-scroll {
 	overflow-x: auto;
+}
+
+/* ---------- Locales ---------- */
+
+/* The locale list is longer than the other pickers' lists. */
+.locale-picker-list {
+	min-width: 14rem;
+	max-height: 70vh;
+	overflow-y: auto;
+}
+
+.hero-headline .hero-subheadline {
+	color: var(--color-text);
+	font-size: 1.35rem;
+	font-weight: 600;
+}
+
+.hero-headline .hero-translations {
+	font-size: 1rem;
+}
+
+/* Code and LOINC names read left to right inside right-to-left text. */
+code {
+	unicode-bidi: isolate;
+}
+
+.draft-notice {
+	padding-block: var(--space-5) 0;
+}
+
+.draft-notice + section {
+	border-top: none;
 }

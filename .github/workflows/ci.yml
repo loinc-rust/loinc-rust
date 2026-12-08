@@ -52,5 +52,6 @@ jobs:
           cache-dependency-path: loinc-rust.github.io/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm run gen:crates ..
+      - run: pnpm run check:locales
       - run: pnpm run check
       - run: pnpm run build

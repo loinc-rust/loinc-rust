@@ -1,4 +1,4 @@
-import generated from './generated/crates.json';
+import generated from './generated/crates.json' with { type: 'json' };
 
 export type Crate = { name: string; path: string; purpose: string };
 

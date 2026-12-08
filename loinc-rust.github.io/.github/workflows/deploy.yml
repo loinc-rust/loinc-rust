@@ -45,6 +45,9 @@ jobs:
       - name: Generate crates table
         run: pnpm run gen:crates .monorepo
 
+      - name: Check translations
+        run: pnpm run check:locales
+
       - name: Check
         run: pnpm run check
 

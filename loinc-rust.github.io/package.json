@@ -14,10 +14,13 @@
 		"prepare": "node scripts/gen-crates.js && (svelte-kit sync || echo '')",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"gen:crates": "node scripts/gen-crates.js"
+		"gen:crates": "node scripts/gen-crates.js",
+		"locales": "node scripts/locales.ts",
+		"check:locales": "node scripts/locales.ts --check"
 	},
 	"devDependencies": {
 		"@lilydesignsystem/svelte-headless": "^0.13.1",
+		"@lilydesignsystem/svelte-locale-picker": "^0.3.3",
 		"@lilydesignsystem/svelte-share-picker": "^0.3.2",
 		"@lilydesignsystem/svelte-text-size-picker": "^0.3.2",
 		"@lilydesignsystem/svelte-theme-picker": "^0.6.0",
