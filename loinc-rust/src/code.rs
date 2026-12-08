@@ -13,7 +13,22 @@ pub const MAX_ITEM: u32 = 9_999_999;
 /// Published codes whose check digit does not match spec/01 rule 4, as
 /// `(item, check digit)`, from LOINC Users' Guide Appendix C.1. Only
 /// release-aware parsing accepts them (spec/01 rule 7).
-const PUBLISHED_EXCEPTIONS: [(u32, u8); 1] = [(11_491, 6)];
+const PUBLISHED_EXCEPTIONS: [(u32, u8); 14] = [
+    (5_895, 7),
+    (5_896, 5),
+    (5_897, 3),
+    (5_928, 1),
+    (6_028, 3),
+    (6_415, 5),
+    (6_580, 7),
+    (6_645, 7),
+    (6_646, 5),
+    (6_647, 3),
+    (6_648, 1),
+    (6_649, 9),
+    (11_491, 6),
+    (11_501, 6),
+];
 
 /// Entry `d` is the digit sum of `2 * d` (spec/01 rule 4, step 2).
 const DOUBLED_DIGIT_SUM: [u32; 10] = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
@@ -423,6 +438,33 @@ mod tests {
         // spec/01 rule 6: same item, ordered by check digit.
         assert!(published < computed);
         assert_eq!(LoincCode::parse_published("11491-8"), Ok(computed));
+    }
+
+    #[test]
+    fn every_appendix_c1_code_is_a_release_only_exception() {
+        // spec/01 rule 7: LOINC Users' Guide Appendix C.1 lists 14 codes.
+        let appendix = [
+            "11491-6", "11501-6", "5895-7", "5896-5", "5897-3", "5928-1", "6028-3", "6415-5",
+            "6580-7", "6645-7", "6646-5", "6647-3", "6648-1", "6649-9",
+        ];
+        assert_eq!(PUBLISHED_EXCEPTIONS.len(), appendix.len());
+        for s in appendix {
+            assert!(
+                matches!(
+                    LoincCode::parse(s),
+                    Err(CodeError::CheckDigitMismatch { .. })
+                ),
+                "{s} should fail strict parsing"
+            );
+            let code = LoincCode::parse_published(s).unwrap();
+            assert_eq!(code.to_string(), s);
+            assert!(code.is_published_exception());
+            assert!(!code.has_valid_check_digit());
+            // The computed spelling is a different, valid code.
+            let computed = LoincCode::from_item(code.item()).unwrap();
+            assert_ne!(computed, code);
+            assert!(!computed.is_published_exception());
+        }
     }
 
     #[test]
