@@ -1,0 +1,14 @@
+# spec
+
+Project-local rules for the `loinc-rust` crate. Code and doc comments cite them as
+`spec/NN rule M`. When behavior changes, change the spec first.
+
+Sources: the LOINC Users' Guide and the LOINC table file format, both from
+<https://loinc.org>.
+
+1. [`01-loinc-code.md`](01-loinc-code.md): term codes and the mod-10 check digit
+2. [`02-prefixed-code.md`](02-prefixed-code.md): LP / LA / LL / LG codes
+3. [`03-parts.md`](03-parts.md): the six axes and fully specified names
+4. [`04-term.md`](04-term.md): term fields, status, and class type
+5. [`05-loinc-table.md`](05-loinc-table.md): reading `Loinc.csv`
+6. [`06-store.md`](06-store.md): the in-memory store

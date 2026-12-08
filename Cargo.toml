@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = [
+    "loinc-rust",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/loinc-rust/loinc-rust"
+homepage = "https://loinc-rust.github.io"
+keywords = ["loinc", "healthcare", "terminology", "laboratory", "fhir"]
+categories = ["science", "parser-implementations"]
+authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Checked-arithmetic, conversion, float, panic, placeholder, and lint-exception
+# guards, matching the sibling snomed-rust workspace.
+[workspace.lints.clippy]
+arithmetic_side_effects = "deny"
+integer_division = "deny"
+modulo_arithmetic = "deny"
+as_conversions = "deny"
+cast_lossless = "deny"
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_precision_loss = "deny"
+cast_sign_loss = "deny"
+checked_conversions = "deny"
+float_arithmetic = "deny"
+float_cmp = "deny"
+lossy_float_literal = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+overflow-checks = true

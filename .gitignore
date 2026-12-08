@@ -1,0 +1,12 @@
+/target
+Cargo.lock
+*.zip
+
+# LOINC release content is distributed by Regenstrief under its own license.
+# Download it yourself from https://loinc.org/downloads/ — never commit it.
+/data/
+Loinc.csv
+LoincTable*/
+AccessoryFiles/
+
+.DS_Store

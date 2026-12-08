@@ -1,0 +1,36 @@
+{
+	"name": "loinc-rust.github.io",
+	"private": true,
+	"version": "0.0.1",
+	"type": "module",
+	"packageManager": "pnpm@11.0.8",
+	"engines": {
+		"node": "=26"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"prepare": "node scripts/gen-crates.js && (svelte-kit sync || echo '')",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"gen:crates": "node scripts/gen-crates.js"
+	},
+	"devDependencies": {
+		"@lilydesignsystem/svelte-headless": "^0.13.1",
+		"@lilydesignsystem/svelte-share-picker": "^0.3.2",
+		"@lilydesignsystem/svelte-text-size-picker": "^0.3.2",
+		"@lilydesignsystem/svelte-theme-picker": "^0.6.0",
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"svelte": "^5.60.2",
+		"svelte-check": "^4.7.9",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.1"
+	},
+	"imports": {
+		"#lib": "./src/lib/index.js",
+		"#lib/*": "./src/lib/*"
+	}
+}

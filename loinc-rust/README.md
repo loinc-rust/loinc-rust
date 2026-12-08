@@ -1,0 +1,56 @@
+# loinc-rust
+
+LOINC® for Rust: identifiers and names for laboratory tests, clinical
+observations, and documents.
+
+- **`LoincCode`**: term codes such as `8480-6` (systolic blood pressure),
+  parsed and validated with the LOINC mod-10 check digit, or built from an
+  item number with `LoincCode::from_item`.
+- **`PrefixedCode`**: part (`LP`), answer (`LA`), answer list (`LL`), and
+  group (`LG`) codes.
+- **`Parts` / `Axis` / `Scale`**: the six axes (component, property, time,
+  system, scale, method) and fully specified names such as
+  `Glucose:MCnc:Pt:Ser/Plas:Qn`.
+- **`LoincTerm`**: one LOINC table row, with `Status` and `ClassType`.
+- **`LoincTableReader`**: streams terms from `Loinc.csv`, finding columns
+  by header name, with line-numbered errors.
+- **`LoincStore`**: in-memory, code-ordered lookup, axis and class filters,
+  and case-insensitive multi-word search over names and synonyms.
+
+No dependencies outside the Rust standard library. No `unsafe`.
+
+## Example
+
+```rust
+use loinc_rust::prelude::*;
+
+let code: LoincCode = "2345-7".parse()?; // Glucose [Mass/volume] in Serum or Plasma
+assert_eq!(code.item(), 2345);
+assert!("2345-6".parse::<LoincCode>().is_err()); // wrong check digit
+
+let file = std::io::BufReader::new(std::fs::File::open("Loinc.csv")?);
+let store = LoincStore::from_reader(file)?;
+for term in store.search("glucose serum") {
+    println!("{} {}", term.code, term.long_common_name);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Try it on a real table: `cargo run --example lookup -- Loinc.csv 8480-6`.
+
+## Getting LOINC data
+
+This crate ships no LOINC content. Download the LOINC table (free, with an
+account) from <https://loinc.org/downloads/>; `Loinc.csv` is in its
+`LoincTable/` directory.
+
+## License
+
+Code: MIT OR Apache-2.0, at your option.
+
+LOINC® is a registered United States trademark of Regenstrief Institute,
+Inc. This project is an independent work: it is not affiliated with,
+endorsed by, or certified by Regenstrief Institute, and it ships no LOINC
+content. LOINC content is copyright © Regenstrief Institute, Inc. and the
+LOINC Committee, available at no cost under the license at
+<https://loinc.org/license>.

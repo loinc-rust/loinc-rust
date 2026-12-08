@@ -1,0 +1,205 @@
+//! Integration tests: read a hand-written LOINC table and query it.
+//!
+//! The rows below are a few well-known terms, abridged and hand-typed for
+//! testing. This material contains content from LOINC (https://loinc.org).
+//! LOINC is copyright © Regenstrief Institute, Inc. and the Logical
+//! Observation Identifiers Names and Codes (LOINC) Committee and is available
+//! at no cost under the license at https://loinc.org/license. LOINC® is a
+//! registered United States trademark of Regenstrief Institute, Inc.
+
+#![expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "test helpers outside #[test] functions may panic on a broken fixture"
+)]
+
+use loinc_rust::FieldError;
+use loinc_rust::prelude::*;
+
+/// Columns deliberately out of release order, with an extra column, to
+/// exercise lookup by header name (spec/05 rule 4).
+const TABLE: &str = "\u{feff}\"LOINC_NUM\",\"COMPONENT\",\"PROPERTY\",\"TIME_ASPCT\",\"SYSTEM\",\"SCALE_TYP\",\"METHOD_TYP\",\"CLASS\",\"VersionLastChanged\",\"STATUS\",\"CLASSTYPE\",\"SHORTNAME\",\"LONG_COMMON_NAME\",\"RELATEDNAMES2\",\"EXAMPLE_UCUM_UNITS\",\"ORDER_OBS\",\"DisplayName\"\r
+\"8480-6\",\"Intravascular systolic\",\"Pres\",\"Pt\",\"Arterial system\",\"Qn\",\"\",\"BP.ATOM\",\"2.48\",\"ACTIVE\",\"2\",\"BP sys\",\"Systolic blood pressure\",\"Blood pressure; Pressure; Systolic; SBP\",\"mm[Hg]\",\"Observation\",\"BP systolic\"\r
+\"8462-4\",\"Intravascular diastolic\",\"Pres\",\"Pt\",\"Arterial system\",\"Qn\",\"\",\"BP.ATOM\",\"2.48\",\"ACTIVE\",\"2\",\"BP dias\",\"Diastolic blood pressure\",\"Blood pressure; Pressure; Diastolic; DBP\",\"mm[Hg]\",\"Observation\",\"BP diastolic\"\r
+\"2345-7\",\"Glucose\",\"MCnc\",\"Pt\",\"Ser/Plas\",\"Qn\",\"\",\"CHEM\",\"2.74\",\"ACTIVE\",\"1\",\"Glucose SerPl-mCnc\",\"Glucose [Mass/volume] in Serum or Plasma\",\"Gluc; Glu; Serum, plasma\",\"mg/dL\",\"Both\",\"\"\r
+\"718-7\",\"Hemoglobin\",\"MCnc\",\"Pt\",\"Bld\",\"Qn\",\"\",\"HEM/BC\",\"2.73\",\"ACTIVE\",\"1\",\"Hgb Bld-mCnc\",\"Hemoglobin [Mass/volume] in Blood\",\"Haemoglobin; HGB\",\"g/dL\",\"Both\",\"Hemoglobin\"\r
+\"8867-4\",\"Heart rate\",\"NRat\",\"Pt\",\"XXX\",\"Qn\",\"\",\"HRTRATE.ATOM\",\"2.48\",\"ACTIVE\",\"2\",\"Heart rate\",\"Heart rate\",\"Pulse; \"\"HR\"\"\",\"{beats}/min\",\"Both\",\"\"\r
+\"5792-7\",\"Glucose\",\"MCnc\",\"Pt\",\"Urine\",\"Qn\",\"Test strip\",\"UA\",\"2.73\",\"DISCOURAGED\",\"1\",\"Glucose Ur Strip-mCnc\",\"Glucose [Mass/volume] in Urine by Test strip\",\"\",\"mg/dL\",\"Both\",\"\"\r
+\r
+";
+
+fn store() -> LoincStore {
+    LoincStore::from_reader(TABLE.as_bytes()).expect("fixture loads")
+}
+
+#[test]
+fn loads_every_row() {
+    let store = store();
+    assert_eq!(store.len(), 6);
+    let codes: Vec<String> = store.iter().map(|t| t.code.to_string()).collect();
+    // Numeric code order, not string order (spec/01 rule 6, spec/06 rule 1).
+    assert_eq!(
+        codes,
+        ["718-7", "2345-7", "5792-7", "8462-4", "8480-6", "8867-4"]
+    );
+}
+
+#[test]
+fn reads_each_field() {
+    let store = store();
+    let t = store.get_str("2345-7").expect("glucose");
+    assert_eq!(t.fully_specified_name(), "Glucose:MCnc:Pt:Ser/Plas:Qn");
+    assert_eq!(t.class, "CHEM");
+    assert_eq!(t.class_type, ClassType::Laboratory);
+    assert_eq!(t.status, Status::Active);
+    assert_eq!(t.short_name.as_deref(), Some("Glucose SerPl-mCnc"));
+    assert_eq!(t.display_name, None);
+    assert_eq!(t.consumer_name, None);
+    assert_eq!(t.name(), "Glucose [Mass/volume] in Serum or Plasma");
+    assert_eq!(t.example_ucum_units.as_deref(), Some("mg/dL"));
+    assert_eq!(t.related_names, ["Gluc", "Glu", "Serum, plasma"]);
+
+    let bp = store.get_str("8480-6").expect("systolic");
+    assert_eq!(bp.class_type, ClassType::Clinical);
+    assert_eq!(bp.name(), "BP systolic");
+    assert_eq!(bp.parts.method, None);
+
+    let urine = store.get_str("5792-7").expect("urine glucose");
+    assert_eq!(urine.parts.method.as_deref(), Some("Test strip"));
+    assert!(!urine.is_active());
+    assert!(urine.related_names.is_empty());
+
+    let hr = store.get_str("8867-4").expect("heart rate");
+    assert_eq!(hr.related_names, ["Pulse", "\"HR\""]);
+}
+
+#[test]
+fn search_matches_all_words_case_insensitively() {
+    let store = store();
+    let codes =
+        |q: &str| -> Vec<String> { store.search(q).iter().map(|t| t.code.to_string()).collect() };
+    assert_eq!(codes("glucose"), ["2345-7", "5792-7"]);
+    assert_eq!(codes("GLUCOSE urine"), ["5792-7"]);
+    assert_eq!(codes("blood pressure"), ["8462-4", "8480-6"]);
+    assert_eq!(codes("haemoglobin"), ["718-7"]);
+    assert_eq!(codes("8480-6"), ["8480-6"]);
+    assert!(codes("   ").is_empty());
+    assert!(codes("cholesterol").is_empty());
+}
+
+#[test]
+fn filters_by_axis_and_class() {
+    let store = store();
+    let codes = |terms: Vec<&LoincTerm>| -> Vec<String> {
+        terms.iter().map(|t| t.code.to_string()).collect()
+    };
+    assert_eq!(codes(store.with_part(Axis::System, "bld")), ["718-7"]);
+    assert_eq!(
+        codes(store.with_part(Axis::Property, "Pres")),
+        ["8462-4", "8480-6"]
+    );
+    assert_eq!(
+        codes(store.with_part(Axis::Method, "test strip")),
+        ["5792-7"]
+    );
+    assert_eq!(store.with_part(Axis::Method, "").len(), 5);
+    assert_eq!(store.with_part(Axis::Scale, "Qn").len(), 6);
+    assert_eq!(codes(store.in_class("chem")), ["2345-7"]);
+    assert!(store.get_str("8480-5").is_none());
+    assert!(store.get(LoincCode::from_item(1).unwrap()).is_none());
+}
+
+#[test]
+fn store_collects_and_replaces() {
+    let terms: Vec<LoincTerm> = store().iter().cloned().collect();
+    let mut rebuilt: LoincStore = terms.iter().cloned().collect();
+    assert_eq!(rebuilt, store());
+    let mut changed = terms[0].clone();
+    changed.class = "OTHER".to_owned();
+    assert_eq!(rebuilt.insert(changed), Some(terms[0].clone()));
+    assert!(!rebuilt.is_empty());
+    assert!(LoincStore::new().is_empty());
+}
+
+const HEADER: &str = "LOINC_NUM,COMPONENT,PROPERTY,TIME_ASPCT,SYSTEM,SCALE_TYP,METHOD_TYP,CLASS,CLASSTYPE,STATUS,LONG_COMMON_NAME\n";
+
+fn first_error(rows: &str) -> TableError {
+    let text = format!("{HEADER}{rows}");
+    LoincStore::from_reader(text.as_bytes()).unwrap_err()
+}
+
+#[test]
+fn row_errors_name_line_and_column() {
+    match first_error("8480-5,a,b,c,d,Qn,,X,2,ACTIVE,n\n") {
+        TableError::Field {
+            line: 2,
+            column: "LOINC_NUM",
+            error:
+                FieldError::Code(CodeError::CheckDigitMismatch {
+                    expected: 6,
+                    found: 5,
+                }),
+        } => {}
+        other => panic!("{other:?}"),
+    }
+    match first_error("8480-6,a,b,c,d,Quantity,,X,2,ACTIVE,n\n") {
+        TableError::Field {
+            column: "SCALE_TYP",
+            error: FieldError::Value(_),
+            ..
+        } => {}
+        other => panic!("{other:?}"),
+    }
+    match first_error("8480-6,a,b,c,d,Qn,,X,9,ACTIVE,n\n") {
+        TableError::Field {
+            column: "CLASSTYPE",
+            ..
+        } => {}
+        other => panic!("{other:?}"),
+    }
+    match first_error("8480-6,a,b,c,d,Qn,,X,2,RETIRED,n\n") {
+        TableError::Field {
+            column: "STATUS", ..
+        } => {}
+        other => panic!("{other:?}"),
+    }
+    let err = first_error("8480-6, ,b,c,d,Qn,,X,2,ACTIVE,n\n");
+    assert_eq!(
+        err.to_string(),
+        "line 2: COMPONENT: required value is empty"
+    );
+    let err = first_error("8480-6,a,b\n");
+    assert_eq!(err.to_string(), "line 2: 3 fields, expected 11");
+    let err = first_error("8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n");
+    assert_eq!(err.to_string(), "line 3: duplicate code 8480-6");
+    let err = first_error("\"8480-6,a\n");
+    assert_eq!(err.to_string(), "line 2: quoted field is never closed");
+    assert!(std::error::Error::source(&err).is_some());
+}
+
+#[test]
+fn header_errors() {
+    assert!(matches!(
+        LoincTableReader::new(&b""[..]),
+        Err(TableError::MissingHeader)
+    ));
+    match LoincTableReader::new(&b"LOINC_NUM,COMPONENT\n"[..]) {
+        Err(e @ TableError::MissingColumn { name: "PROPERTY" }) => {
+            assert_eq!(
+                e.to_string(),
+                "the LOINC table header has no PROPERTY column"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn reader_continues_past_bad_rows() {
+    let text = format!("{HEADER}bad,a,b,c,d,Qn,,X,2,ACTIVE,n\n718-7,a,b,c,d,Qn,,X,1,ACTIVE,n\n");
+    let mut reader = LoincTableReader::new(text.as_bytes()).unwrap();
+    assert!(reader.next().unwrap().is_err());
+    assert_eq!(reader.next().unwrap().unwrap().code.to_string(), "718-7");
+    assert_eq!(reader.line(), 3);
+    assert!(reader.next().is_none());
+}
