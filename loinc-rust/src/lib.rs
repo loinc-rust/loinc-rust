@@ -20,6 +20,8 @@
 //!   `Loinc.csv` release file (`spec/05-loinc-table.md`).
 //! - [`LoincStore`]: an in-memory, code-ordered term store with lookup,
 //!   axis filters, and text search (`spec/06-store.md`).
+//! - [`PartReader`] and [`PartLinkReader`]: streaming readers for the Part
+//!   file and its primary term links (`spec/07-part-file.md`).
 //!
 //! This crate has no dependencies outside the Rust standard library, and it
 //! ships no LOINC content: download the LOINC table from <https://loinc.org>.
@@ -55,6 +57,7 @@
 pub mod class_type;
 pub mod code;
 pub mod csv;
+pub mod part_file;
 pub mod parts;
 pub mod prefixed;
 pub mod scale;
@@ -66,6 +69,7 @@ pub mod unknown;
 
 pub use class_type::ClassType;
 pub use code::{CodeError, LoincCode};
+pub use part_file::{LoincPart, PartLink, PartLinkReader, PartReader};
 pub use parts::{Axis, Parts, PartsError};
 pub use prefixed::{CodePrefix, PrefixedCode};
 pub use scale::Scale;
@@ -78,7 +82,8 @@ pub use unknown::UnknownValue;
 /// The types most programs need, for `use loinc_rust::prelude::*`.
 pub mod prelude {
     pub use crate::{
-        Axis, ClassType, CodeError, CodePrefix, LoincCode, LoincStore, LoincTableReader, LoincTerm,
-        Parts, PrefixedCode, Scale, Status, TableError,
+        Axis, ClassType, CodeError, CodePrefix, LoincCode, LoincPart, LoincStore, LoincTableReader,
+        LoincTerm, PartLink, PartLinkReader, PartReader, Parts, PrefixedCode, Scale, Status,
+        TableError,
     };
 }

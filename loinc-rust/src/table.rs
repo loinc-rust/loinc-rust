@@ -4,6 +4,7 @@
 use crate::code::{CodeError, LoincCode};
 use crate::csv::{CsvError, CsvReader, CsvRecord};
 use crate::parts::Parts;
+use crate::prefixed::CodePrefix;
 use crate::term::{LoincTerm, split_related_names};
 use crate::unknown::UnknownValue;
 use std::error::Error;
@@ -66,6 +67,14 @@ pub enum FieldError {
     Code(CodeError),
     /// A coded column held an unknown value.
     Value(UnknownValue),
+    /// A prefixed code with the wrong prefix, such as an `LA` code where an
+    /// `LP` code belongs (spec/07 rule 5).
+    WrongPrefix {
+        /// The prefix the column requires.
+        expected: CodePrefix,
+        /// The prefix the value had.
+        found: CodePrefix,
+    },
 }
 
 impl fmt::Display for FieldError {
@@ -74,6 +83,9 @@ impl fmt::Display for FieldError {
             Self::Empty => f.write_str("required value is empty"),
             Self::Code(e) => e.fmt(f),
             Self::Value(e) => e.fmt(f),
+            Self::WrongPrefix { expected, found } => {
+                write!(f, "expected an {expected} code, found an {found} code")
+            }
         }
     }
 }

@@ -12,3 +12,4 @@ Sources: the LOINC Users' Guide and the LOINC table file format, both from
 4. [`04-term.md`](04-term.md): term fields, status, and class type
 5. [`05-loinc-table.md`](05-loinc-table.md): reading `Loinc.csv`
 6. [`06-store.md`](06-store.md): the in-memory store
+7. [`07-part-file.md`](07-part-file.md): reading `Part.csv` and `LoincPartLink_Primary.csv`
