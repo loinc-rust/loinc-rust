@@ -25,7 +25,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     eprintln!("loaded {} terms from {path}", store.len());
 
     let terms: Vec<&LoincTerm> = match query.as_slice() {
-        [one] if LoincCode::is_valid(one) => store.get_str(one).into_iter().collect(),
+        [one] if LoincCode::parse_published(one).is_ok() => {
+            store.get_str(one).into_iter().collect()
+        }
         words => store.search(&words.join(" ")),
     };
     for term in terms {

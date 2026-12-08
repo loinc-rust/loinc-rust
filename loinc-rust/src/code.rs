@@ -10,6 +10,11 @@ pub const MAX_ITEM_DIGITS: usize = 7;
 /// The largest item number with at most [`MAX_ITEM_DIGITS`] digits.
 pub const MAX_ITEM: u32 = 9_999_999;
 
+/// Published codes whose check digit does not match spec/01 rule 4, as
+/// `(item, check digit)`, from LOINC Users' Guide Appendix C.1. Only
+/// release-aware parsing accepts them (spec/01 rule 7).
+const PUBLISHED_EXCEPTIONS: [(u32, u8); 1] = [(11_491, 6)];
+
 /// Entry `d` is the digit sum of `2 * d` (spec/01 rule 4, step 2).
 const DOUBLED_DIGIT_SUM: [u32; 10] = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
 
@@ -20,8 +25,11 @@ const COMPLEMENT: [u8; 10] = [0, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 /// A LOINC term code such as `8480-6`: an item number, a hyphen, and a
 /// mod-10 check digit (spec/01).
 ///
-/// A `LoincCode` value always has a valid check digit. Codes order by item
-/// number, so sorted output is in numeric, not string, order (spec/01 rule 6).
+/// A `LoincCode` value has a valid check digit, unless it came from
+/// [`LoincCode::parse_published`] and is one of the published exceptions
+/// (spec/01 rule 7); [`LoincCode::has_valid_check_digit`] tells them apart.
+/// Codes order by item number, then check digit, so sorted output is in
+/// numeric, not string, order (spec/01 rule 6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LoincCode {
     item: u32,
@@ -194,6 +202,40 @@ impl LoincCode {
         Ok(Self { item, check: found })
     }
 
+    /// Parse a code as it appears in a LOINC release: like [`Self::parse`],
+    /// but also accepting, exactly as written, the published codes whose
+    /// check digit does not match (spec/01 rule 7), such as `11491-6`.
+    ///
+    /// # Errors
+    ///
+    /// See [`CodeError`]. Any check-digit mismatch not on the published list
+    /// is still [`CodeError::CheckDigitMismatch`].
+    pub fn parse_published(s: &str) -> Result<Self, CodeError> {
+        match Self::parse(s) {
+            Err(CodeError::CheckDigitMismatch { expected, found }) => s
+                .split_once('-')
+                .and_then(|(item, _)| item.parse::<u32>().ok())
+                .filter(|&item| PUBLISHED_EXCEPTIONS.contains(&(item, found)))
+                .map(|item| Self { item, check: found })
+                .ok_or(CodeError::CheckDigitMismatch { expected, found }),
+            other => other,
+        }
+    }
+
+    /// Whether the check digit matches the item number (spec/01 rule 4).
+    /// False only for the published exceptions (spec/01 rule 7).
+    #[must_use]
+    pub fn has_valid_check_digit(self) -> bool {
+        check_digit(&self.item.to_string()) == Ok(self.check)
+    }
+
+    /// Whether this is one of the published codes whose check digit does not
+    /// match (spec/01 rule 7).
+    #[must_use]
+    pub fn is_published_exception(self) -> bool {
+        PUBLISHED_EXCEPTIONS.contains(&(self.item, self.check))
+    }
+
     /// Build the code for an item number, computing its check digit:
     /// `from_item(8480)` is `8480-6`.
     ///
@@ -220,7 +262,8 @@ impl LoincCode {
         self.check
     }
 
-    /// Whether `s` is a valid LOINC code, check digit included.
+    /// Whether `s` is a valid LOINC code, check digit included (strict:
+    /// the published exceptions of spec/01 rule 7 are not valid).
     #[must_use]
     pub fn is_valid(s: &str) -> bool {
         Self::parse(s).is_ok()
@@ -353,6 +396,47 @@ mod tests {
         codes.sort();
         let sorted: Vec<String> = codes.iter().map(ToString::to_string).collect();
         assert_eq!(sorted, ["718-7", "8480-6", "29463-7"]);
+    }
+
+    #[test]
+    fn published_exception_is_release_only() {
+        // spec/01 rule 7: strict parsing still rejects 11491-6.
+        assert_eq!(
+            LoincCode::parse("11491-6"),
+            Err(CodeError::CheckDigitMismatch {
+                expected: 8,
+                found: 6
+            })
+        );
+        let published = LoincCode::parse_published("11491-6").unwrap();
+        assert_eq!(published.to_string(), "11491-6");
+        assert_eq!(published.check_digit(), 6);
+        assert!(!published.has_valid_check_digit());
+        assert!(published.is_published_exception());
+
+        // from_item computes the rule 4 digit, a different code.
+        let computed = LoincCode::from_item(11_491).unwrap();
+        assert_eq!(computed.to_string(), "11491-8");
+        assert!(computed.has_valid_check_digit());
+        assert!(!computed.is_published_exception());
+        assert_ne!(computed, published);
+        // spec/01 rule 6: same item, ordered by check digit.
+        assert!(published < computed);
+        assert_eq!(LoincCode::parse_published("11491-8"), Ok(computed));
+    }
+
+    #[test]
+    fn release_parsing_rejects_unlisted_mismatches() {
+        for s in ["8480-5", "11491-7"] {
+            assert!(matches!(
+                LoincCode::parse_published(s),
+                Err(CodeError::CheckDigitMismatch { .. })
+            ));
+        }
+        assert_eq!(
+            LoincCode::parse_published("011491-6"),
+            Err(CodeError::LeadingZero)
+        );
     }
 
     #[test]

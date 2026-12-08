@@ -6,4 +6,5 @@
 4. The first record is the header. Columns are found by name, so order and extra columns do not matter. Required: `LOINC_NUM`, `COMPONENT`, `PROPERTY`, `TIME_ASPCT`, `SYSTEM`, `SCALE_TYP`, `METHOD_TYP`, `CLASS`, `CLASSTYPE`, `STATUS`, `LONG_COMMON_NAME`.
 5. Optional, read when present: `SHORTNAME`, `DisplayName`, `CONSUMER_NAME`, `EXAMPLE_UCUM_UNITS`, `ORDER_OBS`, `RELATEDNAMES2`. An empty value means absent.
 6. Values are trimmed of surrounding whitespace.
-7. Every row error names the row's starting line, plus the column where one applies. Each bad row produces its own error, and reading continues with the next row.
+7. `LOINC_NUM` is parsed with release-aware parsing (spec/01 rule 7), so a listed exception loads under its published spelling and any other check-digit mismatch is a row error.
+8. Every row error names the row's starting line, plus the column where one applies. Each bad row produces its own error, and reading continues with the next row.

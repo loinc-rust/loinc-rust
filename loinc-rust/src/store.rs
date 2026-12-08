@@ -87,11 +87,15 @@ impl LoincStore {
         self.entries.get(&code).map(|e| &e.term)
     }
 
-    /// The term with this code text, e.g. `"8480-6"`; `None` for an
-    /// invalid code as well as an absent one.
+    /// The term with this exact code text, e.g. `"8480-6"`; `None` for an
+    /// invalid code as well as an absent one. Accepts the published codes
+    /// with a non-matching check digit, as the table reader does (spec/06
+    /// rule 4).
     #[must_use]
     pub fn get_str(&self, code: &str) -> Option<&LoincTerm> {
-        LoincCode::parse(code).ok().and_then(|c| self.get(c))
+        LoincCode::parse_published(code)
+            .ok()
+            .and_then(|c| self.get(c))
     }
 
     /// How many terms the store holds.
@@ -128,7 +132,7 @@ impl LoincStore {
     }
 
     /// Terms whose value on `axis` equals `value`, ignoring ASCII case
-    /// (spec/06 rule 4). For [`Axis::Method`], an empty `value` matches
+    /// (spec/06 rule 5). For [`Axis::Method`], an empty `value` matches
     /// terms with no method.
     #[must_use]
     pub fn with_part(&self, axis: Axis, value: &str) -> Vec<&LoincTerm> {

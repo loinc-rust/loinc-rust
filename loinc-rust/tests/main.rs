@@ -203,3 +203,76 @@ fn reader_continues_past_bad_rows() {
     assert_eq!(reader.line(), 3);
     assert!(reader.next().is_none());
 }
+
+/// Required columns only, for the published-exception tests. The row
+/// values other than the code are placeholders, not the real term.
+const EXCEPTION_HEADER: &str = "LOINC_NUM,COMPONENT,PROPERTY,TIME_ASPCT,SYSTEM,SCALE_TYP,METHOD_TYP,CLASS,CLASSTYPE,STATUS,LONG_COMMON_NAME\n";
+
+fn exception_row(code: &str) -> String {
+    format!("{code},Placeholder,Prid,Pt,XXX,Nom,,CHEM,1,ACTIVE,Placeholder term {code}\n")
+}
+
+#[test]
+fn published_exception_loads_and_looks_up_by_its_spelling() {
+    // spec/01 rule 7, spec/05 rule 7, spec/06 rule 4.
+    let table = format!(
+        "{EXCEPTION_HEADER}{}{}",
+        exception_row("11491-6"),
+        exception_row("2345-7")
+    );
+    let store = LoincStore::from_reader(table.as_bytes()).expect("exception loads");
+    assert_eq!(store.len(), 2);
+    let term = store.get_str("11491-6").expect("published spelling");
+    assert_eq!(term.code.to_string(), "11491-6");
+    assert!(term.code.is_published_exception());
+    // The computed spelling is a different code and must not alias.
+    assert!(store.get_str("11491-8").is_none());
+    assert_eq!(store.search("11491-6").len(), 1);
+    assert!(store.search("11491-8").is_empty());
+}
+
+#[test]
+fn published_exception_and_computed_spelling_are_distinct_keys() {
+    // spec/01 rules 6 and 7: same item number, ordered by check digit.
+    let table = format!(
+        "{EXCEPTION_HEADER}{}{}",
+        exception_row("11491-8"),
+        exception_row("11491-6")
+    );
+    let store = LoincStore::from_reader(table.as_bytes()).expect("both load");
+    let codes: Vec<String> = store.iter().map(|t| t.code.to_string()).collect();
+    assert_eq!(codes, ["11491-6", "11491-8"]);
+}
+
+#[test]
+fn unlisted_check_digit_mismatch_is_a_row_error() {
+    // spec/05 rule 7: only listed exceptions are accepted.
+    let table = format!("{EXCEPTION_HEADER}{}", exception_row("8480-5"));
+    match LoincStore::from_reader(table.as_bytes()) {
+        Err(TableError::Field {
+            line: 2,
+            column: "LOINC_NUM",
+            error:
+                FieldError::Code(CodeError::CheckDigitMismatch {
+                    expected: 6,
+                    found: 5,
+                }),
+        }) => {}
+        other => panic!("expected a LOINC_NUM mismatch on line 2, got {other:?}"),
+    }
+}
+
+#[test]
+fn duplicate_published_exception_is_an_error_at_the_second_row() {
+    let table = format!(
+        "{EXCEPTION_HEADER}{}{}",
+        exception_row("11491-6"),
+        exception_row("11491-6")
+    );
+    match LoincStore::from_reader(table.as_bytes()) {
+        Err(TableError::DuplicateCode { line: 3, code }) => {
+            assert_eq!(code.to_string(), "11491-6");
+        }
+        other => panic!("expected a duplicate on line 3, got {other:?}"),
+    }
+}

@@ -240,7 +240,7 @@ impl Row<'_> {
 
     fn term(&self) -> Result<LoincTerm, TableError> {
         let (code_column, code_text) = self.raw(LOINC_NUM);
-        let code = LoincCode::parse(code_text)
+        let code = LoincCode::parse_published(code_text)
             .map_err(|e| self.error(code_column, FieldError::Code(e)))?;
         let (_, method) = self.raw(METHOD_TYP);
         Ok(LoincTerm {
