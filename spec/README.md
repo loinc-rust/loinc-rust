@@ -14,3 +14,4 @@ Sources: the LOINC Users' Guide and the LOINC table file format, both from
 6. [`06-store.md`](06-store.md): the in-memory store
 7. [`07-part-file.md`](07-part-file.md): reading `Part.csv` and `LoincPartLink_Primary.csv`
 8. [`08-part-index.md`](08-part-index.md): finding terms by Part code
+9. [`09-answer-file.md`](09-answer-file.md): answer lists and their term bindings

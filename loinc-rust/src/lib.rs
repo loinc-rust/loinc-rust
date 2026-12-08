@@ -25,6 +25,8 @@
 //!   file and its primary term links (`spec/07-part-file.md`).
 //! - [`PartIndex`]: the terms that use a Part, by Part code
 //!   (`spec/08-part-index.md`).
+//! - [`AnswerIndex`], [`AnswerListReader`], [`AnswerListLinkReader`]:
+//!   answer lists and their term bindings (`spec/09-answer-file.md`).
 //!
 //! This crate has no dependencies outside the Rust standard library, and it
 //! ships no LOINC content: download the LOINC table from <https://loinc.org>.
@@ -57,6 +59,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod answer_file;
 pub mod class_type;
 pub mod code;
 pub mod csv;
@@ -64,6 +67,7 @@ pub mod part_file;
 pub mod part_index;
 pub mod parts;
 pub mod prefixed;
+mod rows;
 pub mod scale;
 pub mod status;
 pub mod store;
@@ -71,6 +75,10 @@ pub mod table;
 pub mod term;
 pub mod unknown;
 
+pub use answer_file::{
+    Answer, AnswerBinding, AnswerIndex, AnswerIndexError, AnswerList, AnswerListKind,
+    AnswerListLink, AnswerListLinkReader, AnswerListReader, AnswerListRow,
+};
 pub use class_type::ClassType;
 pub use code::{CodeError, LoincCode};
 pub use part_file::{LoincPart, PartLink, PartLinkReader, PartReader};
