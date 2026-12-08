@@ -19,7 +19,8 @@
 //! - [`csv::CsvReader`] and [`LoincTableReader`]: a streaming reader for the
 //!   `Loinc.csv` release file (`spec/05-loinc-table.md`).
 //! - [`LoincStore`]: an in-memory, code-ordered term store with lookup,
-//!   axis filters, and text search (`spec/06-store.md`).
+//!   axis filters, and text search, plus an opt-in [`SearchIndex`] for
+//!   repeated searches (`spec/06-store.md`).
 //! - [`PartReader`] and [`PartLinkReader`]: streaming readers for the Part
 //!   file and its primary term links (`spec/07-part-file.md`).
 //! - [`PartIndex`]: the terms that use a Part, by Part code
@@ -78,7 +79,7 @@ pub use parts::{Axis, Parts, PartsError};
 pub use prefixed::{CodePrefix, PrefixedCode};
 pub use scale::Scale;
 pub use status::Status;
-pub use store::LoincStore;
+pub use store::{LoincStore, SearchIndex};
 pub use table::{FieldError, LoincTableReader, TableError};
 pub use term::LoincTerm;
 pub use unknown::UnknownValue;

@@ -1,0 +1,63 @@
+# Benchmarks
+
+Measurements for task T7 in [`spec/lessons/ferrohealth`](spec/lessons/ferrohealth/tasks.md):
+search cost, and whether a search index is worth it. Re-run with
+`cargo run --release --example search_bench` (synthetic table) or
+`cargo run --release --example search_bench -- path/to/Loinc.csv` (a real
+release). Prefix `/usr/bin/time -l` for peak memory on macOS.
+
+## 2026-12-08: synthetic table, 110,000 terms
+
+- Source: `search_bench`'s generated table: a release's size and shape (LOINC-like
+  components, systems, methods, classes, synonyms, plus a long tail of made-up
+  words), 18.6 MB of CSV. Not LOINC content, and not yet checked against a real release.
+- Machine: Apple M4 Max, 128 GB; rustc 1.100.1; release profile.
+- Each query time is the mean of 20 runs.
+
+```text
+source: synthetic, 110000 terms (18643966 bytes)
+build: release
+load: 152.052167ms for 110000 terms
+get_str: 199ns per lookup (10000 of 10000 found)
+with_part(Component, glucose): 2.165375ms, 4664 terms
+in_class(chem): 2.36075ms, 18353 terms
+search_index build: 229.259916ms
+
+query                       results         scan        index  same
+"glucose"                      4664   4.164483ms    299.027µs  yes
+"glucose serum"                 756   4.272833ms     179.91µs  yes
+"GLUCOSE Urine"                 788   4.403566ms      185.8µs  yes
+"ose ser"                      1460   4.475975ms    144.302µs  yes
+"hemoglobin a1c"               4517    4.25801ms    486.102µs  yes
+"haemoglobin"                 18387   4.293333ms   2.570579ms  yes
+"8480-6"                          1    3.81121ms      1.937µs  yes
+"bp"                          36843   4.230689ms   3.183137ms  yes
+"na"                          20149   4.274887ms    3.01132ms  yes
+"systolic blood pressure"         0   3.963214ms        560ns  yes
+"zzzz-no-match"                   0   3.460768ms        354ns  yes
+""                                0          6ns         10ns  yes
+           204111872  maximum resident set size
+```
+
+| | Without index | With index |
+| --- | --- | --- |
+| Peak resident memory | 154 MB | 204 MB |
+| Extra build time | none | 229 ms |
+
+### Reading
+
+- Plain search scans every term: about 4 ms a query, whatever the query.
+- The index is 15 to 30 times faster for selective queries (0.14 to 0.5 ms)
+  and near-instant for a code or a query with no match. Very common short
+  words (`bp`, `na`) gain little, because almost every term is a candidate
+  and each is still checked.
+- It costs about 230 ms to build and about 50 MB of memory.
+- For every query, the index returned exactly the scan's results in the same
+  order (the `same` column; `tests/search_index.rs` checks this too).
+
+### Decision
+
+`LoincStore::search` stays a scan. `LoincStore::search_index()` is opt-in, for
+callers that search many times, such as a server or an interactive picker; a
+one-off command-line lookup should keep using `search`. Revisit with a real
+release, and with a caller's latency and memory budget.

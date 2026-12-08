@@ -4,7 +4,7 @@ use crate::code::LoincCode;
 use crate::parts::Axis;
 use crate::table::{LoincTableReader, TableError};
 use crate::term::LoincTerm;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::BufRead;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +115,12 @@ impl LoincStore {
         self.entries.values().map(|e| &e.term)
     }
 
+    /// Build a [`SearchIndex`] for faster repeated searches (spec/06 rule 6).
+    #[must_use]
+    pub fn search_index(&self) -> SearchIndex<'_> {
+        SearchIndex::new(self)
+    }
+
     /// Terms whose names, synonyms, component, or code contain every
     /// whitespace-separated word of `query`, ignoring case (spec/06 rule 3).
     /// An empty query matches nothing.
@@ -146,6 +152,102 @@ impl LoincStore {
     pub fn in_class(&self, class: &str) -> Vec<&LoincTerm> {
         self.iter()
             .filter(|t| t.class.eq_ignore_ascii_case(class))
+            .collect()
+    }
+}
+
+/// The distinct three-byte windows of `text`, sorted.
+fn trigrams(text: &str) -> Vec<[u8; 3]> {
+    let mut grams: Vec<[u8; 3]> = text
+        .as_bytes()
+        .windows(3)
+        .filter_map(|w| <[u8; 3]>::try_from(w).ok())
+        .collect();
+    grams.sort_unstable();
+    grams.dedup();
+    grams
+}
+
+/// A read-only search index over a [`LoincStore`] (spec/06 rule 6).
+///
+/// It finds the terms whose text holds every three-byte window of each
+/// query word, then checks each with the same test as
+/// [`LoincStore::search`], so it returns exactly the same terms in the same
+/// order, only sooner. It borrows the store, so the store cannot change
+/// while the index exists.
+#[derive(Clone, Debug)]
+pub struct SearchIndex<'a> {
+    /// Entries in code order; a posting is an index into this.
+    entries: Vec<&'a Entry>,
+    /// For each three-byte window, the entries whose text holds it, ascending.
+    postings: HashMap<[u8; 3], Vec<u32>>,
+    /// False when the store has more terms than a `u32` can number; then
+    /// every search falls back to a full scan.
+    complete: bool,
+}
+
+impl<'a> SearchIndex<'a> {
+    fn new(store: &'a LoincStore) -> Self {
+        let entries: Vec<&Entry> = store.entries.values().collect();
+        let mut postings: HashMap<[u8; 3], Vec<u32>> = HashMap::new();
+        let mut complete = true;
+        for (position, entry) in entries.iter().enumerate() {
+            let Ok(id) = u32::try_from(position) else {
+                complete = false;
+                break;
+            };
+            for gram in trigrams(&entry.haystack) {
+                postings.entry(gram).or_default().push(id);
+            }
+        }
+        if !complete {
+            postings.clear();
+        }
+        Self {
+            entries,
+            postings,
+            complete,
+        }
+    }
+
+    /// The same terms as [`LoincStore::search`] for `query`, in the same
+    /// (code) order (spec/06 rules 3 and 6).
+    #[must_use]
+    pub fn search(&self, query: &str) -> Vec<&'a LoincTerm> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let matches = |entry: &Entry| words.iter().all(|w| entry.haystack.contains(w.as_str()));
+        let grams: Vec<[u8; 3]> = words.iter().flat_map(|w| trigrams(w)).collect();
+        if !self.complete || grams.is_empty() {
+            // Every word is shorter than three bytes, or the index is
+            // incomplete: scan, as the store does.
+            return self
+                .entries
+                .iter()
+                .filter(|e| matches(e))
+                .map(|e| &e.term)
+                .collect();
+        }
+        let mut lists: Vec<&Vec<u32>> = Vec::new();
+        for gram in &grams {
+            match self.postings.get(gram) {
+                Some(list) => lists.push(list),
+                // A window no term holds: nothing can match.
+                None => return Vec::new(),
+            }
+        }
+        lists.sort_by_key(|list| list.len());
+        let Some((shortest, rest)) = lists.split_first() else {
+            return Vec::new();
+        };
+        shortest
+            .iter()
+            .filter(|id| rest.iter().all(|list| list.binary_search(id).is_ok()))
+            .filter_map(|&id| usize::try_from(id).ok().and_then(|i| self.entries.get(i)))
+            .filter(|e| matches(e))
+            .map(|e| &e.term)
             .collect()
     }
 }
