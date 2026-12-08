@@ -10,7 +10,7 @@
 PAGES_REMOTE := pages
 PAGES_PREFIX := loinc-rust.github.io
 
-.PHONY: publish publish-crate
+.PHONY: publish github-pages publish-crate
 
 publish:
 	@git diff --quiet --ignore-submodules HEAD -- $(PAGES_PREFIX) \
@@ -19,6 +19,13 @@ publish:
 	git push $(PAGES_REMOTE) \
 		"$$(git subtree split -q --prefix=$(PAGES_PREFIX))":refs/heads/main \
 		--force-with-lease
+
+# The plain `git subtree push` porcelain: same subtree-split-and-push as
+# `publish` above, but without its dirty-tree guard or `--force-with-lease`.
+# Prefer `publish` day to day; this is the direct command per
+# spec/monorepo-github-pages/index.md. See bin/make-github-pages.
+github-pages:
+	bin/make-github-pages
 
 publish-crate:
 	cargo publish -p loinc-rust

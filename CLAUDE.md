@@ -9,7 +9,7 @@ Rust workspace for LOINC® tooling, plus the project website.
 - Format: `cargo fmt`
 - Example: `cargo run --example lookup -- path/to/Loinc.csv 8480-6`
 - Publish the crate: `cargo publish -p loinc-rust`
-- Website: `cd loinc-rust.github.io && pnpm install && pnpm run dev`. Publish with `make publish`.
+- Website: `cd loinc-rust.github.io && pnpm install && pnpm run dev`. Publish with `make publish` (or `make github-pages`); see `spec/monorepo-github-pages/`. The sibling `~/git/loinc-rust/loinc-rust.github.io` is a read-only export: never edit it, only `git pull --ff-only`.
 
 ## Layout
 
