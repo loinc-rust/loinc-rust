@@ -44,6 +44,9 @@ Each locale directory also has:
 | `bn-bd` | বাংলা (বাংলাদেশ) (Bengali, Bangladesh) | Draft: needs review by a first-language Bengali speaker |
 | `bn-001` | বাংলা (বিশ্ব) (Bengali, World) | Draft: a copy of `bn-bd`; keep the two in step |
 | `bn-in` | বাংলা (ভারত) (Bengali, India) | Draft: a copy of `bn-bd`; keep the two in step |
+| `id-id` | Bahasa Indonesia (Indonesia) (Indonesian, Indonesia) | Draft: needs review by a first-language Indonesian speaker |
+| `id-001` | Bahasa Indonesia (Dunia) (Indonesian, World) | Draft: a copy of `id-id`; keep the two in step |
+| `id-my` | Bahasa Indonesia (Malaysia) (Indonesian, Malaysia) | Draft: a copy of `id-id`; keep the two in step |
 
 ## Changing text
 

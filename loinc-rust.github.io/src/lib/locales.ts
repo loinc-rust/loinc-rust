@@ -25,6 +25,9 @@ import frFr from '../../locales/fr-fr/messages.json' with { type: 'json' };
 import hi001 from '../../locales/hi-001/messages.json' with { type: 'json' };
 import hiIn from '../../locales/hi-in/messages.json' with { type: 'json' };
 import hiNp from '../../locales/hi-np/messages.json' with { type: 'json' };
+import id001 from '../../locales/id-001/messages.json' with { type: 'json' };
+import idId from '../../locales/id-id/messages.json' with { type: 'json' };
+import idMy from '../../locales/id-my/messages.json' with { type: 'json' };
 import ru001 from '../../locales/ru-001/messages.json' with { type: 'json' };
 import ruBy from '../../locales/ru-by/messages.json' with { type: 'json' };
 import ruRu from '../../locales/ru-ru/messages.json' with { type: 'json' };
@@ -55,6 +58,9 @@ export const LOCALES = [
 	'hi-001',
 	'hi-in',
 	'hi-np',
+	'id-001',
+	'id-id',
+	'id-my',
 	'ru-001',
 	'ru-by',
 	'ru-ru',
@@ -90,6 +96,9 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'hi-001': 'हिन्दी (विश्व)',
 	'hi-in': 'हिन्दी (भारत)',
 	'hi-np': 'हिन्दी (नेपाल)',
+	'id-001': 'Bahasa Indonesia (Dunia)',
+	'id-id': 'Bahasa Indonesia (Indonesia)',
+	'id-my': 'Bahasa Indonesia (Malaysia)',
 	'ru-001': 'Русский (Мир)',
 	'ru-by': 'Русский (Беларусь)',
 	'ru-ru': 'Русский (Россия)',
@@ -121,6 +130,9 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'hi-001': 'hi-001',
 	'hi-in': 'hi-IN',
 	'hi-np': 'hi-NP',
+	'id-001': 'id-001',
+	'id-id': 'id-ID',
+	'id-my': 'id-MY',
 	'ru-001': 'ru-001',
 	'ru-by': 'ru-BY',
 	'ru-ru': 'ru-RU',
@@ -141,6 +153,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'es-001', name: 'Español' },
 	{ code: 'fr-001', name: 'Français' },
 	{ code: 'hi-001', name: 'हिन्दी' },
+	{ code: 'id-001', name: 'Bahasa Indonesia' },
 	{ code: 'ru-001', name: 'Русский' },
 	{ code: 'zh-001', name: '中文' }
 ];
@@ -165,6 +178,9 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'hi-001': hi001,
 	'hi-in': hiIn,
 	'hi-np': hiNp,
+	'id-001': id001,
+	'id-id': idId,
+	'id-my': idMy,
 	'ru-001': ru001,
 	'ru-by': ruBy,
 	'ru-ru': ruRu,
