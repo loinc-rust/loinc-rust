@@ -67,6 +67,7 @@ Each locale directory also has:
 | `pt-pt` | Português (Portugal) (Portuguese, Portugal) | Draft: `pt-br` with a few European Portuguese terms |
 | `it-it` | Italiano (Italia) (Italian, Italy) | Draft: needs review by a first-language Italian speaker |
 | `it-001` | Italiano (Mondo) (Italian, World) | Draft: a copy of `it-it`; keep the two in step |
+| `da-001` | Dansk (Verden) (Danish, World) | Draft: needs review by a first-language Danish speaker |
 
 ## Changing text
 

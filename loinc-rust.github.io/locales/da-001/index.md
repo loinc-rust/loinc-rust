@@ -1,0 +1,68 @@
+# LOINC til Rust
+
+Fortolk, validér og søg i LOINC-koder i Rust.
+
+[LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) er den internationale standard til at identificere laboratorieundersøgelser, kliniske observationer og kliniske dokumenter, så sundhedsjournaler kan udveksle resultater med samme betydning. `loinc-rust` fortolker og validerer LOINC-koder, modellerer hver terms seks akser, læser den officielle `Loinc.csv`-tabel og søger i den i hukommelsen, helt uden eksterne afhængigheder.
+
+Oversættelser: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Dansk](../da-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
+
+> Denne oversættelse er et udkast, som endnu ikke er gennemgået af en person med sproget som modersmål. Hvis den afviger fra den [engelske version](../en-001/), er det den engelske version, der gælder.
+
+## Medbring din egen LOINC-tabel
+
+Dette crate indeholder **kun kode**. LOINC-indhold er gratis at bruge, men distribueres af Regenstrief Institute under [LOINC-licensen](https://loinc.org/license/): download det fra [loinc.org](https://loinc.org/downloads/).
+
+## Seks akser, ét spørgsmål
+
+Hver LOINC-term angiver ét spørgsmål; resultatet er svaret. En term defineres af seks dele, der sættes sammen til dens fuldt specificerede navn: `Glucose:MCnc:Pt:Ser/Plas:Qn` er `2345-7`, massekoncentrationen af glukose i serum eller plasma.
+
+| Akse | Betydning | Eksempler |
+| --- | --- | --- |
+| Komponent | Det, der måles eller observeres | Glukose, hjertefrekvens |
+| Egenskab | Typen af størrelse | `MCnc` (massekoncentration), `NRat` (rate) |
+| Tid | Observationens tidsinterval | `Pt` (tidspunkt), `24H` (24 timer) |
+| System | Prøven eller det, der observeres | `Ser/Plas` (serum eller plasma), `Bld` (blod), `Urine` (urin) |
+| Skala | Typen af resultat | `Qn` (kvantitativ), `Ord` (ordinal), `Nom` (nominal), `Nar` (narrativ) |
+| Metode | Hvordan det blev gjort, når det har betydning (valgfrit) | Teststrimmel, automatisk optælling |
+
+## Crates
+
+| Crate | Formål |
+| --- | --- |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® til Rust: LOINC-koder med mod-10-kontrolcifre, termmodellen med seks akser, en Loinc.csv-læser og et termlager i hukommelsen med søgning. |
+
+## Kom hurtigt i gang
+
+```sh
+cargo add loinc-rust
+```
+
+```rust
+use loinc_rust::prelude::*;
+
+// Parse and validate a LOINC code, mod-10 check digit and all.
+let code: LoincCode = "8480-6".parse()?; // Systolic blood pressure
+assert_eq!(code.item(), 8480);
+assert!("8480-5".parse::<LoincCode>().is_err());
+
+// Compute the check digit for an item number.
+assert_eq!(LoincCode::from_item(2345)?.to_string(), "2345-7");
+
+// Load the LOINC table and search it.
+let file = std::io::BufReader::new(std::fs::File::open("Loinc.csv")?);
+let store = LoincStore::from_reader(file)?;
+for term in store.search("glucose serum") {
+    println!("{} {}", term.code, term.fully_specified_name());
+}
+// 2345-7 Glucose:MCnc:Pt:Ser/Plas:Qn
+```
+
+- [API-dokumentation](https://docs.rs/loinc-rust): Alle typer og funktioner på docs.rs, med eksempler.
+- [Specifikation](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): De projektspecifikke regler, som koden implementerer: koder, kontrolcifre, akser og tabelformatet.
+- [LOINC hos Regenstrief](https://loinc.org/): Det officielle LOINC-websted: søgning, dokumentation og downloads.
+
+---
+
+[loinc-rust](https://github.com/loinc-rust/loinc-rust) · Koden er licenseret under [Apache-2.0](https://github.com/loinc-rust/loinc-rust/blob/main/loinc-rust.github.io/LICENSE) · Bygget med [SvelteKit](https://svelte.dev) og [Lily Design System](https://lilydesignsystem.github.io/)
+
+LOINC® er et registreret varemærke i USA tilhørende Regenstrief Institute, Inc. Dette projekt er et uafhængigt værk: det er ikke tilknyttet, godkendt eller certificeret af Regenstrief Institute og indeholder intet LOINC-indhold. Ophavsretten til LOINC-indholdet © tilhører Regenstrief Institute, Inc. og LOINC Committee og er tilgængeligt uden beregning under [LOINC-licensen](https://loinc.org/license/).

@@ -4,7 +4,7 @@ Phân tích, xác thực và tìm kiếm mã LOINC trong Rust.
 
 [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) là tiêu chuẩn quốc tế để định danh xét nghiệm, quan sát lâm sàng và tài liệu lâm sàng, giúp hồ sơ sức khỏe trao đổi kết quả với cùng một ý nghĩa. `loinc-rust` phân tích và xác thực mã LOINC, mô hình hóa sáu trục của từng thuật ngữ, đọc bảng `Loinc.csv` chính thức và tìm kiếm trong bộ nhớ, không cần phụ thuộc bên ngoài.
 
-Bản dịch: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
+Bản dịch: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Dansk](../da-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
 
 > Bản dịch này là bản nháp chưa được người bản ngữ xem xét. Nếu khác với [bản tiếng Anh](../en-001/), bản tiếng Anh là bản chính xác.
 

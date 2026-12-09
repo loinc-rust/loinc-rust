@@ -4,7 +4,7 @@ Rust에서 LOINC 코드를 파싱, 검증, 검색합니다.
 
 [LOINC](https://loinc.org/)(Logical Observation Identifiers Names and Codes)는 검사실 검사, 임상 관찰, 임상 문서를 식별하기 위한 국제 표준으로, 건강 기록이 같은 의미로 결과를 교환할 수 있게 합니다. `loinc-rust`는 LOINC 코드를 파싱하고 검증하며, 각 용어의 여섯 가지 축을 모델링하고, 공식 `Loinc.csv` 표를 읽어 메모리에서 검색합니다. 외부 의존성이 전혀 없습니다.
 
-번역: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
+번역: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Dansk](../da-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
 
 > 이 번역은 모국어 화자의 검토를 아직 받지 않은 초안입니다. [영어판](../en-001/)과 다를 경우 영어판이 정확합니다.
 

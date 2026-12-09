@@ -4,7 +4,7 @@ Analiza, valida y busca códigos LOINC en Rust.
 
 [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) es el estándar internacional para identificar pruebas de laboratorio, observaciones clínicas y documentos clínicos, de modo que los registros de salud puedan intercambiar resultados con el mismo significado. `loinc-rust` analiza y valida códigos LOINC, modela los seis ejes de cada término, lee la tabla oficial `Loinc.csv` y la busca en memoria, sin dependencias externas.
 
-Traducciones: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
+Traducciones: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Dansk](../da-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [Italiano](../it-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Português](../pt-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
 
 > Esta traducción es un borrador que aún no ha revisado un hablante nativo. Si difiere de la [versión en inglés](../en-001/), la versión en inglés es la correcta.
 

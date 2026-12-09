@@ -15,6 +15,7 @@ import bnIn from '../../locales/bn-in/messages.json' with { type: 'json' };
 import cy001 from '../../locales/cy-001/messages.json' with { type: 'json' };
 import cyAr from '../../locales/cy-ar/messages.json' with { type: 'json' };
 import cyGb from '../../locales/cy-gb/messages.json' with { type: 'json' };
+import da001 from '../../locales/da-001/messages.json' with { type: 'json' };
 import de001 from '../../locales/de-001/messages.json' with { type: 'json' };
 import deAt from '../../locales/de-at/messages.json' with { type: 'json' };
 import deDe from '../../locales/de-de/messages.json' with { type: 'json' };
@@ -66,6 +67,7 @@ export const LOCALES = [
 	'cy-001',
 	'cy-ar',
 	'cy-gb',
+	'da-001',
 	'de-001',
 	'de-at',
 	'de-de',
@@ -124,6 +126,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'cy-001': 'Cymraeg (Byd)',
 	'cy-ar': 'Cymraeg (Yr Ariannin)',
 	'cy-gb': 'Cymraeg (Y Deyrnas Unedig)',
+	'da-001': 'Dansk (Verden)',
 	'de-001': 'Deutsch (Welt)',
 	'de-at': 'Deutsch (Österreich)',
 	'de-de': 'Deutsch (Deutschland)',
@@ -178,6 +181,7 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'cy-001': 'cy-001',
 	'cy-ar': 'cy-AR',
 	'cy-gb': 'cy-GB',
+	'da-001': 'da-001',
 	'de-001': 'de-001',
 	'de-at': 'de-AT',
 	'de-de': 'de-DE',
@@ -229,6 +233,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'ar-001', name: 'العربية' },
 	{ code: 'bn-001', name: 'বাংলা' },
 	{ code: 'cy-001', name: 'Cymraeg' },
+	{ code: 'da-001', name: 'Dansk' },
 	{ code: 'de-001', name: 'Deutsch' },
 	{ code: 'en-001', name: 'English' },
 	{ code: 'es-001', name: 'Español' },
@@ -257,6 +262,7 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'cy-001': cy001,
 	'cy-ar': cyAr,
 	'cy-gb': cyGb,
+	'da-001': da001,
 	'de-001': de001,
 	'de-at': deAt,
 	'de-de': deDe,
