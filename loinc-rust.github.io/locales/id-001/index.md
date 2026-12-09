@@ -4,7 +4,7 @@ Mengurai, memvalidasi, dan mencari kode LOINC di Rust.
 
 [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) adalah standar internasional untuk mengidentifikasi pemeriksaan laboratorium, observasi klinis, dan dokumen klinis, sehingga rekam kesehatan dapat bertukar hasil dengan makna yang sama. `loinc-rust` mengurai dan memvalidasi kode LOINC, memodelkan keenam sumbu setiap istilah, membaca tabel resmi `Loinc.csv`, dan mencarinya di memori, tanpa dependensi eksternal.
 
-Terjemahan: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [Русский](../ru-001/), [中文](../zh-001/)
+Terjemahan: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Русский](../ru-001/), [中文](../zh-001/)
 
 > Terjemahan ini adalah draf yang belum ditinjau oleh penutur asli. Jika berbeda dengan [versi bahasa Inggris](../en-001/), versi bahasa Inggris yang benar.
 

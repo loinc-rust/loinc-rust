@@ -4,7 +4,7 @@ Dosrannu, dilysu a chwilio codau LOINC yn Rust.
 
 Mae [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) yn safon ryngwladol ar gyfer adnabod profion labordy, arsylwadau clinigol a dogfennau clinigol, fel y gall cofnodion iechyd gyfnewid canlyniadau sydd â’r un ystyr. Mae `loinc-rust` yn dosrannu ac yn dilysu codau LOINC, yn modelu chwe echelin pob term, yn darllen y tabl swyddogol `Loinc.csv`, ac yn ei chwilio yn y cof, heb unrhyw ddibyniaethau allanol.
 
-Cyfieithiadau: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [Русский](../ru-001/), [中文](../zh-001/)
+Cyfieithiadau: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Русский](../ru-001/), [中文](../zh-001/)
 
 > Drafft yw’r cyfieithiad hwn, ac nid yw siaradwr iaith gyntaf wedi’i adolygu eto. Os yw’n wahanol i’r [fersiwn Saesneg](../en-001/), y fersiwn Saesneg sy’n gywir.
 

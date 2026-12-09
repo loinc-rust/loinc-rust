@@ -49,6 +49,8 @@ Each locale directory also has:
 | `id-my` | Bahasa Indonesia (Malaysia) (Indonesian, Malaysia) | Draft: a copy of `id-id`; keep the two in step |
 | `ja-jp` | 日本語（日本） (Japanese, Japan) | Draft: needs review by a first-language Japanese speaker |
 | `ja-001` | 日本語（世界） (Japanese, World) | Draft: a copy of `ja-jp`; keep the two in step |
+| `ko-kr` | 한국어 (대한민국) (Korean, South Korea) | Draft: needs review by a first-language Korean speaker |
+| `ko-001` | 한국어 (세계) (Korean, World) | Draft: a copy of `ko-kr`; keep the two in step |
 
 ## Changing text
 
