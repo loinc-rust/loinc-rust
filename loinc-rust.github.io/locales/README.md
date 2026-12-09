@@ -62,6 +62,9 @@ Each locale directory also has:
 | `de-de` | Deutsch (Deutschland) (German, Germany) | Draft: needs review by a first-language German speaker |
 | `de-001` | Deutsch (Welt) (German, World) | Draft: a copy of `de-de`; keep the two in step |
 | `de-at` | Deutsch (Österreich) (German, Austria) | Draft: a copy of `de-de`; keep the two in step |
+| `pt-br` | Português (Brasil) (Portuguese, Brazil) | Draft: needs review by a first-language Portuguese speaker |
+| `pt-001` | Português (Mundo) (Portuguese, World) | Draft: a copy of `pt-br`; keep the two in step |
+| `pt-pt` | Português (Portugal) (Portuguese, Portugal) | Draft: `pt-br` with a few European Portuguese terms |
 
 ## Changing text
 
