@@ -28,6 +28,19 @@ Each locale directory also has:
 | `cy-001` | Cymraeg (Byd) (Welsh, World) | Draft: a copy of `cy-gb`; keep the two in step |
 | `ar-eg` | العربية (مصر) (Arabic, Egypt) | Draft: Modern Standard Arabic; needs review by a first-language Arabic speaker; right to left |
 | `ar-001` | العربية (العالم) (Arabic, World) | Draft: a copy of `ar-eg`; keep the two in step |
+| `es-mx` | Español (México) (Spanish, Mexico) | Draft: needs review by a first-language Spanish speaker |
+| `es-001` | Español (Mundo) (Spanish, World) | Draft: a copy of `es-mx`; keep the two in step |
+| `es-es` | Español (España) (Spanish, Spain) | Draft: `es-mx` with a few Spain spellings and terms |
+| `fr-fr` | Français (France) (French, France) | Draft: needs review by a first-language French speaker |
+| `fr-001` | Français (Monde) (French, World) | Draft: a copy of `fr-fr`; keep the two in step |
+| `fr-ca` | Français (Canada) (French, Canada) | Draft: `fr-fr` with a few Canadian terms |
+| `ru-ru` | Русский (Россия) (Russian, Russia) | Draft: needs review by a first-language Russian speaker |
+| `ru-001` | Русский (Мир) (Russian, World) | Draft: a copy of `ru-ru`; keep the two in step |
+| `ru-by` | Русский (Беларусь) (Russian, Belarus) | Draft: a copy of `ru-ru`; keep the two in step |
+| `zh-tw` | 中文（台灣） (Traditional Chinese, Taiwan) | Draft: needs review by a first-language Chinese speaker; Traditional characters |
+| `hi-np` | हिन्दी (नेपाल) (Hindi, Nepal) | Draft: a copy of `hi-in`; keep the two in step |
+| `cy-ar` | Cymraeg (Yr Ariannin) (Welsh, Argentina) | Draft: a copy of `cy-gb`; keep the two in step |
+| `ar-dz` | العربية (الجزائر) (Arabic, Algeria) | Draft: a copy of `ar-eg`; keep the two in step; right to left |
 
 ## Changing text
 

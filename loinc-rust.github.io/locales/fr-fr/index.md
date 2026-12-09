@@ -1,0 +1,68 @@
+# LOINC pour Rust
+
+Analysez, validez et recherchez des codes LOINC en Rust.
+
+[LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) est la norme internationale pour identifier les examens de laboratoire, les observations cliniques et les documents cliniques, afin que les dossiers de santé puissent échanger des résultats avec le même sens. `loinc-rust` analyse et valide les codes LOINC, modélise les six axes de chaque terme, lit la table officielle `Loinc.csv` et la parcourt en mémoire, sans aucune dépendance externe.
+
+Traductions : [العربية](../ar-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Русский](../ru-001/), [中文](../zh-001/)
+
+> Cette traduction est un brouillon qui n'a pas encore été relu par un locuteur natif. Si elle diffère de la [version anglaise](../en-001/), la version anglaise fait foi.
+
+## Apportez votre propre table LOINC
+
+Ce crate contient **uniquement du code**. Le contenu LOINC est libre d'utilisation, mais il est distribué par Regenstrief Institute sous la [licence LOINC](https://loinc.org/license/) : téléchargez-le depuis [loinc.org](https://loinc.org/downloads/).
+
+## Six axes, une question
+
+Chaque terme LOINC désigne une question ; le résultat en est la réponse. Un terme est défini par six parties, assemblées dans son nom complet : `Glucose:MCnc:Pt:Ser/Plas:Qn` correspond à `2345-7`, la concentration massique de glucose dans le sérum ou le plasma.
+
+| Axe | Signification | Exemples |
+| --- | --- | --- |
+| Composant | Ce qui est mesuré ou observé | Glucose, fréquence cardiaque |
+| Propriété | Le type de grandeur | `MCnc` (concentration massique), `NRat` (taux) |
+| Temps | L'intervalle de l'observation | `Pt` (instant donné), `24H` (24 heures) |
+| Système | Le prélèvement ou l'objet observé | `Ser/Plas` (sérum ou plasma), `Bld` (sang), `Urine` (urine) |
+| Échelle | Le type de résultat | `Qn` (quantitatif), `Ord` (ordinal), `Nom` (nominal), `Nar` (narratif) |
+| Méthode | Comment cela a été fait, lorsque c'est pertinent (facultatif) | Bandelette réactive, comptage automatisé |
+
+## Crates
+
+| Crate | Rôle |
+| --- | --- |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® pour Rust : codes LOINC avec chiffres de contrôle mod-10, modèle de termes à six axes, lecteur de Loinc.csv et magasin de termes en mémoire avec recherche. |
+
+## Démarrage rapide
+
+```sh
+cargo add loinc-rust
+```
+
+```rust
+use loinc_rust::prelude::*;
+
+// Parse and validate a LOINC code, mod-10 check digit and all.
+let code: LoincCode = "8480-6".parse()?; // Systolic blood pressure
+assert_eq!(code.item(), 8480);
+assert!("8480-5".parse::<LoincCode>().is_err());
+
+// Compute the check digit for an item number.
+assert_eq!(LoincCode::from_item(2345)?.to_string(), "2345-7");
+
+// Load the LOINC table and search it.
+let file = std::io::BufReader::new(std::fs::File::open("Loinc.csv")?);
+let store = LoincStore::from_reader(file)?;
+for term in store.search("glucose serum") {
+    println!("{} {}", term.code, term.fully_specified_name());
+}
+// 2345-7 Glucose:MCnc:Pt:Ser/Plas:Qn
+```
+
+- [Documentation de l'API](https://docs.rs/loinc-rust): Chaque type et chaque fonction sur docs.rs, avec des exemples.
+- [Spécification](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Les règles propres au projet que le code met en œuvre : codes, chiffres de contrôle, axes et format de la table.
+- [LOINC chez Regenstrief](https://loinc.org/): Le site officiel de LOINC : recherche, documentation et téléchargements.
+
+---
+
+[loinc-rust](https://github.com/loinc-rust/loinc-rust) · Code sous licence [Apache-2.0](https://github.com/loinc-rust/loinc-rust/blob/main/loinc-rust.github.io/LICENSE) · Réalisé avec [SvelteKit](https://svelte.dev) et le [Lily Design System](https://lilydesignsystem.github.io/)
+
+LOINC® est une marque déposée de Regenstrief Institute, Inc. aux États-Unis. Ce projet est un travail indépendant : il n'est ni affilié à Regenstrief Institute, ni approuvé ou certifié par celui-ci, et il ne fournit aucun contenu LOINC. Le contenu LOINC est protégé par le droit d'auteur © Regenstrief Institute, Inc. et le comité LOINC, et disponible gratuitement sous la [licence LOINC](https://loinc.org/license/).

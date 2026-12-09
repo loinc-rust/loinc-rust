@@ -6,29 +6,55 @@
 // translation; en-gb's catalogue holds only the strings whose British spelling
 // differs. `node scripts/locales.ts --check` fails when a catalogue is missing
 // a string or keeps one the site no longer uses.
-import enGb from '../../locales/en-gb/messages.json' with { type: 'json' };
-import zhCn from '../../locales/zh-cn/messages.json' with { type: 'json' };
-import zh001 from '../../locales/zh-001/messages.json' with { type: 'json' };
-import hiIn from '../../locales/hi-in/messages.json' with { type: 'json' };
-import hi001 from '../../locales/hi-001/messages.json' with { type: 'json' };
-import cyGb from '../../locales/cy-gb/messages.json' with { type: 'json' };
-import cy001 from '../../locales/cy-001/messages.json' with { type: 'json' };
-import arEg from '../../locales/ar-eg/messages.json' with { type: 'json' };
 import ar001 from '../../locales/ar-001/messages.json' with { type: 'json' };
+import arDz from '../../locales/ar-dz/messages.json' with { type: 'json' };
+import arEg from '../../locales/ar-eg/messages.json' with { type: 'json' };
+import cy001 from '../../locales/cy-001/messages.json' with { type: 'json' };
+import cyAr from '../../locales/cy-ar/messages.json' with { type: 'json' };
+import cyGb from '../../locales/cy-gb/messages.json' with { type: 'json' };
+import enGb from '../../locales/en-gb/messages.json' with { type: 'json' };
+import es001 from '../../locales/es-001/messages.json' with { type: 'json' };
+import esEs from '../../locales/es-es/messages.json' with { type: 'json' };
+import esMx from '../../locales/es-mx/messages.json' with { type: 'json' };
+import fr001 from '../../locales/fr-001/messages.json' with { type: 'json' };
+import frCa from '../../locales/fr-ca/messages.json' with { type: 'json' };
+import frFr from '../../locales/fr-fr/messages.json' with { type: 'json' };
+import hi001 from '../../locales/hi-001/messages.json' with { type: 'json' };
+import hiIn from '../../locales/hi-in/messages.json' with { type: 'json' };
+import hiNp from '../../locales/hi-np/messages.json' with { type: 'json' };
+import ru001 from '../../locales/ru-001/messages.json' with { type: 'json' };
+import ruBy from '../../locales/ru-by/messages.json' with { type: 'json' };
+import ruRu from '../../locales/ru-ru/messages.json' with { type: 'json' };
+import zh001 from '../../locales/zh-001/messages.json' with { type: 'json' };
+import zhCn from '../../locales/zh-cn/messages.json' with { type: 'json' };
+import zhTw from '../../locales/zh-tw/messages.json' with { type: 'json' };
 
 /** Every locale, sorted by code, which is also the picker order. */
 export const LOCALES = [
 	'ar-001',
+	'ar-dz',
 	'ar-eg',
 	'cy-001',
+	'cy-ar',
 	'cy-gb',
 	'en-001',
 	'en-gb',
 	'en-us',
+	'es-001',
+	'es-es',
+	'es-mx',
+	'fr-001',
+	'fr-ca',
+	'fr-fr',
 	'hi-001',
 	'hi-in',
+	'hi-np',
+	'ru-001',
+	'ru-by',
+	'ru-ru',
 	'zh-001',
-	'zh-cn'
+	'zh-cn',
+	'zh-tw'
 ] as const;
 export type Locale = (typeof LOCALES)[number];
 
@@ -38,31 +64,57 @@ export const DEFAULT_LOCALE: Locale = 'en-001';
 /** Picker labels, each in its own language. */
 export const LOCALE_LABELS: Record<Locale, string> = {
 	'ar-001': 'العربية (العالم)',
+	'ar-dz': 'العربية (الجزائر)',
 	'ar-eg': 'العربية (مصر)',
 	'cy-001': 'Cymraeg (Byd)',
+	'cy-ar': 'Cymraeg (Yr Ariannin)',
 	'cy-gb': 'Cymraeg (Y Deyrnas Unedig)',
 	'en-001': 'English (World)',
 	'en-gb': 'English (United Kingdom)',
 	'en-us': 'English (United States)',
+	'es-001': 'Español (Mundo)',
+	'es-es': 'Español (España)',
+	'es-mx': 'Español (México)',
+	'fr-001': 'Français (Monde)',
+	'fr-ca': 'Français (Canada)',
+	'fr-fr': 'Français (France)',
 	'hi-001': 'हिन्दी (विश्व)',
 	'hi-in': 'हिन्दी (भारत)',
+	'hi-np': 'हिन्दी (नेपाल)',
+	'ru-001': 'Русский (Мир)',
+	'ru-by': 'Русский (Беларусь)',
+	'ru-ru': 'Русский (Россия)',
 	'zh-001': '中文（世界）',
-	'zh-cn': '中文（中国）'
+	'zh-cn': '中文（中国）',
+	'zh-tw': '中文（台灣）'
 };
 
 /** BCP 47 tags with canonical case, for <html lang> and hreflang. */
 export const LOCALE_TAGS: Record<Locale, string> = {
 	'ar-001': 'ar-001',
+	'ar-dz': 'ar-DZ',
 	'ar-eg': 'ar-EG',
 	'cy-001': 'cy-001',
+	'cy-ar': 'cy-AR',
 	'cy-gb': 'cy-GB',
 	'en-001': 'en-001',
 	'en-gb': 'en-GB',
 	'en-us': 'en-US',
+	'es-001': 'es-001',
+	'es-es': 'es-ES',
+	'es-mx': 'es-MX',
+	'fr-001': 'fr-001',
+	'fr-ca': 'fr-CA',
+	'fr-fr': 'fr-FR',
 	'hi-001': 'hi-001',
 	'hi-in': 'hi-IN',
+	'hi-np': 'hi-NP',
+	'ru-001': 'ru-001',
+	'ru-by': 'ru-BY',
+	'ru-ru': 'ru-RU',
 	'zh-001': 'zh-001',
-	'zh-cn': 'zh-CN'
+	'zh-cn': 'zh-CN',
+	'zh-tw': 'zh-TW'
 };
 
 /**
@@ -73,20 +125,36 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'ar-001', name: 'العربية' },
 	{ code: 'cy-001', name: 'Cymraeg' },
 	{ code: 'en-001', name: 'English' },
+	{ code: 'es-001', name: 'Español' },
+	{ code: 'fr-001', name: 'Français' },
 	{ code: 'hi-001', name: 'हिन्दी' },
+	{ code: 'ru-001', name: 'Русский' },
 	{ code: 'zh-001', name: '中文' }
 ];
 
 export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
-	'en-gb': enGb,
-	'zh-cn': zhCn,
-	'zh-001': zh001,
-	'hi-in': hiIn,
-	'hi-001': hi001,
-	'cy-gb': cyGb,
-	'cy-001': cy001,
+	'ar-001': ar001,
+	'ar-dz': arDz,
 	'ar-eg': arEg,
-	'ar-001': ar001
+	'cy-001': cy001,
+	'cy-ar': cyAr,
+	'cy-gb': cyGb,
+	'en-gb': enGb,
+	'es-001': es001,
+	'es-es': esEs,
+	'es-mx': esMx,
+	'fr-001': fr001,
+	'fr-ca': frCa,
+	'fr-fr': frFr,
+	'hi-001': hi001,
+	'hi-in': hiIn,
+	'hi-np': hiNp,
+	'ru-001': ru001,
+	'ru-by': ruBy,
+	'ru-ru': ruRu,
+	'zh-001': zh001,
+	'zh-cn': zhCn,
+	'zh-tw': zhTw
 };
 
 export function isLocale(value: string | undefined): value is Locale {
