@@ -59,6 +59,9 @@ Each locale directory also has:
 | `nl-001` | Nederlands (Wereld) (Dutch, World) | Draft: a copy of `nl-nl`; keep the two in step |
 | `vi-vn` | Tiếng Việt (Việt Nam) (Vietnamese, Vietnam) | Draft: needs review by a first-language Vietnamese speaker |
 | `vi-001` | Tiếng Việt (Thế giới) (Vietnamese, World) | Draft: a copy of `vi-vn`; keep the two in step |
+| `de-de` | Deutsch (Deutschland) (German, Germany) | Draft: needs review by a first-language German speaker |
+| `de-001` | Deutsch (Welt) (German, World) | Draft: a copy of `de-de`; keep the two in step |
+| `de-at` | Deutsch (Österreich) (German, Austria) | Draft: a copy of `de-de`; keep the two in step |
 
 ## Changing text
 

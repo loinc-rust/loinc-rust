@@ -4,7 +4,7 @@ Parse, validate, and search LOINC codes in Rust.
 
 [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) is the international standard for identifying laboratory tests, clinical observations, and clinical documents, so that health records can exchange results with the same meaning. `loinc-rust` parses and validates LOINC codes, models each term's six axes, reads the official `Loinc.csv` table, and searches it in memory, with zero external dependencies.
 
-Translations: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
+Translations: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [Deutsch](../de-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
 
 ## Bring your own LOINC table
 

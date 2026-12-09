@@ -15,6 +15,9 @@ import bnIn from '../../locales/bn-in/messages.json' with { type: 'json' };
 import cy001 from '../../locales/cy-001/messages.json' with { type: 'json' };
 import cyAr from '../../locales/cy-ar/messages.json' with { type: 'json' };
 import cyGb from '../../locales/cy-gb/messages.json' with { type: 'json' };
+import de001 from '../../locales/de-001/messages.json' with { type: 'json' };
+import deAt from '../../locales/de-at/messages.json' with { type: 'json' };
+import deDe from '../../locales/de-de/messages.json' with { type: 'json' };
 import enGb from '../../locales/en-gb/messages.json' with { type: 'json' };
 import es001 from '../../locales/es-001/messages.json' with { type: 'json' };
 import esEs from '../../locales/es-es/messages.json' with { type: 'json' };
@@ -58,6 +61,9 @@ export const LOCALES = [
 	'cy-001',
 	'cy-ar',
 	'cy-gb',
+	'de-001',
+	'de-at',
+	'de-de',
 	'en-001',
 	'en-gb',
 	'en-us',
@@ -108,6 +114,9 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'cy-001': 'Cymraeg (Byd)',
 	'cy-ar': 'Cymraeg (Yr Ariannin)',
 	'cy-gb': 'Cymraeg (Y Deyrnas Unedig)',
+	'de-001': 'Deutsch (Welt)',
+	'de-at': 'Deutsch (Österreich)',
+	'de-de': 'Deutsch (Deutschland)',
 	'en-001': 'English (World)',
 	'en-gb': 'English (United Kingdom)',
 	'en-us': 'English (United States)',
@@ -154,6 +163,9 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'cy-001': 'cy-001',
 	'cy-ar': 'cy-AR',
 	'cy-gb': 'cy-GB',
+	'de-001': 'de-001',
+	'de-at': 'de-AT',
+	'de-de': 'de-DE',
 	'en-001': 'en-001',
 	'en-gb': 'en-GB',
 	'en-us': 'en-US',
@@ -197,6 +209,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'ar-001', name: 'العربية' },
 	{ code: 'bn-001', name: 'বাংলা' },
 	{ code: 'cy-001', name: 'Cymraeg' },
+	{ code: 'de-001', name: 'Deutsch' },
 	{ code: 'en-001', name: 'English' },
 	{ code: 'es-001', name: 'Español' },
 	{ code: 'fr-001', name: 'Français' },
@@ -222,6 +235,9 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'cy-001': cy001,
 	'cy-ar': cyAr,
 	'cy-gb': cyGb,
+	'de-001': de001,
+	'de-at': deAt,
+	'de-de': deDe,
 	'en-gb': enGb,
 	'es-001': es001,
 	'es-es': esEs,

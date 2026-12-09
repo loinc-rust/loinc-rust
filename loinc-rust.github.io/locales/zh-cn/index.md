@@ -4,7 +4,7 @@
 
 [LOINC](https://loinc.org/)（Logical Observation Identifiers Names and Codes，观测指标标识符逻辑命名与编码系统）是用于标识实验室检验、临床观察和临床文档的国际标准，使健康记录能够以相同的含义交换结果。`loinc-rust` 可解析和验证 LOINC 代码，为每个术语的六个轴建模，读取官方 `Loinc.csv` 表格，并在内存中进行搜索，且不依赖任何外部库。
 
-翻译：[العربية](../ar-001/)、[বাংলা](../bn-001/)、[Cymraeg](../cy-001/)、[English](../en-001/)、[Español](../es-001/)、[Français](../fr-001/)、[हिन्दी](../hi-001/)、[Bahasa Indonesia](../id-001/)、[日本語](../ja-001/)、[한국어](../ko-001/)、[Nederlands](../nl-001/)、[Русский](../ru-001/)、[Svenska](../sv-001/)、[Kiswahili](../sw-001/)、[Tiếng Việt](../vi-001/)、[中文](../zh-001/)
+翻译：[العربية](../ar-001/)、[বাংলা](../bn-001/)、[Cymraeg](../cy-001/)、[Deutsch](../de-001/)、[English](../en-001/)、[Español](../es-001/)、[Français](../fr-001/)、[हिन्दी](../hi-001/)、[Bahasa Indonesia](../id-001/)、[日本語](../ja-001/)、[한국어](../ko-001/)、[Nederlands](../nl-001/)、[Русский](../ru-001/)、[Svenska](../sv-001/)、[Kiswahili](../sw-001/)、[Tiếng Việt](../vi-001/)、[中文](../zh-001/)
 
 > 此翻译为草稿，尚未经母语人士审校。如与[英文版](../en-001/)不一致，以英文版为准。
 
