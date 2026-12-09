@@ -4,7 +4,7 @@ Changanua, thibitisha na tafuta misimbo ya LOINC katika Rust.
 
 [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) ni kiwango cha kimataifa cha kutambua vipimo vya maabara, uchunguzi wa kitabibu na nyaraka za kitabibu, ili rekodi za afya ziweze kubadilishana matokeo kwa maana ileile. `loinc-rust` hubadilisha na kuthibitisha misimbo ya LOINC, huunda modeli ya shoka sita za kila istilahi, husoma jedwali rasmi la `Loinc.csv`, na kulitafuta kwenye kumbukumbu, bila utegemezi wowote wa nje.
 
-Tafsiri: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [中文](../zh-001/)
+Tafsiri: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [中文](../zh-001/)
 
 > Tafsiri hii ni rasimu ambayo mzungumzaji wa lugha ya kwanza bado hajaikagua. Ikitofautiana na [toleo la Kiingereza](../en-001/), toleo la Kiingereza ndilo sahihi.
 

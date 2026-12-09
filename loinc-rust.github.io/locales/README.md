@@ -55,6 +55,8 @@ Each locale directory also has:
 | `sw-001` | Kiswahili (Dunia) (Swahili, World) | Draft: a copy of `sw-tz`; keep the two in step |
 | `sv-se` | Svenska (Sverige) (Swedish, Sweden) | Draft: needs review by a first-language Swedish speaker |
 | `sv-001` | Svenska (Världen) (Swedish, World) | Draft: a copy of `sv-se`; keep the two in step |
+| `nl-nl` | Nederlands (Nederland) (Dutch, Netherlands) | Draft: needs review by a first-language Dutch speaker |
+| `nl-001` | Nederlands (Wereld) (Dutch, World) | Draft: a copy of `nl-nl`; keep the two in step |
 
 ## Changing text
 

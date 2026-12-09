@@ -32,6 +32,8 @@ import ja001 from '../../locales/ja-001/messages.json' with { type: 'json' };
 import jaJp from '../../locales/ja-jp/messages.json' with { type: 'json' };
 import ko001 from '../../locales/ko-001/messages.json' with { type: 'json' };
 import koKr from '../../locales/ko-kr/messages.json' with { type: 'json' };
+import nl001 from '../../locales/nl-001/messages.json' with { type: 'json' };
+import nlNl from '../../locales/nl-nl/messages.json' with { type: 'json' };
 import ru001 from '../../locales/ru-001/messages.json' with { type: 'json' };
 import ruBy from '../../locales/ru-by/messages.json' with { type: 'json' };
 import ruRu from '../../locales/ru-ru/messages.json' with { type: 'json' };
@@ -73,6 +75,8 @@ export const LOCALES = [
 	'ja-jp',
 	'ko-001',
 	'ko-kr',
+	'nl-001',
+	'nl-nl',
 	'ru-001',
 	'ru-by',
 	'ru-ru',
@@ -119,6 +123,8 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'ja-jp': '日本語（日本）',
 	'ko-001': '한국어 (세계)',
 	'ko-kr': '한국어 (대한민국)',
+	'nl-001': 'Nederlands (Wereld)',
+	'nl-nl': 'Nederlands (Nederland)',
 	'ru-001': 'Русский (Мир)',
 	'ru-by': 'Русский (Беларусь)',
 	'ru-ru': 'Русский (Россия)',
@@ -161,6 +167,8 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'ja-jp': 'ja-JP',
 	'ko-001': 'ko-001',
 	'ko-kr': 'ko-KR',
+	'nl-001': 'nl-001',
+	'nl-nl': 'nl-NL',
 	'ru-001': 'ru-001',
 	'ru-by': 'ru-BY',
 	'ru-ru': 'ru-RU',
@@ -188,6 +196,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'id-001', name: 'Bahasa Indonesia' },
 	{ code: 'ja-001', name: '日本語' },
 	{ code: 'ko-001', name: '한국어' },
+	{ code: 'nl-001', name: 'Nederlands' },
 	{ code: 'ru-001', name: 'Русский' },
 	{ code: 'sv-001', name: 'Svenska' },
 	{ code: 'sw-001', name: 'Kiswahili' },
@@ -221,6 +230,8 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'ja-jp': jaJp,
 	'ko-001': ko001,
 	'ko-kr': koKr,
+	'nl-001': nl001,
+	'nl-nl': nlNl,
 	'ru-001': ru001,
 	'ru-by': ruBy,
 	'ru-ru': ruRu,
