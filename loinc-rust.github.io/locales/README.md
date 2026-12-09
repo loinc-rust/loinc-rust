@@ -65,6 +65,8 @@ Each locale directory also has:
 | `pt-br` | Português (Brasil) (Portuguese, Brazil) | Draft: needs review by a first-language Portuguese speaker |
 | `pt-001` | Português (Mundo) (Portuguese, World) | Draft: a copy of `pt-br`; keep the two in step |
 | `pt-pt` | Português (Portugal) (Portuguese, Portugal) | Draft: `pt-br` with a few European Portuguese terms |
+| `it-it` | Italiano (Italia) (Italian, Italy) | Draft: needs review by a first-language Italian speaker |
+| `it-001` | Italiano (Mondo) (Italian, World) | Draft: a copy of `it-it`; keep the two in step |
 
 ## Changing text
 

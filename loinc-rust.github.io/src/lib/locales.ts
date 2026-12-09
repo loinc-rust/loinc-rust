@@ -31,6 +31,8 @@ import hiNp from '../../locales/hi-np/messages.json' with { type: 'json' };
 import id001 from '../../locales/id-001/messages.json' with { type: 'json' };
 import idId from '../../locales/id-id/messages.json' with { type: 'json' };
 import idMy from '../../locales/id-my/messages.json' with { type: 'json' };
+import it001 from '../../locales/it-001/messages.json' with { type: 'json' };
+import itIt from '../../locales/it-it/messages.json' with { type: 'json' };
 import ja001 from '../../locales/ja-001/messages.json' with { type: 'json' };
 import jaJp from '../../locales/ja-jp/messages.json' with { type: 'json' };
 import ko001 from '../../locales/ko-001/messages.json' with { type: 'json' };
@@ -82,6 +84,8 @@ export const LOCALES = [
 	'id-001',
 	'id-id',
 	'id-my',
+	'it-001',
+	'it-it',
 	'ja-001',
 	'ja-jp',
 	'ko-001',
@@ -138,6 +142,8 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'id-001': 'Bahasa Indonesia (Dunia)',
 	'id-id': 'Bahasa Indonesia (Indonesia)',
 	'id-my': 'Bahasa Indonesia (Malaysia)',
+	'it-001': 'Italiano (Mondo)',
+	'it-it': 'Italiano (Italia)',
 	'ja-001': '日本語（世界）',
 	'ja-jp': '日本語（日本）',
 	'ko-001': '한국어 (세계)',
@@ -190,6 +196,8 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'id-001': 'id-001',
 	'id-id': 'id-ID',
 	'id-my': 'id-MY',
+	'it-001': 'it-001',
+	'it-it': 'it-IT',
 	'ja-001': 'ja-001',
 	'ja-jp': 'ja-JP',
 	'ko-001': 'ko-001',
@@ -227,6 +235,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'fr-001', name: 'Français' },
 	{ code: 'hi-001', name: 'हिन्दी' },
 	{ code: 'id-001', name: 'Bahasa Indonesia' },
+	{ code: 'it-001', name: 'Italiano' },
 	{ code: 'ja-001', name: '日本語' },
 	{ code: 'ko-001', name: '한국어' },
 	{ code: 'nl-001', name: 'Nederlands' },
@@ -264,6 +273,8 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'id-001': id001,
 	'id-id': idId,
 	'id-my': idMy,
+	'it-001': it001,
+	'it-it': itIt,
 	'ja-001': ja001,
 	'ja-jp': jaJp,
 	'ko-001': ko001,
