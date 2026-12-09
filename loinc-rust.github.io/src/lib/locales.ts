@@ -50,6 +50,7 @@ import sv001 from '../../locales/sv-001/messages.json' with { type: 'json' };
 import svSe from '../../locales/sv-se/messages.json' with { type: 'json' };
 import sw001 from '../../locales/sw-001/messages.json' with { type: 'json' };
 import swTz from '../../locales/sw-tz/messages.json' with { type: 'json' };
+import ur001 from '../../locales/ur-001/messages.json' with { type: 'json' };
 import vi001 from '../../locales/vi-001/messages.json' with { type: 'json' };
 import viVn from '../../locales/vi-vn/messages.json' with { type: 'json' };
 import zh001 from '../../locales/zh-001/messages.json' with { type: 'json' };
@@ -104,6 +105,7 @@ export const LOCALES = [
 	'sv-se',
 	'sw-001',
 	'sw-tz',
+	'ur-001',
 	'vi-001',
 	'vi-vn',
 	'zh-001',
@@ -163,6 +165,7 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'sv-se': 'Svenska (Sverige)',
 	'sw-001': 'Kiswahili (Dunia)',
 	'sw-tz': 'Kiswahili (Tanzania)',
+	'ur-001': 'اردو (دنیا)',
 	'vi-001': 'Tiếng Việt (Thế giới)',
 	'vi-vn': 'Tiếng Việt (Việt Nam)',
 	'zh-001': '中文（世界）',
@@ -218,6 +221,7 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'sv-se': 'sv-SE',
 	'sw-001': 'sw-001',
 	'sw-tz': 'sw-TZ',
+	'ur-001': 'ur-001',
 	'vi-001': 'vi-001',
 	'vi-vn': 'vi-VN',
 	'zh-001': 'zh-001',
@@ -248,6 +252,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'ru-001', name: 'Русский' },
 	{ code: 'sv-001', name: 'Svenska' },
 	{ code: 'sw-001', name: 'Kiswahili' },
+	{ code: 'ur-001', name: 'اردو' },
 	{ code: 'vi-001', name: 'Tiếng Việt' },
 	{ code: 'zh-001', name: '中文' }
 ];
@@ -297,6 +302,7 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'sv-se': svSe,
 	'sw-001': sw001,
 	'sw-tz': swTz,
+	'ur-001': ur001,
 	'vi-001': vi001,
 	'vi-vn': viVn,
 	'zh-001': zh001,
@@ -309,7 +315,7 @@ export function isLocale(value: string | undefined): value is Locale {
 }
 
 export function localeDir(locale: Locale): 'ltr' | 'rtl' {
-	return locale.startsWith('ar-') ? 'rtl' : 'ltr';
+	return locale.startsWith('ar-') || locale.startsWith('ur-') ? 'rtl' : 'ltr';
 }
 
 /** The path of a locale's home page. */
@@ -325,7 +331,7 @@ export function isTranslated(locale: Locale): boolean {
 /** The separator between items of a list of names, such as language names. */
 export function listSeparator(locale: Locale): string {
 	if (locale.startsWith('zh-')) return '、';
-	if (locale.startsWith('ar-')) return '، ';
+	if (locale.startsWith('ar-') || locale.startsWith('ur-')) return '، ';
 	return ', ';
 }
 

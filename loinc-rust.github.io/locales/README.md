@@ -68,6 +68,7 @@ Each locale directory also has:
 | `it-it` | Italiano (Italia) (Italian, Italy) | Draft: needs review by a first-language Italian speaker |
 | `it-001` | Italiano (Mondo) (Italian, World) | Draft: a copy of `it-it`; keep the two in step |
 | `da-001` | Dansk (Verden) (Danish, World) | Draft: needs review by a first-language Danish speaker |
+| `ur-001` | اردو (دنیا) (Urdu, World) | Draft: needs review by a first-language Urdu speaker; right to left |
 
 ## Changing text
 
