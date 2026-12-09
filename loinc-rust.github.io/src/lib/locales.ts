@@ -35,6 +35,8 @@ import koKr from '../../locales/ko-kr/messages.json' with { type: 'json' };
 import ru001 from '../../locales/ru-001/messages.json' with { type: 'json' };
 import ruBy from '../../locales/ru-by/messages.json' with { type: 'json' };
 import ruRu from '../../locales/ru-ru/messages.json' with { type: 'json' };
+import sv001 from '../../locales/sv-001/messages.json' with { type: 'json' };
+import svSe from '../../locales/sv-se/messages.json' with { type: 'json' };
 import sw001 from '../../locales/sw-001/messages.json' with { type: 'json' };
 import swTz from '../../locales/sw-tz/messages.json' with { type: 'json' };
 import zh001 from '../../locales/zh-001/messages.json' with { type: 'json' };
@@ -74,6 +76,8 @@ export const LOCALES = [
 	'ru-001',
 	'ru-by',
 	'ru-ru',
+	'sv-001',
+	'sv-se',
 	'sw-001',
 	'sw-tz',
 	'zh-001',
@@ -118,6 +122,8 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'ru-001': 'Русский (Мир)',
 	'ru-by': 'Русский (Беларусь)',
 	'ru-ru': 'Русский (Россия)',
+	'sv-001': 'Svenska (Världen)',
+	'sv-se': 'Svenska (Sverige)',
 	'sw-001': 'Kiswahili (Dunia)',
 	'sw-tz': 'Kiswahili (Tanzania)',
 	'zh-001': '中文（世界）',
@@ -158,6 +164,8 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'ru-001': 'ru-001',
 	'ru-by': 'ru-BY',
 	'ru-ru': 'ru-RU',
+	'sv-001': 'sv-001',
+	'sv-se': 'sv-SE',
 	'sw-001': 'sw-001',
 	'sw-tz': 'sw-TZ',
 	'zh-001': 'zh-001',
@@ -181,6 +189,7 @@ export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'ja-001', name: '日本語' },
 	{ code: 'ko-001', name: '한국어' },
 	{ code: 'ru-001', name: 'Русский' },
+	{ code: 'sv-001', name: 'Svenska' },
 	{ code: 'sw-001', name: 'Kiswahili' },
 	{ code: 'zh-001', name: '中文' }
 ];
@@ -215,6 +224,8 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'ru-001': ru001,
 	'ru-by': ruBy,
 	'ru-ru': ruRu,
+	'sv-001': sv001,
+	'sv-se': svSe,
 	'sw-001': sw001,
 	'sw-tz': swTz,
 	'zh-001': zh001,

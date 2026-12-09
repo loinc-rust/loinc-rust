@@ -53,6 +53,8 @@ Each locale directory also has:
 | `ko-001` | 한국어 (세계) (Korean, World) | Draft: a copy of `ko-kr`; keep the two in step |
 | `sw-tz` | Kiswahili (Tanzania) (Swahili, Tanzania) | Draft: needs review by a first-language Swahili speaker |
 | `sw-001` | Kiswahili (Dunia) (Swahili, World) | Draft: a copy of `sw-tz`; keep the two in step |
+| `sv-se` | Svenska (Sverige) (Swedish, Sweden) | Draft: needs review by a first-language Swedish speaker |
+| `sv-001` | Svenska (Världen) (Swedish, World) | Draft: a copy of `sv-se`; keep the two in step |
 
 ## Changing text
 
