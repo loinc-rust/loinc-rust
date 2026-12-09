@@ -41,6 +41,9 @@ Each locale directory also has:
 | `hi-np` | हिन्दी (नेपाल) (Hindi, Nepal) | Draft: a copy of `hi-in`; keep the two in step |
 | `cy-ar` | Cymraeg (Yr Ariannin) (Welsh, Argentina) | Draft: a copy of `cy-gb`; keep the two in step |
 | `ar-dz` | العربية (الجزائر) (Arabic, Algeria) | Draft: a copy of `ar-eg`; keep the two in step; right to left |
+| `bn-bd` | বাংলা (বাংলাদেশ) (Bengali, Bangladesh) | Draft: needs review by a first-language Bengali speaker |
+| `bn-001` | বাংলা (বিশ্ব) (Bengali, World) | Draft: a copy of `bn-bd`; keep the two in step |
+| `bn-in` | বাংলা (ভারত) (Bengali, India) | Draft: a copy of `bn-bd`; keep the two in step |
 
 ## Changing text
 

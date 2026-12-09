@@ -9,6 +9,9 @@
 import ar001 from '../../locales/ar-001/messages.json' with { type: 'json' };
 import arDz from '../../locales/ar-dz/messages.json' with { type: 'json' };
 import arEg from '../../locales/ar-eg/messages.json' with { type: 'json' };
+import bn001 from '../../locales/bn-001/messages.json' with { type: 'json' };
+import bnBd from '../../locales/bn-bd/messages.json' with { type: 'json' };
+import bnIn from '../../locales/bn-in/messages.json' with { type: 'json' };
 import cy001 from '../../locales/cy-001/messages.json' with { type: 'json' };
 import cyAr from '../../locales/cy-ar/messages.json' with { type: 'json' };
 import cyGb from '../../locales/cy-gb/messages.json' with { type: 'json' };
@@ -34,6 +37,9 @@ export const LOCALES = [
 	'ar-001',
 	'ar-dz',
 	'ar-eg',
+	'bn-001',
+	'bn-bd',
+	'bn-in',
 	'cy-001',
 	'cy-ar',
 	'cy-gb',
@@ -66,6 +72,9 @@ export const LOCALE_LABELS: Record<Locale, string> = {
 	'ar-001': 'العربية (العالم)',
 	'ar-dz': 'العربية (الجزائر)',
 	'ar-eg': 'العربية (مصر)',
+	'bn-001': 'বাংলা (বিশ্ব)',
+	'bn-bd': 'বাংলা (বাংলাদেশ)',
+	'bn-in': 'বাংলা (ভারত)',
 	'cy-001': 'Cymraeg (Byd)',
 	'cy-ar': 'Cymraeg (Yr Ariannin)',
 	'cy-gb': 'Cymraeg (Y Deyrnas Unedig)',
@@ -94,6 +103,9 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 	'ar-001': 'ar-001',
 	'ar-dz': 'ar-DZ',
 	'ar-eg': 'ar-EG',
+	'bn-001': 'bn-001',
+	'bn-bd': 'bn-BD',
+	'bn-in': 'bn-IN',
 	'cy-001': 'cy-001',
 	'cy-ar': 'cy-AR',
 	'cy-gb': 'cy-GB',
@@ -123,6 +135,7 @@ export const LOCALE_TAGS: Record<Locale, string> = {
  */
 export const WORLD_LOCALES: { code: Locale; name: string }[] = [
 	{ code: 'ar-001', name: 'العربية' },
+	{ code: 'bn-001', name: 'বাংলা' },
 	{ code: 'cy-001', name: 'Cymraeg' },
 	{ code: 'en-001', name: 'English' },
 	{ code: 'es-001', name: 'Español' },
@@ -136,6 +149,9 @@ export const CATALOGUES: Partial<Record<Locale, Record<string, string>>> = {
 	'ar-001': ar001,
 	'ar-dz': arDz,
 	'ar-eg': arEg,
+	'bn-001': bn001,
+	'bn-bd': bnBd,
+	'bn-in': bnIn,
 	'cy-001': cy001,
 	'cy-ar': cyAr,
 	'cy-gb': cyGb,
