@@ -4,7 +4,7 @@ Parseer, valideer en doorzoek LOINC-codes in Rust.
 
 [LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) is de internationale standaard voor het identificeren van laboratoriumtesten, klinische waarnemingen en klinische documenten, zodat patiëntendossiers resultaten met dezelfde betekenis kunnen uitwisselen. `loinc-rust` parseert en valideert LOINC-codes, modelleert de zes assen van elke term, leest de officiële `Loinc.csv`-tabel en doorzoekt die in het geheugen, zonder externe afhankelijkheden.
 
-Vertalingen: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [中文](../zh-001/)
+Vertalingen: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Nederlands](../nl-001/), [Русский](../ru-001/), [Svenska](../sv-001/), [Kiswahili](../sw-001/), [Tiếng Việt](../vi-001/), [中文](../zh-001/)
 
 > Deze vertaling is een concept dat nog niet is nagekeken door een moedertaalspreker. Wijkt ze af van de [Engelse versie](../en-001/), dan is de Engelse versie leidend.
 

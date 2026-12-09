@@ -57,6 +57,8 @@ Each locale directory also has:
 | `sv-001` | Svenska (Världen) (Swedish, World) | Draft: a copy of `sv-se`; keep the two in step |
 | `nl-nl` | Nederlands (Nederland) (Dutch, Netherlands) | Draft: needs review by a first-language Dutch speaker |
 | `nl-001` | Nederlands (Wereld) (Dutch, World) | Draft: a copy of `nl-nl`; keep the two in step |
+| `vi-vn` | Tiếng Việt (Việt Nam) (Vietnamese, Vietnam) | Draft: needs review by a first-language Vietnamese speaker |
+| `vi-001` | Tiếng Việt (Thế giới) (Vietnamese, World) | Draft: a copy of `vi-vn`; keep the two in step |
 
 ## Changing text
 
