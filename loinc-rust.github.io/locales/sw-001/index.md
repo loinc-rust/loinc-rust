@@ -1,0 +1,68 @@
+# LOINC kwa Rust
+
+Changanua, thibitisha na tafuta misimbo ya LOINC katika Rust.
+
+[LOINC](https://loinc.org/) (Logical Observation Identifiers Names and Codes) ni kiwango cha kimataifa cha kutambua vipimo vya maabara, uchunguzi wa kitabibu na nyaraka za kitabibu, ili rekodi za afya ziweze kubadilishana matokeo kwa maana ileile. `loinc-rust` hubadilisha na kuthibitisha misimbo ya LOINC, huunda modeli ya shoka sita za kila istilahi, husoma jedwali rasmi la `Loinc.csv`, na kulitafuta kwenye kumbukumbu, bila utegemezi wowote wa nje.
+
+Tafsiri: [العربية](../ar-001/), [বাংলা](../bn-001/), [Cymraeg](../cy-001/), [English](../en-001/), [Español](../es-001/), [Français](../fr-001/), [हिन्दी](../hi-001/), [Bahasa Indonesia](../id-001/), [日本語](../ja-001/), [한국어](../ko-001/), [Русский](../ru-001/), [Kiswahili](../sw-001/), [中文](../zh-001/)
+
+> Tafsiri hii ni rasimu ambayo mzungumzaji wa lugha ya kwanza bado hajaikagua. Ikitofautiana na [toleo la Kiingereza](../en-001/), toleo la Kiingereza ndilo sahihi.
+
+## Leta jedwali lako la LOINC
+
+Crate hii ina **msimbo tu**. Maudhui ya LOINC ni bure kutumia lakini husambazwa na Regenstrief Institute chini ya [Leseni ya LOINC](https://loinc.org/license/): yapakue kutoka [loinc.org](https://loinc.org/downloads/).
+
+## Shoka sita, swali moja
+
+Kila istilahi ya LOINC hutaja swali moja; matokeo ni jibu lake. Istilahi hufafanuliwa kwa sehemu sita, zinazounganishwa kuwa jina lake kamili: `Glucose:MCnc:Pt:Ser/Plas:Qn` ni `2345-7`, yaani mkusanyiko wa wingi wa glukosi kwenye seramu au plazma.
+
+| Mhimili | Maana | Mifano |
+| --- | --- | --- |
+| Kijenzi | Kinachopimwa au kuchunguzwa | Glukosi, kasi ya moyo |
+| Sifa | Aina ya kiasi | `MCnc` (mkusanyiko wa wingi), `NRat` (kasi) |
+| Muda | Kipindi cha uchunguzi | `Pt` (wakati mahususi), `24H` (saa 24) |
+| Mfumo | Sampuli au kitu kinachochunguzwa | `Ser/Plas` (seramu au plazma), `Bld` (damu), `Urine` (mkojo) |
+| Kipimo | Aina ya matokeo | `Qn` (kiidadi), `Ord` (kidaraja), `Nom` (kijina), `Nar` (simulizi) |
+| Mbinu | Jinsi ilivyofanywa, inapohusika (hiari) | Kipimo cha utepe, hesabu ya kiotomatiki |
+
+## Crate
+
+| Crate | Madhumuni |
+| --- | --- |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® kwa Rust: misimbo ya LOINC yenye tarakimu za ukaguzi za mod-10, modeli ya istilahi ya shoka sita, kisomaji cha Loinc.csv, na hifadhi ya istilahi kwenye kumbukumbu yenye utafutaji. |
+
+## Anza haraka
+
+```sh
+cargo add loinc-rust
+```
+
+```rust
+use loinc_rust::prelude::*;
+
+// Parse and validate a LOINC code, mod-10 check digit and all.
+let code: LoincCode = "8480-6".parse()?; // Systolic blood pressure
+assert_eq!(code.item(), 8480);
+assert!("8480-5".parse::<LoincCode>().is_err());
+
+// Compute the check digit for an item number.
+assert_eq!(LoincCode::from_item(2345)?.to_string(), "2345-7");
+
+// Load the LOINC table and search it.
+let file = std::io::BufReader::new(std::fs::File::open("Loinc.csv")?);
+let store = LoincStore::from_reader(file)?;
+for term in store.search("glucose serum") {
+    println!("{} {}", term.code, term.fully_specified_name());
+}
+// 2345-7 Glucose:MCnc:Pt:Ser/Plas:Qn
+```
+
+- [Nyaraka za API](https://docs.rs/loinc-rust): Kila aina na kitendakazi kwenye docs.rs, pamoja na mifano.
+- [Vipimo](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Kanuni za mradi ambazo msimbo unatekeleza: misimbo, tarakimu za ukaguzi, shoka na muundo wa jedwali.
+- [LOINC katika Regenstrief](https://loinc.org/): Tovuti rasmi ya LOINC: utafutaji, nyaraka na upakuaji.
+
+---
+
+[loinc-rust](https://github.com/loinc-rust/loinc-rust) · Msimbo una leseni ya [Apache-2.0](https://github.com/loinc-rust/loinc-rust/blob/main/loinc-rust.github.io/LICENSE) · Imejengwa kwa [SvelteKit](https://svelte.dev) na [Lily Design System](https://lilydesignsystem.github.io/)
+
+LOINC® ni alama ya biashara iliyosajiliwa nchini Marekani ya Regenstrief Institute, Inc. Mradi huu ni kazi huru: hauhusiani na, haujaidhinishwa wala kuthibitishwa na Regenstrief Institute, na hauna maudhui yoyote ya LOINC. Hakimiliki ya maudhui ya LOINC © Regenstrief Institute, Inc. na Kamati ya LOINC, inapatikana bila malipo chini ya [Leseni ya LOINC](https://loinc.org/license/).

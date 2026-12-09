@@ -51,6 +51,8 @@ Each locale directory also has:
 | `ja-001` | 日本語（世界） (Japanese, World) | Draft: a copy of `ja-jp`; keep the two in step |
 | `ko-kr` | 한국어 (대한민국) (Korean, South Korea) | Draft: needs review by a first-language Korean speaker |
 | `ko-001` | 한국어 (세계) (Korean, World) | Draft: a copy of `ko-kr`; keep the two in step |
+| `sw-tz` | Kiswahili (Tanzania) (Swahili, Tanzania) | Draft: needs review by a first-language Swahili speaker |
+| `sw-001` | Kiswahili (Dunia) (Swahili, World) | Draft: a copy of `sw-tz`; keep the two in step |
 
 ## Changing text
 
