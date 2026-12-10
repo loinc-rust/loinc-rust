@@ -13,6 +13,11 @@
     reason = "test helpers outside #[test] functions may panic on a broken fixture"
 )]
 
+mod answer_file;
+mod part_file;
+mod part_index;
+mod search_index;
+
 use loinc_rust::FieldError;
 use loinc_rust::prelude::*;
 

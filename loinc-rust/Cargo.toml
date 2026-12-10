@@ -11,6 +11,13 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 authors.workspace = true
+# One integration-test binary: tests/main.rs declares the other test files
+# as modules, so there is one link step instead of one per file.
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [lints]
 workspace = true
