@@ -2,14 +2,30 @@
 
 > LOINC for Rust: parse and validate LOINC codes (mod-10 check digit), model
 > the six axes (component, property, time, system, scale, method), read the
-> Loinc.csv release table, and search terms in memory. Zero external
-> dependencies.
+> Loinc.csv release table, the Part file and the answer-list files, and search
+> terms in memory. Zero external dependencies. No unsafe code.
 
 LOINC® is a registered United States trademark of Regenstrief Institute, Inc. This project is an independent work: it is not affiliated with, endorsed by, or certified by Regenstrief Institute, and it ships no LOINC content.
 
 ## Start here
 
-- [crates.io](https://crates.io/crates/loinc-rust): the published crate
+- [crates.io](https://crates.io/crates/loinc-rust): the published crate (`cargo add loinc-rust`, `use loinc_rust::prelude::*`)
 - [docs.rs](https://docs.rs/loinc-rust): API documentation
 - [README.md](https://github.com/loinc-rust/loinc-rust/blob/main/README.md): project overview
-- [spec/README.md](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): the rules the code implements
+- [spec/README.md](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): the rules the code implements, cited as `spec/NN rule M`
+
+## Main types
+
+- `LoincCode`: term codes such as `8480-6`, with the mod-10 check digit
+- `PrefixedCode`: `LP` part, `LA` answer, `LL` answer list, `LG` group codes
+- `Parts`, `Axis`, `Scale`: the six-axis term model and fully specified names
+- `LoincTerm`, `Status`, `ClassType`: one row of the LOINC table
+- `LoincTableReader`: streams terms from `Loinc.csv`, by header name
+- `LoincStore`, `SearchIndex`: in-memory lookup, filters and text search
+- `PartReader`, `PartLinkReader`, `PartIndex`: Parts and the terms that use them
+- `AnswerListReader`, `AnswerListLinkReader`, `AnswerIndex`: answer lists and term bindings
+
+## Agent skills
+
+- [skills/loinc-rust-skill/SKILL.md](https://github.com/loinc-rust/loinc-rust/blob/main/skills/loinc-rust-skill/SKILL.md): using the crate
+- [skills/loinc-rust-maintainer-skill/SKILL.md](https://github.com/loinc-rust/loinc-rust/blob/main/skills/loinc-rust-maintainer-skill/SKILL.md): maintaining the project

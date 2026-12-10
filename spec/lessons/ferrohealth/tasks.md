@@ -26,6 +26,15 @@ Released as loinc-rust 0.2.0 on crates.io (tag `v0.2.0`).
 - Done: T1 and T2 (spec/01 rule 7, all 14 Appendix C.1 codes), T5 (spec/07), T6 (spec/08), T7 (`examples/search_bench`, opt-in `SearchIndex`, results in [BENCHMARKS.md](../../../BENCHMARKS.md)), T8 (spec/09).
 - T7 caveat: `search` stays a scan until a caller states a latency and memory budget; the index is opt-in.
 
+## Status (2026-12-10)
+
+Maintenance release 0.2.1: no API change. Integration tests run as one
+binary (`tests/main.rs`); new `make ci-minimum-supported-rust-version`,
+`make test-coverage` (95.6% lines) and `make test-benchmarks`; agent skills
+in `skills/`; CONTRIBUTING.md and SECURITY.md; GitHub private vulnerability
+reporting on. Benchmarks stay a std-only example, not criterion, because of
+the zero-dependency rule.
+
 ## Pending
 
 - [ ] **T3.** Blocked: needs the Appendix C.2 algorithm and independently sourced example identifiers for `LP`, `LA`, `LL` and `LG`.

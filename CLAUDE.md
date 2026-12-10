@@ -8,13 +8,18 @@ Rust workspace for LOINC® tooling, plus the project website.
 - Lint (must stay clean): `cargo clippy --all-targets -- -D warnings`
 - Format: `cargo fmt`
 - Example: `cargo run --example lookup -- path/to/Loinc.csv 8480-6`
+- MSRV (N-2, N-1): `make ci-minimum-supported-rust-version`
+- Coverage: `make test-coverage` (cargo-llvm-cov). Benchmarks: `make test-benchmarks` (std-only `examples/search_bench`; record in `BENCHMARKS.md`)
+- Mutants: `cargo mutants --profile mutants`
 - Publish the crate: `cargo publish -p loinc-rust`
 - Website: `cd loinc-rust.github.io && pnpm install && pnpm run dev`. Publish with `make publish` (or `make github-pages`); see `spec/monorepo-github-pages/`. The sibling `~/git/loinc-rust/loinc-rust.github.io` is a read-only export: never edit it, only `git pull --ff-only`.
 
 ## Layout
 
 - `loinc-rust/`: the `loinc-rust` crate (`use loinc_rust::...`) (codes, parts, terms, CSV/table reader, store).
-- `spec/`: the rules the code implements. Cite them as `spec/NN rule M`.
+- `loinc-rust/tests/main.rs`: the one integration-test binary; other test files are its modules (`autotests = false`).
+- `spec/`: the rules the code implements. Cite them as `spec/NN rule M`. Open tasks: `spec/lessons/ferrohealth/tasks.md`.
+- `skills/`: agent skills for crate users and for maintainers.
 - `loinc-rust.github.io/`: the SvelteKit 3 + Lily Design System site, a git subtree published to the `loinc-rust/loinc-rust.github.io` repo.
 
 ## Rules

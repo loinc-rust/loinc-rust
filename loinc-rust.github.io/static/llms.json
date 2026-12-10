@@ -1,10 +1,16 @@
 {
 	"name": "loinc-rust",
-	"summary": "LOINC for Rust: parse and validate LOINC codes (mod-10 check digit), model the six axes, read Loinc.csv, and search terms in memory. Zero external dependencies.",
+	"summary": "LOINC for Rust: parse and validate LOINC codes (mod-10 check digit), model the six axes, read Loinc.csv, the Part file and the answer-list files, and search terms in memory. Zero external dependencies. No unsafe code.",
 	"repository": "https://github.com/loinc-rust/loinc-rust",
 	"homepage": "https://loinc-rust.github.io/",
 	"crate": "https://crates.io/crates/loinc-rust",
 	"docs": "https://docs.rs/loinc-rust",
+	"spec": "https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md",
+	"skills": [
+		"https://github.com/loinc-rust/loinc-rust/blob/main/skills/loinc-rust-skill/SKILL.md",
+		"https://github.com/loinc-rust/loinc-rust/blob/main/skills/loinc-rust-maintainer-skill/SKILL.md"
+	],
+	"import": "use loinc_rust::prelude::*;",
 	"license": "MIT OR Apache-2.0",
 	"affiliation": "LOINC® is a registered United States trademark of Regenstrief Institute, Inc. This project is an independent work: it is not affiliated with, endorsed by, or certified by Regenstrief Institute, and it ships no LOINC content."
 }

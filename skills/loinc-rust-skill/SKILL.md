@@ -1,0 +1,55 @@
+---
+name: loinc-rust-skill
+description: Use the loinc-rust crate to parse and validate LOINC codes, read Loinc.csv, Part and answer-list files, and look up or search LOINC terms in Rust. Use when Rust code handles LOINC codes, LOINC release files, or lab test terminology.
+---
+
+# Using loinc-rust
+
+`loinc-rust` is a zero-dependency, `unsafe`-free Rust crate for LOINC®.
+Add it with `cargo add loinc-rust`; import with `use loinc_rust::prelude::*;`.
+API docs: <https://docs.rs/loinc-rust>. Rules: `spec/` in the repository.
+
+## Codes
+
+```rust
+use loinc_rust::prelude::*;
+let code: LoincCode = "8480-6".parse()?;          // checks the mod-10 digit
+assert!("8480-5".parse::<LoincCode>().is_err());  // wrong digit: CodeError
+assert_eq!(LoincCode::from_item(2345)?.to_string(), "2345-7");
+let part: PrefixedCode = "LP14635-4".parse()?;    // LP, LA, LL, LG shapes
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A few published codes carry a nonstandard check digit (LOINC Users' Guide
+Appendix C.1). The table reader accepts exactly those spellings; strict
+parsing still rejects them (spec/01 rule 7).
+
+## Reading a release
+
+The crate ships no LOINC content. The caller downloads the release from
+<https://loinc.org/downloads/> and passes readers in:
+
+```rust,no_run
+use loinc_rust::prelude::*;
+let file = std::io::BufReader::new(std::fs::File::open("Loinc.csv")?);
+let store = LoincStore::from_reader(file)?;      // or LoincTableReader to stream
+let term = store.get_str("2345-7");
+for term in store.search("glucose serum") { println!("{} {}", term.code, term.long_common_name); }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- `LoincTableReader` streams rows and reports errors by line and column,
+  continuing past bad rows.
+- `LoincStore` filters by axis (`with_part`) and class (`in_class`);
+  `search` scans. Build `store.search_index()` once when searching many times;
+  it returns the same results in the same order.
+- `PartReader` + `PartLinkReader` → `PartIndex`: terms that use a Part code.
+- `AnswerListReader` + `AnswerListLinkReader` → `AnswerIndex`: answer lists
+  and their term bindings.
+
+## Rules of thumb
+
+- Errors are `#[non_exhaustive]` enums; match with a wildcard arm.
+- Public APIs never panic.
+- Never commit LOINC release files. Keep LOINC's copyright notice with any
+  hand-typed LOINC rows (see <https://loinc.org/license>).

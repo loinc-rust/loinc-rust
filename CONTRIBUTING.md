@@ -1,0 +1,26 @@
+# Contributing
+
+Thank you for helping. Issues and pull requests are welcome on
+<https://github.com/loinc-rust/loinc-rust>.
+
+1. Behavior changes start in [`spec/`](spec); every new spec rule gets a test.
+2. Keep the crate free of dependencies (dev-dependencies included) and of
+   `unsafe`. Public APIs never panic; public error enums are
+   `#[non_exhaustive]`.
+3. Before a pull request, run:
+
+   ```sh
+   cargo fmt
+   cargo clippy --all-targets -- -D warnings
+   cargo test
+   make ci-minimum-supported-rust-version
+   ```
+
+4. Never commit LOINC release files (`Loinc.csv` and the rest). Tests use a
+   few hand-typed rows carrying the LOINC copyright notice.
+
+See [CLAUDE.md](CLAUDE.md) for the full rule list and
+[the maintainer skill](skills/loinc-rust-maintainer-skill/SKILL.md) for the
+release workflow. Report security issues privately: see [SECURITY.md](SECURITY.md).
+
+By contributing you agree your work is licensed as MIT OR Apache-2.0.
