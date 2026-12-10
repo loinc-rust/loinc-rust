@@ -8,6 +8,10 @@ updates:
     directory: "/loinc-rust.github.io"
     schedule:
       interval: "weekly"
+    ignore:
+      # svelte-check 4.7 cannot load TypeScript 7 (checked 2026-12-10).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
