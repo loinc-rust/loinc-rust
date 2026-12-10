@@ -1,0 +1,21 @@
+#!/bin/sh
+# Check the workspace on the Rust toolchains this project supports:
+# N-2 (the MSRV, `rust-version` in Cargo.toml) and N-1, where N is the
+# current stable release pinned in rust-toolchain.toml (checked by plain
+# `cargo test`). CI's msrv job runs the N-2 check.
+#
+# Run from the workspace root: make ci-minimum-supported-rust-version
+
+set -eu
+
+msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+current=$(sed -n 's/^channel = "\([0-9]*\.[0-9]*\).*"$/\1/p' rust-toolchain.toml)
+major=${current%%.*}
+minor=${current#*.}
+previous="$major.$((minor - 1))"
+
+for toolchain in "$msrv" "$previous"; do
+    echo "== cargo +$toolchain check --all-targets"
+    rustup toolchain install --profile minimal --no-self-update "$toolchain" >/dev/null
+    cargo "+$toolchain" check --all-targets --workspace
+done

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Measure test coverage with cargo-llvm-cov (a cargo subcommand, not a
+# crate dependency): `cargo install cargo-llvm-cov`. Needs the llvm-tools
+# component, which rust-toolchain.toml lists.
+#
+#   bin/test-coverage         # summary
+#   bin/test-coverage --html  # target/llvm-cov/html/index.html
+
+set -eu
+
+cargo llvm-cov --workspace --all-targets "$@"

@@ -10,7 +10,19 @@
 PAGES_REMOTE := pages
 PAGES_PREFIX := loinc-rust.github.io
 
-.PHONY: publish github-pages publish-crate
+.PHONY: publish github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage
+
+# Check on Rust N-2 (the MSRV) and N-1. See bin/make-ci-minimum-supported-rust-version.
+ci-minimum-supported-rust-version:
+	bin/make-ci-minimum-supported-rust-version
+
+# Release-mode search benchmark. See bin/test-benchmarks and BENCHMARKS.md.
+test-benchmarks:
+	bin/test-benchmarks
+
+# Test coverage via cargo-llvm-cov. See bin/test-coverage.
+test-coverage:
+	bin/test-coverage
 
 publish:
 	@git diff --quiet --ignore-submodules HEAD -- $(PAGES_PREFIX) \
