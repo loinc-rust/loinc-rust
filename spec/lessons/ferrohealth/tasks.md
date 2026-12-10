@@ -28,7 +28,7 @@ Released as loinc-rust 0.2.0 on crates.io (tag `v0.2.0`).
 
 ## Status (2026-12-10)
 
-Maintenance release 0.2.1: no API change. Integration tests run as one
+Released as loinc-rust 0.2.1 on crates.io (tag `v0.2.1`), a maintenance release with no API change. Integration tests run as one
 binary (`tests/main.rs`); new `make ci-minimum-supported-rust-version`,
 `make test-coverage` (95.6% lines) and `make test-benchmarks`; agent skills
 in `skills/`; CONTRIBUTING.md and SECURITY.md; GitHub private vulnerability
@@ -41,5 +41,5 @@ the zero-dependency rule.
 - [ ] **T4.** Blocked: needs a caller-supplied LOINC release (kept outside the repository).
 - [ ] **Verify accessory-file column names** against a real release. The required and optional columns in spec/07 (`Part.csv`, `LoincPartLink_Primary.csv`) and spec/09 (`AnswerList.csv`, `LoincAnswerListLink.csv`) were written without a release to hand. A wrong name shows up as a missing-column error. Fix in spec first, then publish as 0.2.1.
 - [ ] **Re-run the search benchmark on a real release:** `cargo run --release --example search_bench -- path/to/Loinc.csv`, and record it in BENCHMARKS.md.
-- [ ] **Confirm the v0.2.0 push reached the GitLab, Codeberg and Codefloe mirrors** (only GitHub was checked).
+- [x] **Confirm pushes reach the GitLab, Codeberg and Codefloe mirrors.** Done 2026-12-10: `main` and tag `v0.2.1` reached all four push URLs.
 - [ ] **Website translations** (ar, cy, hi, zh locales) are drafts awaiting review by first-language speakers.
