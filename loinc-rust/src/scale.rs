@@ -13,6 +13,8 @@ pub enum Scale {
     Ordinal,
     /// `OrdQn`: either a number or an ordinal value.
     QuantitativeOrOrdinal,
+    /// `SemiQn`: a discrete interval or titer, between ordinal and quantitative.
+    SemiQuantitative,
     /// `Nom`: one of an unordered set, such as an organism name.
     Nominal,
     /// `Nar`: free text.
@@ -25,20 +27,24 @@ pub enum Scale {
     Set,
     /// `-`: no scale, used by panels and other non-result terms.
     Unspecified,
+    /// `*`: a variable scale, not fixed to one scale type.
+    Variable,
 }
 
 impl Scale {
     /// Every value, in declaration order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Quantitative,
         Self::Ordinal,
         Self::QuantitativeOrOrdinal,
+        Self::SemiQuantitative,
         Self::Nominal,
         Self::Narrative,
         Self::Multi,
         Self::Document,
         Self::Set,
         Self::Unspecified,
+        Self::Variable,
     ];
 
     /// The code as it appears in the LOINC table, e.g. `"Qn"`.
@@ -48,12 +54,14 @@ impl Scale {
             Self::Quantitative => "Qn",
             Self::Ordinal => "Ord",
             Self::QuantitativeOrOrdinal => "OrdQn",
+            Self::SemiQuantitative => "SemiQn",
             Self::Nominal => "Nom",
             Self::Narrative => "Nar",
             Self::Multi => "Multi",
             Self::Document => "Doc",
             Self::Set => "Set",
             Self::Unspecified => "-",
+            Self::Variable => "*",
         }
     }
 }
@@ -82,6 +90,12 @@ mod tests {
 
     #[test]
     fn round_trips() {
+        assert_eq!(
+            Scale::ALL.map(Scale::code),
+            [
+                "Qn", "Ord", "OrdQn", "SemiQn", "Nom", "Nar", "Multi", "Doc", "Set", "-", "*",
+            ]
+        );
         for v in Scale::ALL {
             assert_eq!(v.code().parse::<Scale>(), Ok(v));
             assert_eq!(v.to_string(), v.code());
@@ -99,13 +113,6 @@ mod tests {
             }
         );
         assert_eq!(err.to_string(), "unknown scale \"nope\"");
-        assert!(
-            Scale::ALL[0]
-                .code()
-                .to_lowercase()
-                .parse::<Scale>()
-                .is_err()
-                || Scale::ALL[0].code().chars().all(|c| !c.is_alphabetic())
-        );
+        assert!("qn".parse::<Scale>().is_err());
     }
 }

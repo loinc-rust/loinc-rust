@@ -79,4 +79,33 @@ mod tests {
         assert_eq!(split_related_names(" BP ; ; Systolic;"), ["BP", "Systolic"]);
         assert!(split_related_names("").is_empty());
     }
+
+    #[test]
+    fn status_activity() {
+        let mut term = LoincTerm {
+            code: "8480-6".parse().unwrap(),
+            parts: Parts {
+                component: "Intravascular systolic".to_owned(),
+                property: "Pres".to_owned(),
+                time: "Pt".to_owned(),
+                system: "Arterial system".to_owned(),
+                scale: crate::Scale::Quantitative,
+                method: None,
+            },
+            class: "BP.ATOM".to_owned(),
+            class_type: ClassType::Clinical,
+            status: Status::Active,
+            long_common_name: "Systolic blood pressure".to_owned(),
+            short_name: None,
+            display_name: None,
+            consumer_name: None,
+            example_ucum_units: None,
+            order_obs: None,
+            related_names: Vec::new(),
+        };
+        for status in Status::ALL {
+            term.status = status;
+            assert_eq!(term.is_active(), status == Status::Active);
+        }
+    }
 }

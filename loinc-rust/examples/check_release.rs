@@ -11,7 +11,9 @@ use loinc_rust::csv::{CsvError, CsvReader};
 use loinc_rust::part_file::{
     LINK_OPTIONAL_COLUMNS, LINK_REQUIRED_COLUMNS, PART_OPTIONAL_COLUMNS, PART_REQUIRED_COLUMNS,
 };
-use loinc_rust::{CodeError, FieldError, LoincStore, LoincTableReader, TableError};
+use loinc_rust::{
+    AnswerIndex, CodeError, FieldError, LoincStore, LoincTableReader, PartIndex, TableError,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs::File;
@@ -105,30 +107,57 @@ fn check_header(
     let header = CsvReader::new(input)
         .next()
         .ok_or(TableError::MissingHeader)??;
-    let missing = |name: &&str| !header.fields.iter().any(|field| field.trim() == *name);
-    let required = required.iter().copied().filter(missing).collect::<Vec<_>>();
-    let optional = optional.iter().copied().filter(missing).collect::<Vec<_>>();
+    let trimmed = header.fields.iter().map(|f| f.trim()).collect::<Vec<_>>();
+    let missing = |name: &&str| !trimmed.contains(name);
+    let required_missing = required.iter().copied().filter(missing).collect::<Vec<_>>();
+    let optional_missing = optional.iter().copied().filter(missing).collect::<Vec<_>>();
+    let extra = trimmed
+        .iter()
+        .copied()
+        .filter(|name| !name.is_empty() && !required.contains(name) && !optional.contains(name))
+        .collect::<Vec<_>>();
     writeln!(
         out,
-        "{file}: missing required={required:?} missing optional={optional:?}"
+        "{file}: missing required={required_missing:?} missing optional={optional_missing:?} extra={extra:?}"
     )?;
-    if !required.is_empty() {
+    if !required_missing.is_empty() {
         return Err("missing required columns".into());
     }
     Ok(())
 }
 
-fn run() -> Result<()> {
+fn check_accessory_indexes(dir: &Path, mut out: impl Write) -> Result<()> {
+    let parts = PartIndex::from_readers(
+        BufReader::new(File::open(dir.join("PartFile/Part.csv"))?),
+        BufReader::new(File::open(dir.join("PartFile/LoincPartLink_Primary.csv"))?),
+    )?;
+    writeln!(out, "part_index={}", parts.len())?;
+    let answers = AnswerIndex::from_readers(
+        BufReader::new(File::open(dir.join("AnswerFile/AnswerList.csv"))?),
+        BufReader::new(File::open(dir.join("AnswerFile/LoincAnswerListLink.csv"))?),
+    )?;
+    writeln!(out, "answer_index={}", answers.len())?;
+    Ok(())
+}
+
+fn run_with_args<I, S>(args: I, mut out: impl Write, mut err: impl Write) -> Result<()>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
     const USAGE: &str = "usage: check_release VERSION Loinc.csv [AccessoryFiles]";
-    let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    let args: Vec<std::ffi::OsString> = args
+        .into_iter()
+        .map(|s| s.as_ref().to_os_string())
+        .collect();
     let [version, path, rest @ ..] = args.as_slice() else {
         return Err(USAGE.into());
     };
     if rest.len() > 1 || version.to_string_lossy().trim().is_empty() {
         return Err(USAGE.into());
     }
-    println!("release={}", version.to_string_lossy());
-    let table = check_table(BufReader::new(File::open(path)?), io::stdout().lock());
+    writeln!(out, "release={}", version.to_string_lossy())?;
+    let table = check_table(BufReader::new(File::open(path)?), &mut out);
     let mut failed = false;
     if let Some(dir) = rest.first() {
         for (file, required, optional) in [
@@ -155,26 +184,30 @@ fn run() -> Result<()> {
         ] {
             let result = File::open(Path::new(dir).join(file))
                 .map_err(Into::into)
-                .and_then(|f| {
-                    check_header(
-                        BufReader::new(f),
-                        file,
-                        required,
-                        optional,
-                        io::stdout().lock(),
-                    )
-                });
+                .and_then(|f| check_header(BufReader::new(f), file, required, optional, &mut out));
             if let Err(error) = result {
-                eprintln!("{file}: {error}");
+                writeln!(err, "{file}: {error}")?;
                 failed = true;
             }
+        }
+        if !failed && let Err(error) = check_accessory_indexes(Path::new(dir), &mut out) {
+            writeln!(err, "accessory indexes: {error}")?;
+            failed = true;
         }
     }
     table?;
     if failed {
-        return Err("accessory header check failed".into());
+        return Err("accessory check failed".into());
     }
     Ok(())
+}
+
+fn run() -> Result<()> {
+    run_with_args(
+        std::env::args_os().skip(1),
+        io::stdout().lock(),
+        io::stderr().lock(),
+    )
 }
 
 fn main() -> ExitCode {
@@ -240,10 +273,185 @@ mod tests {
                 out,
             )
         };
-        check("Status,PartName,PartTypeName,PartNumber", &mut report).unwrap();
+        check("Extra,Status,PartName,PartTypeName,PartNumber", &mut report).unwrap();
         assert!(check("PartName,PartTypeName,PartNumber", &mut report).is_err());
         let text = String::from_utf8(report).unwrap();
         assert!(text.contains("missing optional=[\"PartDisplayName\"]"));
+        assert!(text.contains("extra=[\"Extra\"]"));
         assert!(text.contains("missing required=[\"Status\"]"));
+    }
+
+    #[test]
+    fn classifies_every_error_cause() {
+        use loinc_rust::{CodePrefix, LoincTableReader};
+
+        let parse_err = |row: &str| {
+            let data = format!("{HEADER}{row}");
+            LoincTableReader::new(data.as_bytes())
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap_err()
+        };
+        assert_eq!(
+            cause(&parse_err(&format!("8480-5{ROW}"))),
+            "LOINC_NUM check digit mismatch"
+        );
+        assert_eq!(
+            cause(&parse_err(&format!("8480{ROW}"))),
+            "LOINC_NUM malformed code"
+        );
+        assert_eq!(
+            cause(&parse_err(
+                "8480-6,A,B,C,D,Quantity,,X,1,ACTIVE,Placeholder\n"
+            )),
+            "SCALE_TYP unknown value"
+        );
+        assert_eq!(
+            cause(&parse_err("8480-6,,B,C,D,Qn,,X,1,ACTIVE,Placeholder\n")),
+            "COMPONENT empty value"
+        );
+        assert_eq!(
+            cause(&TableError::Field {
+                line: 2,
+                column: "PartNumber",
+                error: FieldError::WrongPrefix {
+                    expected: CodePrefix::Part,
+                    found: CodePrefix::Answer,
+                },
+            }),
+            "PartNumber invalid field"
+        );
+        assert_eq!(cause(&parse_err("8480-6,A\n")), "field count");
+        assert_eq!(cause(&parse_err("8480-6,A\"B\n")), "stray quote");
+        assert_eq!(cause(&parse_err("\"8480-6\"x\n")), "text after quote");
+        assert_eq!(cause(&parse_err("\"8480-6\n")), "unterminated quote");
+        assert_eq!(
+            cause(&TableError::MissingHeader),
+            "the LOINC table has no header row"
+        );
+    }
+
+    #[test]
+    fn rejects_empty_release_and_bad_cli_args() {
+        let err = check_table(Cursor::new(HEADER), io::sink()).unwrap_err();
+        assert_eq!(err.to_string(), "no terms in release");
+
+        for args in [
+            Vec::<&str>::new(),
+            vec!["2.83"],
+            vec!["   ", "Loinc.csv"],
+            vec!["2.83", "Loinc.csv", "AccessoryFiles", "extra"],
+        ] {
+            let err = run_with_args(args, io::sink(), io::sink()).unwrap_err();
+            assert!(err.to_string().contains("usage: check_release"));
+        }
+    }
+
+    #[test]
+    fn audits_release_and_accessory_directory_end_to_end() {
+        let root =
+            std::env::temp_dir().join(format!("loinc-rust-check-release-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let loinc_path = root.join("Loinc.csv");
+        let acc = root.join("AccessoryFiles");
+        let part_dir = acc.join("PartFile");
+        let answer_dir = acc.join("AnswerFile");
+        std::fs::create_dir_all(&part_dir).unwrap();
+        std::fs::create_dir_all(&answer_dir).unwrap();
+
+        std::fs::write(&loinc_path, format!("{HEADER}8480-6{ROW}")).unwrap();
+        std::fs::write(
+            part_dir.join("Part.csv"),
+            "PartNumber,PartTypeName,PartName,PartDisplayName,Status\n\
+             LP14635-4,COMPONENT,Glucose,Glucose,ACTIVE\n",
+        )
+        .unwrap();
+        std::fs::write(
+            part_dir.join("LoincPartLink_Primary.csv"),
+            "LoincNumber,PartNumber,PartTypeName,LinkTypeName,Property\n\
+             8480-6,LP14635-4,COMPONENT,Primary,http://loinc.org/property/COMPONENT\n",
+        )
+        .unwrap();
+        std::fs::write(
+            answer_dir.join("AnswerList.csv"),
+            "AnswerListId,AnswerListName,ExtDefinedYN,AnswerStringId,SequenceNumber,DisplayText\n\
+             LL360-9,Pos|Neg,N,LA6576-8,1,Positive\n",
+        )
+        .unwrap();
+        std::fs::write(
+            answer_dir.join("LoincAnswerListLink.csv"),
+            "LoincNumber,AnswerListId,AnswerListLinkType\n\
+             8480-6,LL360-9,NORMATIVE\n",
+        )
+        .unwrap();
+
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        run_with_args(
+            [
+                std::ffi::OsStr::new("2.83-test"),
+                loinc_path.as_os_str(),
+                acc.as_os_str(),
+            ],
+            &mut out,
+            &mut err,
+        )
+        .unwrap();
+        let out_text = String::from_utf8(out).unwrap();
+        assert!(out_text.contains("release=2.83-test"));
+        assert!(out_text.contains("store=1"));
+        assert!(out_text.contains("part_index=1"));
+        assert!(out_text.contains("answer_index=1"));
+        assert!(err.is_empty());
+
+        // An index error in an accessory file fails the run and reports on `err`.
+        std::fs::write(
+            part_dir.join("LoincPartLink_Primary.csv"),
+            "LoincNumber,PartNumber,PartTypeName,LinkTypeName,Property\n\
+             8480-6,LP9999-9,COMPONENT,Primary,http://loinc.org/property/COMPONENT\n",
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let failure = run_with_args(
+            [
+                std::ffi::OsStr::new("2.83-test"),
+                loinc_path.as_os_str(),
+                acc.as_os_str(),
+            ],
+            &mut out,
+            &mut err,
+        )
+        .unwrap_err();
+        assert_eq!(failure.to_string(), "accessory check failed");
+        assert!(
+            String::from_utf8(err)
+                .unwrap()
+                .contains("accessory indexes:")
+        );
+
+        // A missing required column in an accessory file reports a header failure.
+        std::fs::write(part_dir.join("Part.csv"), "PartNumber,PartName\n").unwrap();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let failure = run_with_args(
+            [
+                std::ffi::OsStr::new("2.83-test"),
+                loinc_path.as_os_str(),
+                acc.as_os_str(),
+            ],
+            &mut out,
+            &mut err,
+        )
+        .unwrap_err();
+        assert_eq!(failure.to_string(), "accessory check failed");
+        assert!(
+            String::from_utf8(err)
+                .unwrap()
+                .contains("PartFile/Part.csv:")
+        );
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

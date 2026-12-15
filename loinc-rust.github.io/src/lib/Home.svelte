@@ -58,7 +58,7 @@
 	{#if c.draftNotice}
 		<section class="draft-notice">
 			<div class="container">
-				<Alert type="warning">
+				<Alert type="warning" role="status" live="off">
 					<p>{@html inline(c.draftNotice, { english: localePath('en-001') })}</p>
 				</Alert>
 			</div>
@@ -68,7 +68,7 @@
 	<section aria-labelledby="license-note-heading">
 		<div class="container">
 			<h2 id="license-note-heading" class="visually-hidden">{c.license.hiddenHeading}</h2>
-			<Alert type="info" heading={c.license.heading}>
+			<Alert type="info" heading={c.license.heading} role="status" live="off">
 				<p>{@html inline(c.license.body)}</p>
 			</Alert>
 		</div>
@@ -151,14 +151,3 @@
 	<meta name="description" content={c.description} />
 	<meta property="og:locale" content={LOCALE_TAGS[locale].replace('-', '_')} />
 </svelte:head>
-
-<style>
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		white-space: nowrap;
-	}
-</style>

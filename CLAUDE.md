@@ -8,6 +8,7 @@ Rust workspace for LOINC® tooling, plus the project website.
 - Lint (must stay clean): `cargo clippy --all-targets -- -D warnings`
 - Format: `cargo fmt`
 - Example: `cargo run --example lookup -- path/to/Loinc.csv 8480-6`
+- Release audit: `cargo run --release --example check_release -- VERSION path/to/Loinc.csv [path/to/AccessoryFiles]`
 - MSRV (N-2, N-1): `make ci-minimum-supported-rust-version`
 - Coverage: `make test-coverage` (cargo-llvm-cov). Benchmarks: `make test-benchmarks` (std-only `examples/search_bench`; record in `BENCHMARKS.md`)
 - Mutants: `cargo mutants --profile mutants`

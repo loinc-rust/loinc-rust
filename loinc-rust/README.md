@@ -4,8 +4,10 @@ LOINC® for Rust: identifiers and names for laboratory tests, clinical
 observations, and documents.
 
 - **`LoincCode`**: term codes such as `8480-6` (systolic blood pressure),
-  parsed and validated with the LOINC mod-10 check digit, or built from an
-  item number with `LoincCode::from_item`.
+  parsed and validated with the LOINC mod-10 check digit, built from an
+  item number with `LoincCode::from_item`, or parsed with
+  `LoincCode::parse_published` to accept the 14 historical exceptions in
+  LOINC Users' Guide Appendix C.1.
 - **`PrefixedCode`**: part (`LP`), answer (`LA`), answer list (`LL`), and
   group (`LG`) codes. Parsing preserves the supplied digit. Call
   `has_valid_check_digit()` to verify it with the prefix included.
@@ -15,14 +17,20 @@ observations, and documents.
 - **`LoincTerm`**: one LOINC table row, with `Status` and `ClassType`.
 - **`LoincTableReader`**: streams terms from `Loinc.csv`, finding columns
   by header name, with line-numbered errors.
-- **`LoincStore`**: in-memory, code-ordered lookup, axis and class filters,
-  and case-insensitive multi-word search over names and synonyms.
+- **`LoincStore` / `SearchIndex`**: in-memory, code-ordered lookup, axis
+  and class filters, and case-insensitive multi-word search over names and
+  synonyms, plus an opt-in trigram `SearchIndex`.
+- **`PartReader` / `PartLinkReader` / `PartIndex`**: stream `Part.csv` and
+  `LoincPartLink_Primary.csv` and find terms by Part (`LP`) code.
+- **`AnswerListReader` / `AnswerListLinkReader` / `AnswerIndex`**: stream
+  `AnswerList.csv` and `LoincAnswerListLink.csv` and look up enumerated or
+  external answer lists and panel-context bindings.
 
 No dependencies outside the Rust standard library. No `unsafe`.
 
 ## Example
 
-```rust
+```rust,no_run
 use loinc_rust::prelude::*;
 
 let code: LoincCode = "2345-7".parse()?; // Glucose [Mass/volume] in Serum or Plasma

@@ -326,7 +326,12 @@ impl<R: BufRead> Iterator for LoincTableReader<R> {
     fn next(&mut self) -> Option<Self::Item> {
         let record = match self.csv.next()? {
             Ok(record) => record,
-            Err(e) => return Some(Err(e.into())),
+            Err(e) => {
+                if let Some(line) = e.line() {
+                    self.line = line;
+                }
+                return Some(Err(e.into()));
+            }
         };
         self.line = record.line;
         if record.fields.len() != self.columns.width {

@@ -16,13 +16,16 @@ use loinc_rust::prelude::*;
 let code: LoincCode = "8480-6".parse()?;          // checks the mod-10 digit
 assert!("8480-5".parse::<LoincCode>().is_err());  // wrong digit: CodeError
 assert_eq!(LoincCode::from_item(2345)?.to_string(), "2345-7");
-let part: PrefixedCode = "LP14635-4".parse()?;    // LP, LA, LL, LG shapes
+let part: PrefixedCode = "LP14082-9".parse()?;    // LP, LA, LL, LG shapes
+assert!(part.has_valid_check_digit());            // opt-in prefix + item check (spec/02 rule 4)
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 A few published codes carry a nonstandard check digit (LOINC Users' Guide
 Appendix C.1). The table reader accepts exactly those spellings; strict
-parsing still rejects them (spec/01 rule 7).
+parsing still rejects them (spec/01 rule 7). `PrefixedCode` parsing keeps
+the supplied digit on syntax-valid input; call `has_valid_check_digit()`
+when you want Appendix C.2 verification (spec/02 rules 3–4).
 
 ## Reading a release
 

@@ -72,11 +72,35 @@ fn enumerated_answers_are_in_sequence_order() {
     assert_eq!(first.local_code.as_deref(), Some("POS"));
     assert_eq!(first.score.as_deref(), Some("1"));
     assert_eq!(list.answers()[2].sequence, None);
+
+    // An OID supplied only on a later row of the list is still preserved.
+    let later_oid_lists =
+        "AnswerListId,AnswerListName,AnswerListOID,ExtDefinedYN,AnswerStringId,SequenceNumber
+LL360-9,Pos|Neg,,N,LA6576-8,1
+LL360-9,Pos|Neg,1.2.3,N,LA6577-6,2
+";
+    let later_oid_index = AnswerIndex::from_readers(
+        later_oid_lists.as_bytes(),
+        "LoincNumber,AnswerListId,AnswerListLinkType\n".as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(
+        later_oid_index
+            .list(list_code("LL360-9"))
+            .unwrap()
+            .oid
+            .as_deref(),
+        Some("1.2.3")
+    );
 }
 
 #[test]
 fn an_external_list_has_no_answers() {
     // spec/09 rule 6.
+    let empty = AnswerIndex::default();
+    assert!(empty.is_empty());
+    assert_eq!(empty.len(), 0);
+
     let index = index();
     let list = index.list(list_code("LL1000-0")).unwrap();
     assert!(list.is_external());
@@ -93,6 +117,46 @@ fn an_external_list_has_no_answers() {
     assert!(bound.is_external());
     assert_eq!(index.len(), 3);
     assert!(!index.is_empty());
+
+    // spec/09 rule 6: an externally defined list carrying an illustrative LA
+    // placeholder row keeps its raw AnswerListRow answer, while AnswerIndex
+    // keeps it external with no enumerated answers.
+    let placeholder_lists =
+        "AnswerListId,AnswerListName,ExtDefinedYN,AnswerStringId,SequenceNumber,DisplayText
+LL1000-0,Placeholder external,Y,LA6576-8,1,Illustrative example
+";
+    let raw_rows: Vec<_> = AnswerListReader::new(placeholder_lists.as_bytes())
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(raw_rows[0].answer, Some(list_code("LA6576-8")));
+    let placeholder_index = AnswerIndex::from_readers(
+        placeholder_lists.as_bytes(),
+        "LoincNumber,AnswerListId,AnswerListLinkType\n".as_bytes(),
+    )
+    .unwrap();
+    let placeholder = placeholder_index.list(list_code("LL1000-0")).unwrap();
+    assert!(placeholder.is_external());
+    assert!(placeholder.answers().is_empty());
+
+    // Code system and link supplied on a later row of a multi-row external list
+    // are also preserved.
+    let multi_row_ext = "AnswerListId,AnswerListName,ExtDefinedYN,ExtDefinedAnswerListCodeSystem,ExtDefinedAnswerListLink
+LL1000-0,Placeholder external,Y,,
+LL1000-0,Placeholder external,Y,SNOMED CT,https://example.org/organisms
+";
+    let multi_ext_index = AnswerIndex::from_readers(
+        multi_row_ext.as_bytes(),
+        "LoincNumber,AnswerListId,AnswerListLinkType\n".as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(
+        multi_ext_index.list(list_code("LL1000-0")).unwrap().kind,
+        AnswerListKind::External {
+            code_system: Some("SNOMED CT".to_owned()),
+            link: Some("https://example.org/organisms".to_owned()),
+        }
+    );
 }
 
 #[test]
@@ -166,25 +230,20 @@ fn list_consistency_errors() {
         renamed,
         AnswerIndexError::InconsistentList { line: 3, .. }
     ));
+    assert!(!renamed.to_string().is_empty());
+    assert!(std::error::Error::source(&renamed).is_none());
     let flipped = build("LL360-9,Pos|Neg,N,LA6576-8,1\nLL360-9,Pos|Neg,Y,,\n");
     assert!(matches!(
         flipped,
         AnswerIndexError::InconsistentList { line: 3, .. }
     ));
-    let answered = build("LL1000-0,External,Y,LA6576-8,\n");
-    assert!(matches!(
-        answered,
-        AnswerIndexError::AnswerInExternalList { line: 2, .. }
-    ));
-    assert_eq!(
-        answered.to_string(),
-        "answer list file: line 2: externally defined list LL1000-0 has an answer"
-    );
     let unanswered = build("LL360-9,Pos|Neg,N,,1\n");
     assert!(matches!(
         unanswered,
         AnswerIndexError::MissingAnswer { line: 2, .. }
     ));
+    assert!(!unanswered.to_string().is_empty());
+    assert!(std::error::Error::source(&unanswered).is_none());
 }
 
 #[test]
@@ -245,6 +304,24 @@ LL360-9,Pos|Neg,N,LA6576-8,1
             .starts_with("answer list file: line 2: AnswerListId:")
     );
     assert!(std::error::Error::source(&err).is_some());
+
+    // A CSV syntax error in AnswerList.csv yields an error at the row's line and continues.
+    let csv_err_text = "AnswerListId,AnswerListName,ExtDefinedYN,AnswerStringId\n\
+                        a\"b\n\
+                        LL360-9,Pos|Neg,N,LA6576-8\n";
+    let mut reader = AnswerListReader::new(csv_err_text.as_bytes()).unwrap();
+    assert!(matches!(
+        reader.next(),
+        Some(Err(TableError::Csv(
+            loinc_rust::csv::CsvError::StrayQuote { line: 2 }
+        )))
+    ));
+    assert_eq!(reader.line(), 2);
+    assert_eq!(
+        reader.next().unwrap().unwrap().answer,
+        Some(list_code("LA6576-8"))
+    );
+    assert!(reader.next().is_none());
 }
 
 #[test]
@@ -281,4 +358,46 @@ fn links_read_in_file_order() {
     assert_eq!(links[1].context.as_deref(), Some("Panel 3-4"));
     assert_eq!(links[3].list_name.as_deref(), Some("Organism, external"));
     assert_eq!(links[0].term_name.as_deref(), Some("Test one"));
+}
+
+#[test]
+fn link_reader_errors_and_continues() {
+    // spec/09 rules 1 and 5.
+    let text = "LoincNumber,AnswerListId,AnswerListLinkType\n8480-5,LL360-9,NORMATIVE\na\"b\n8480-6,LL360-9,NORMATIVE\n";
+    let mut reader = AnswerListLinkReader::new(text.as_bytes()).unwrap();
+    assert!(matches!(
+        reader.next(),
+        Some(Err(loinc_rust::TableError::Field {
+            line: 2,
+            column: "LoincNumber",
+            error: FieldError::Code(CodeError::CheckDigitMismatch {
+                expected: 6,
+                found: 5
+            }),
+        }))
+    ));
+    assert_eq!(reader.line(), 2);
+    assert!(matches!(
+        reader.next(),
+        Some(Err(loinc_rust::TableError::Csv(
+            loinc_rust::csv::CsvError::StrayQuote { line: 3 }
+        )))
+    ));
+    assert_eq!(reader.line(), 3);
+    assert_eq!(reader.next().unwrap().unwrap().term, code("8480-6"));
+    assert_eq!(reader.line(), 4);
+    assert!(reader.next().is_none());
+}
+
+#[test]
+fn lists_lookup_by_str_and_numeric_order() {
+    // spec/02 rule 5, spec/09 rule 6.
+    let index = index();
+    assert_eq!(index.list_str("LL360-9").unwrap().name, "Pos|Neg");
+    assert!(index.list_str("LL9999-9").is_none());
+    assert!(index.list_str("LP14635-4").is_none());
+    assert!(index.list_str("not a code").is_none());
+
+    let codes: Vec<String> = index.lists().map(|l| l.code.to_string()).collect();
+    assert_eq!(codes, ["LL360-9", "LL1000-0", "LL2000-8"]);
 }

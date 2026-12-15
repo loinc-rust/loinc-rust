@@ -111,6 +111,10 @@ fn a_term_with_several_parts() {
 
 #[test]
 fn lookup_and_listing() {
+    let empty = PartIndex::default();
+    assert!(empty.is_empty());
+    assert_eq!(empty.len(), 0);
+
     let index = index();
     assert_eq!(index.len(), 4);
     assert!(!index.is_empty());
@@ -135,6 +139,7 @@ fn duplicate_part_is_an_error() {
         err.to_string(),
         "Part file: line 6: duplicate Part LP7576-4"
     );
+    assert!(std::error::Error::source(&err).is_none());
 }
 
 #[test]
@@ -149,6 +154,7 @@ fn link_to_an_unknown_part_is_an_error() {
         err.to_string(),
         "Part link file: line 8: Part LP300-7 is not in the Part file"
     );
+    assert!(std::error::Error::source(&err).is_none());
 }
 
 #[test]

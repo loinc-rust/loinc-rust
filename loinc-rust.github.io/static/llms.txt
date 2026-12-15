@@ -17,7 +17,7 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 ## Main types
 
 - `LoincCode`: term codes such as `8480-6`, with the mod-10 check digit
-- `PrefixedCode`: `LP` part, `LA` answer, `LL` answer list, `LG` group codes
+- `PrefixedCode`: `LP` part, `LA` answer, `LL` answer list, `LG` group codes (opt-in `has_valid_check_digit()`)
 - `Parts`, `Axis`, `Scale`: the six-axis term model and fully specified names
 - `LoincTerm`, `Status`, `ClassType`: one row of the LOINC table
 - `LoincTableReader`: streams terms from `Loinc.csv`, by header name

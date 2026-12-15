@@ -2,6 +2,7 @@
 //! (`LL`), and groups (`LG`), per spec/02-prefixed-code.md.
 
 use crate::code::{CodeError, mod10, parse_check, parse_item};
+use crate::unknown::UnknownValue;
 use std::fmt;
 use std::str::FromStr;
 
@@ -40,6 +41,18 @@ impl fmt::Display for CodePrefix {
     }
 }
 
+impl FromStr for CodePrefix {
+    type Err = UnknownValue;
+
+    /// Parse the exact, case-sensitive prefix code (spec/02 rule 1, spec/04 rule 5).
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|v| v.as_str() == s)
+            .ok_or_else(|| UnknownValue::new("code prefix", s))
+    }
+}
+
 /// A prefixed LOINC code such as `LP14082-9` or `LA6576-8`.
 ///
 /// Parsing checks syntax and keeps the supplied check digit (spec/02 rule 3).
@@ -67,7 +80,10 @@ impl PrefixedCode {
             .into_iter()
             .find(|p| s.starts_with(p.as_str()))
             .ok_or_else(|| CodeError::UnknownPrefix {
-                found: s.chars().take_while(|c| !c.is_ascii_digit()).collect(),
+                found: s
+                    .chars()
+                    .take_while(|c| !c.is_ascii_digit() && *c != '-')
+                    .collect(),
             })?;
         let rest = s.get(prefix.as_str().len()..).unwrap_or("");
         let (item_text, check_text) = rest.split_once('-').ok_or(CodeError::MissingHyphen)?;
@@ -119,6 +135,14 @@ impl FromStr for PrefixedCode {
     type Err = CodeError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse(s)
+    }
+}
+
+impl TryFrom<&str> for PrefixedCode {
+    type Error = CodeError;
+
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         Self::parse(s)
     }
 }
@@ -185,6 +209,18 @@ mod tests {
                 found: String::new()
             })
         );
+        assert_eq!(
+            PrefixedCode::parse("LX-1"),
+            Err(CodeError::UnknownPrefix {
+                found: "LX".to_owned()
+            })
+        );
+        assert_eq!(
+            PrefixedCode::parse("-1"),
+            Err(CodeError::UnknownPrefix {
+                found: String::new()
+            })
+        );
         assert_eq!(PrefixedCode::parse("LP123"), Err(CodeError::MissingHyphen));
         assert_eq!(PrefixedCode::parse("LP-1"), Err(CodeError::EmptyItem));
         assert_eq!(PrefixedCode::parse("LP0123-1"), Err(CodeError::LeadingZero));
@@ -192,5 +228,49 @@ mod tests {
             PrefixedCode::parse("LP123-12"),
             Err(CodeError::CheckDigitLength { found: 2 })
         );
+    }
+
+    #[test]
+    fn prefix_from_str_and_errors() {
+        for prefix in CodePrefix::ALL {
+            assert_eq!(prefix.as_str().parse::<CodePrefix>(), Ok(prefix));
+        }
+        let err = "lp".parse::<CodePrefix>().unwrap_err();
+        assert_eq!(
+            err,
+            UnknownValue {
+                kind: "code prefix",
+                found: "lp".to_owned(),
+            }
+        );
+        assert_eq!(err.to_string(), "unknown code prefix \"lp\"");
+        assert!("LX".parse::<CodePrefix>().is_err());
+        assert!("".parse::<CodePrefix>().is_err());
+    }
+
+    #[test]
+    fn try_from_and_numeric_ordering() {
+        // spec/02 rule 5
+        assert_eq!(
+            PrefixedCode::try_from("LP14082-9"),
+            PrefixedCode::parse("LP14082-9")
+        );
+        assert!(PrefixedCode::try_from("bad").is_err());
+
+        let mut same_prefix: Vec<PrefixedCode> = ["LP14082-9", "LP200-9", "LP100-1", "LP14082-0"]
+            .into_iter()
+            .map(|s| PrefixedCode::parse(s).unwrap())
+            .collect();
+        same_prefix.sort();
+        let sorted: Vec<String> = same_prefix.iter().map(ToString::to_string).collect();
+        assert_eq!(sorted, ["LP100-1", "LP200-9", "LP14082-0", "LP14082-9"]);
+
+        let mut across_prefixes: Vec<PrefixedCode> = ["LG1-1", "LL1-1", "LA1-1", "LP14082-9"]
+            .into_iter()
+            .map(|s| PrefixedCode::parse(s).unwrap())
+            .collect();
+        across_prefixes.sort();
+        let sorted: Vec<String> = across_prefixes.iter().map(ToString::to_string).collect();
+        assert_eq!(sorted, ["LP14082-9", "LA1-1", "LL1-1", "LG1-1"]);
     }
 }

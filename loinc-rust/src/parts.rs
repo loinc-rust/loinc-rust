@@ -129,7 +129,7 @@ impl Parts {
             Axis::Time => Some(&self.time),
             Axis::System => Some(&self.system),
             Axis::Scale => Some(self.scale.code()),
-            Axis::Method => self.method.as_deref(),
+            Axis::Method => self.method.as_deref().filter(|m| !m.is_empty()),
         }
     }
 
@@ -180,7 +180,7 @@ impl fmt::Display for Parts {
             "{}:{}:{}:{}:{}",
             self.component, self.property, self.time, self.system, self.scale
         )?;
-        if let Some(method) = &self.method {
+        if let Some(method) = self.get(Axis::Method) {
             write!(f, ":{method}")?;
         }
         Ok(())
@@ -224,24 +224,35 @@ mod tests {
             Parts::parse_fully_specified_name("Glucose:MCnc:Pt:Ser/Plas:Qn:"),
             Ok(glucose())
         );
+        let mut empty_method = glucose();
+        empty_method.method = Some(String::new());
+        assert_eq!(empty_method.get(Axis::Method), None);
+        assert_eq!(
+            empty_method.fully_specified_name(),
+            "Glucose:MCnc:Pt:Ser/Plas:Qn"
+        );
     }
 
     #[test]
     fn fsn_errors() {
+        let count_err = Parts::parse_fully_specified_name("Glucose:MCnc:Pt").unwrap_err();
+        assert_eq!(count_err, PartsError::PartCount { found: 3 });
         assert_eq!(
-            Parts::parse_fully_specified_name("Glucose:MCnc:Pt"),
-            Err(PartsError::PartCount { found: 3 })
+            count_err.to_string(),
+            "a fully specified name has 5 or 6 ':'-separated parts, found 3"
         );
         assert_eq!(
             Parts::parse_fully_specified_name("a:b:c:d:Qn:f:g"),
             Err(PartsError::PartCount { found: 7 })
         );
+        let empty_err = Parts::parse_fully_specified_name("Glucose::Pt:Ser/Plas:Qn").unwrap_err();
         assert_eq!(
-            Parts::parse_fully_specified_name("Glucose::Pt:Ser/Plas:Qn"),
-            Err(PartsError::EmptyPart {
+            empty_err,
+            PartsError::EmptyPart {
                 axis: Axis::Property
-            })
+            }
         );
+        assert_eq!(empty_err.to_string(), "the property part is empty");
         let err =
             Parts::parse_fully_specified_name("Glucose:MCnc:Pt:Ser/Plas:Quantity").unwrap_err();
         assert_eq!(err.to_string(), "unknown scale \"Quantity\"");
@@ -262,7 +273,21 @@ mod tests {
                 None
             ]
         );
-        assert_eq!(Axis::Time.column(), "TIME_ASPCT");
+        assert_eq!(
+            Axis::ALL.map(Axis::column),
+            [
+                "COMPONENT",
+                "PROPERTY",
+                "TIME_ASPCT",
+                "SYSTEM",
+                "SCALE_TYP",
+                "METHOD_TYP"
+            ]
+        );
+        assert_eq!(
+            Axis::ALL.map(Axis::name),
+            ["component", "property", "time", "system", "scale", "method"]
+        );
         assert_eq!(Axis::Method.to_string(), "method");
     }
 }

@@ -308,13 +308,6 @@ pub enum AnswerIndexError {
         /// The list's code.
         code: PrefixedCode,
     },
-    /// An externally defined list has an answer row.
-    AnswerInExternalList {
-        /// The row's starting line in the list file.
-        line: usize,
-        /// The list's code.
-        code: PrefixedCode,
-    },
     /// An enumerated list's row has no answer code.
     MissingAnswer {
         /// The row's starting line in the list file.
@@ -339,10 +332,6 @@ impl fmt::Display for AnswerIndexError {
             Self::InconsistentList { line, code } => write!(
                 f,
                 "answer list file: line {line}: {code} disagrees with its earlier rows"
-            ),
-            Self::AnswerInExternalList { line, code } => write!(
-                f,
-                "answer list file: line {line}: externally defined list {code} has an answer"
             ),
             Self::MissingAnswer { line, code } => write!(
                 f,
@@ -411,11 +400,19 @@ impl AnswerIndex {
             if list.name != row.list_name || list.is_external() != row.external {
                 return Err(AnswerIndexError::InconsistentList { line, code });
             }
-            match (&mut list.kind, row.answer) {
-                (AnswerListKind::External { .. }, Some(_)) => {
-                    return Err(AnswerIndexError::AnswerInExternalList { line, code });
+            if list.oid.is_none() {
+                list.oid.clone_from(&row.oid);
+            }
+            if let AnswerListKind::External { code_system, link } = &mut list.kind {
+                if code_system.is_none() {
+                    code_system.clone_from(&row.external_code_system);
                 }
-                (AnswerListKind::External { .. }, None) => {}
+                if link.is_none() {
+                    link.clone_from(&row.external_link);
+                }
+            }
+            match (&mut list.kind, row.answer) {
+                (AnswerListKind::External { .. }, _) => {}
                 (AnswerListKind::Enumerated(_), None) => {
                     return Err(AnswerIndexError::MissingAnswer { line, code });
                 }
@@ -459,6 +456,18 @@ impl AnswerIndex {
     #[must_use]
     pub fn list(&self, code: PrefixedCode) -> Option<&AnswerList> {
         self.lists.get(&code)
+    }
+
+    /// The list with this code text, e.g. `"LL360-9"`; `None` for an
+    /// invalid code as well as an absent one.
+    #[must_use]
+    pub fn list_str(&self, code: &str) -> Option<&AnswerList> {
+        PrefixedCode::parse(code).ok().and_then(|c| self.list(c))
+    }
+
+    /// Every list, in list code order (spec/09 rule 6).
+    pub fn lists(&self) -> impl Iterator<Item = &AnswerList> {
+        self.lists.values()
     }
 
     /// How many lists the index holds.

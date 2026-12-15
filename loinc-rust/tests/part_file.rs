@@ -46,7 +46,7 @@ fn reads_parts_by_header_name() {
 #[test]
 fn accessory_reader_distinguishes_blank_lines_and_empty_fields() {
     // spec/07 rule 1, spec/05 rule 3
-    let text = "\nPartNumber,PartTypeName,PartName,Status\n\"\"\n\nLP14635-4,COMPONENT,\"a\n\nb\",ACTIVE\n";
+    let text = "\nPartNumber,PartTypeName,PartName,Status\n\"\"\n\nLP14635-4,COMPONENT,\"a\n\nb\",ACTIVE\na\"b\nLP7576-4,SYSTEM,Ser/Plas,ACTIVE\n";
     let mut reader = PartReader::new(text.as_bytes()).unwrap();
     assert!(matches!(
         reader.next(),
@@ -56,8 +56,41 @@ fn accessory_reader_distinguishes_blank_lines_and_empty_fields() {
             ..
         }))
     ));
+    assert_eq!(reader.line(), 3);
     assert_eq!(reader.next().unwrap().unwrap().name, "a\n\nb");
     assert_eq!(reader.line(), 5);
+    assert!(matches!(
+        reader.next(),
+        Some(Err(TableError::Csv(
+            loinc_rust::csv::CsvError::StrayQuote { line: 8 }
+        )))
+    ));
+    assert_eq!(reader.line(), 8);
+    assert_eq!(reader.next().unwrap().unwrap().code.to_string(), "LP7576-4");
+    assert_eq!(reader.line(), 9);
+
+    // An I/O error after the header stops reading without advancing the row line.
+    struct HeaderThenIoError {
+        data: std::io::Cursor<Vec<u8>>,
+    }
+    impl std::io::Read for HeaderThenIoError {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.data.read(buf)?;
+            if n == 0 {
+                Err(std::io::Error::other("io failure"))
+            } else {
+                Ok(n)
+            }
+        }
+    }
+    let mut io_reader = PartReader::new(std::io::BufReader::new(HeaderThenIoError {
+        data: std::io::Cursor::new(b"\nPartNumber,PartTypeName,PartName,Status\n".to_vec()),
+    }))
+    .unwrap();
+    assert_eq!(io_reader.line(), 2);
+    assert!(matches!(io_reader.next(), Some(Err(TableError::Csv(_)))));
+    assert_eq!(io_reader.line(), 2);
+    assert!(io_reader.next().is_none());
 }
 
 #[test]

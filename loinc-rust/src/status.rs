@@ -79,13 +79,6 @@ mod tests {
             }
         );
         assert_eq!(err.to_string(), "unknown status \"nope\"");
-        assert!(
-            Status::ALL[0]
-                .code()
-                .to_lowercase()
-                .parse::<Status>()
-                .is_err()
-                || Status::ALL[0].code().chars().all(|c| !c.is_alphabetic())
-        );
+        assert!("active".parse::<Status>().is_err());
     }
 }

@@ -23,6 +23,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
   msrv:
     name: MSRV (current stable minus 2)

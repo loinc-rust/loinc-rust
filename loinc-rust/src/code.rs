@@ -334,6 +334,7 @@ mod tests {
             if wrong == 6 {
                 assert!(LoincCode::is_valid(&s));
             } else {
+                assert!(!LoincCode::is_valid(&s));
                 assert_eq!(
                     LoincCode::parse(&s),
                     Err(CodeError::CheckDigitMismatch {
@@ -407,6 +408,8 @@ mod tests {
     #[test]
     fn published_exception_is_release_only() {
         // spec/01 rule 7: strict parsing still rejects 11491-6.
+        assert!(!LoincCode::is_valid("11491-6"));
+        assert_eq!(LoincCode::try_from("8480-6"), LoincCode::parse("8480-6"));
         assert_eq!(
             LoincCode::parse("11491-6"),
             Err(CodeError::CheckDigitMismatch {
@@ -482,5 +485,20 @@ mod tests {
             .to_string(),
             "LOINC check digit is 5, expected 6"
         );
+        for err in [
+            CodeError::Empty,
+            CodeError::MissingHyphen,
+            CodeError::EmptyItem,
+            CodeError::TooLong { digits: 8 },
+            CodeError::LeadingZero,
+            CodeError::NotADigit { found: 'a' },
+            CodeError::CheckDigitLength { found: 2 },
+            CodeError::ItemOutOfRange { item: 0 },
+            CodeError::UnknownPrefix {
+                found: "LX".to_owned(),
+            },
+        ] {
+            assert!(!err.to_string().is_empty());
+        }
     }
 }

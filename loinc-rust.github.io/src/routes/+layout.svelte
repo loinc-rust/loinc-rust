@@ -39,6 +39,11 @@
 	function changeLocale(code: string) {
 		if (code !== locale && isLocale(code)) goto(localePath(code));
 	}
+
+	// LocalePicker writes its raw locale value to `target.lang`; giving it a
+	// detached element keeps <html lang> in canonical BCP 47 case (LOCALE_TAGS).
+	const pickerTarget =
+		typeof document === 'undefined' ? undefined : document.createElement('span');
 </script>
 
 <svelte:head>
@@ -73,6 +78,8 @@
 					value={locale}
 					defaultValue={DEFAULT_LOCALE}
 					localeLabels={LOCALE_LABELS}
+					target={pickerTarget}
+					applyDir={false}
 					onChange={changeLocale}
 				/>
 				<ThemePicker

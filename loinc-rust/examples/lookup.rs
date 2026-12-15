@@ -16,11 +16,13 @@ use std::fs::File;
 use std::io::BufReader;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    const USAGE: &str = "usage: lookup <Loinc.csv> <code | words...>";
     let mut args = std::env::args().skip(1);
-    let path = args
-        .next()
-        .ok_or("usage: lookup <Loinc.csv> <code | words...>")?;
+    let path = args.next().ok_or(USAGE)?;
     let query: Vec<String> = args.collect();
+    if query.is_empty() {
+        return Err(USAGE.into());
+    }
     let store = LoincStore::from_reader(BufReader::new(File::open(&path)?))?;
     eprintln!("loaded {} terms from {path}", store.len());
 

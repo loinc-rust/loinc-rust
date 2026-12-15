@@ -54,6 +54,7 @@ fn loads_every_row() {
 fn reads_each_field() {
     let store = store();
     let t = store.get_str("2345-7").expect("glucose");
+    assert!(t.is_active());
     assert_eq!(t.fully_specified_name(), "Glucose:MCnc:Pt:Ser/Plas:Qn");
     assert_eq!(t.class, "CHEM");
     assert_eq!(t.class_type, ClassType::Laboratory);
@@ -148,7 +149,12 @@ fn row_errors_name_line_and_column() {
         } => {}
         other => panic!("{other:?}"),
     }
-    match first_error("8480-6,a,b,c,d,Quantity,,X,2,ACTIVE,n\n") {
+    let scale_err = first_error("8480-6,a,b,c,d,Quantity,,X,2,ACTIVE,n\n");
+    assert_eq!(
+        scale_err.to_string(),
+        "line 2: SCALE_TYP: unknown scale \"Quantity\""
+    );
+    match scale_err {
         TableError::Field {
             column: "SCALE_TYP",
             error: FieldError::Value(_),
@@ -210,10 +216,13 @@ fn blank_lines_before_header_and_quoted_empty_record() {
 
 #[test]
 fn header_errors() {
-    assert!(matches!(
-        LoincTableReader::new(&b""[..]),
-        Err(TableError::MissingHeader)
-    ));
+    let missing_header = LoincTableReader::new(&b""[..]).unwrap_err();
+    assert!(matches!(missing_header, TableError::MissingHeader));
+    assert_eq!(
+        missing_header.to_string(),
+        "the LOINC table has no header row"
+    );
+    assert!(std::error::Error::source(&missing_header).is_none());
     match LoincTableReader::new(&b"LOINC_NUM,COMPONENT\n"[..]) {
         Err(e @ TableError::MissingColumn { name: "PROPERTY" }) => {
             assert_eq!(
@@ -227,11 +236,45 @@ fn header_errors() {
 
 #[test]
 fn reader_continues_past_bad_rows() {
-    let text = format!("{HEADER}bad,a,b,c,d,Qn,,X,2,ACTIVE,n\n718-7,a,b,c,d,Qn,,X,1,ACTIVE,n\n");
+    let text = format!(
+        "{HEADER}bad,a,b,c,d,Qn,,X,2,ACTIVE,n\n718-7,a,b,c,d,Qn,,X,1,ACTIVE,n\na\"b\n8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n"
+    );
     let mut reader = LoincTableReader::new(text.as_bytes()).unwrap();
     assert!(reader.next().unwrap().is_err());
+    assert_eq!(reader.line(), 2);
     assert_eq!(reader.next().unwrap().unwrap().code.to_string(), "718-7");
     assert_eq!(reader.line(), 3);
+    assert!(matches!(
+        reader.next(),
+        Some(Err(TableError::Csv(
+            loinc_rust::csv::CsvError::StrayQuote { line: 4 }
+        )))
+    ));
+    assert_eq!(reader.line(), 4);
+    assert_eq!(reader.next().unwrap().unwrap().code.to_string(), "8480-6");
+    assert_eq!(reader.line(), 5);
+    assert!(reader.next().is_none());
+
+    struct HeaderThenIoError {
+        data: std::io::Cursor<Vec<u8>>,
+    }
+    impl std::io::Read for HeaderThenIoError {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.data.read(buf)?;
+            if n == 0 {
+                Err(std::io::Error::other("io failure"))
+            } else {
+                Ok(n)
+            }
+        }
+    }
+    let mut reader = LoincTableReader::new(std::io::BufReader::new(HeaderThenIoError {
+        data: std::io::Cursor::new(format!("\n{HEADER}").into_bytes()),
+    }))
+    .unwrap();
+    assert_eq!(reader.line(), 2);
+    assert!(matches!(reader.next(), Some(Err(TableError::Csv(_)))));
+    assert_eq!(reader.line(), 2);
     assert!(reader.next().is_none());
 }
 
@@ -306,4 +349,27 @@ fn duplicate_published_exception_is_an_error_at_the_second_row() {
         }
         other => panic!("expected a duplicate on line 3, got {other:?}"),
     }
+}
+
+#[test]
+fn reads_semi_quantitative_and_variable_scales() {
+    // spec/03 rule 3: SemiQn and * are valid SCALE_TYP values.
+    let table = format!(
+        "{EXCEPTION_HEADER}\
+         8480-6,Placeholder A,Titr,Pt,Ser,SemiQn,,SERO,1,ACTIVE,Placeholder SemiQn\n\
+         8462-4,Placeholder B,Type,Pt,Measurement,*,,OB.US,2,ACTIVE,Placeholder *\n"
+    );
+    let store = LoincStore::from_reader(table.as_bytes()).unwrap();
+    let semi = store.get_str("8480-6").unwrap();
+    assert_eq!(semi.parts.scale, Scale::SemiQuantitative);
+    assert_eq!(
+        Parts::parse_fully_specified_name(&semi.fully_specified_name()).unwrap(),
+        semi.parts
+    );
+    let variable = store.get_str("8462-4").unwrap();
+    assert_eq!(variable.parts.scale, Scale::Variable);
+    assert_eq!(
+        Parts::parse_fully_specified_name(&variable.fully_specified_name()).unwrap(),
+        variable.parts
+    );
 }

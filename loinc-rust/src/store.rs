@@ -267,3 +267,51 @@ impl Extend<LoincTerm> for LoincStore {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ClassType, Parts, Scale, Status};
+
+    #[test]
+    fn trigrams_are_sorted_and_unique() {
+        assert!(trigrams("").is_empty());
+        assert!(trigrams("ab").is_empty());
+        assert_eq!(trigrams("abcaab"), [*b"aab", *b"abc", *b"bca", *b"caa"]);
+    }
+
+    #[test]
+    fn index_uses_postings_when_complete_and_scans_otherwise() {
+        let mut store = LoincStore::new();
+        store.insert(LoincTerm {
+            code: "2345-7".parse().unwrap(),
+            parts: Parts {
+                component: "Glucose".to_owned(),
+                property: "MCnc".to_owned(),
+                time: "Pt".to_owned(),
+                system: "Ser/Plas".to_owned(),
+                scale: Scale::Quantitative,
+                method: None,
+            },
+            class: "CHEM".to_owned(),
+            class_type: ClassType::Laboratory,
+            status: Status::Active,
+            long_common_name: "Glucose [Mass/volume] in Serum or Plasma".to_owned(),
+            short_name: None,
+            display_name: None,
+            consumer_name: None,
+            example_ucum_units: None,
+            order_obs: None,
+            related_names: Vec::new(),
+        });
+        let mut index = store.search_index();
+        // Clearing postings proves `>= 3`-byte queries use `postings` when `complete`.
+        index.postings.clear();
+        assert!(index.search("glucose").is_empty());
+        // Short queries (`< 3` bytes) fall back to scanning.
+        assert_eq!(index.search("gl").len(), 1);
+        // Incomplete indexes also fall back to scanning.
+        index.complete = false;
+        assert_eq!(index.search("glucose").len(), 1);
+    }
+}

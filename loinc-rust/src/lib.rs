@@ -95,8 +95,10 @@ pub use unknown::UnknownValue;
 /// The types most programs need, for `use loinc_rust::prelude::*`.
 pub mod prelude {
     pub use crate::{
-        Axis, ClassType, CodeError, CodePrefix, LoincCode, LoincPart, LoincStore, LoincTableReader,
-        LoincTerm, PartIndex, PartLink, PartLinkReader, PartReader, Parts, PrefixedCode, Scale,
-        Status, TableError,
+        Answer, AnswerBinding, AnswerIndex, AnswerIndexError, AnswerList, AnswerListKind,
+        AnswerListLink, AnswerListLinkReader, AnswerListReader, AnswerListRow, Axis, ClassType,
+        CodeError, CodePrefix, LoincCode, LoincPart, LoincStore, LoincTableReader, LoincTerm,
+        PartIndex, PartIndexError, PartLink, PartLinkReader, PartReader, Parts, PrefixedCode,
+        Scale, SearchIndex, Status, TableError,
     };
 }

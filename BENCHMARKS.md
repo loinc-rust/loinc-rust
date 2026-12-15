@@ -6,6 +6,42 @@ search cost, and whether a search index is worth it. Re-run with
 `cargo run --release --example search_bench -- path/to/Loinc.csv` (a real
 release). Prefix `/usr/bin/time -l` for peak memory on macOS.
 
+## 2026-12-15: LOINC 2.83 release, 112,405 terms
+
+- Source: `LoincTable/Loinc.csv` from LOINC 2.83 (84,205,426 bytes, 112,405 terms, kept outside git).
+- Machine: Apple M4 Max, 128 GB; rustc 1.100.1; release profile.
+- Each query time is the mean of 20 runs.
+
+```text
+source: Loinc_2.83/LoincTable/Loinc.csv (84205426 bytes)
+build: release
+load: 416.855166ms for 112405 terms
+get_str: 179ns per lookup (10000 of 10000 found)
+with_part(Component, glucose): 1.793083ms, 99 terms
+in_class(chem): 1.997541ms, 10872 terms
+search_index build: 870.756125ms
+
+query                       results         scan        index  same
+"glucose"                      1027   9.309277ms     61.475µs  yes
+"glucose serum"                 688     9.4927ms     86.322µs  yes
+"GLUCOSE Urine"                 114   9.987937ms     53.512µs  yes
+"ose ser"                      1811   11.13837ms    111.429µs  yes
+"hemoglobin a1c"                 14  10.715943ms      2.952µs  yes
+"haemoglobin"                   477   9.934635ms     53.197µs  yes
+"8480-6"                          1   9.332295ms      1.704µs  yes
+"bp"                           1637   9.241914ms   8.000893ms  yes
+"na"                          64353   9.354275ms   7.735366ms  yes
+"systolic blood pressure"       122   9.925356ms     90.779µs  yes
+"zzzz-no-match"                   0    8.98537ms        514ns  yes
+""                                0         10ns         12ns  yes
+           544587776  maximum resident set size
+```
+
+| | Without index | With index |
+| --- | --- | --- |
+| Peak resident memory | 415 MB | 545 MB |
+| Extra build time | none | 871 ms |
+
 ## 2026-12-08: synthetic table, 110,000 terms
 
 - Source: `search_bench`'s generated table: a release's size and shape (LOINC-like
@@ -59,5 +95,8 @@ query                       results         scan        index  same
 
 `LoincStore::search` stays a scan. `LoincStore::search_index()` is opt-in, for
 callers that search many times, such as a server or an interactive picker; a
-one-off command-line lookup should keep using `search`. Revisit with a real
-release, and with a caller's latency and memory budget.
+one-off command-line lookup should keep using `search`. On LOINC 2.83 (112,405
+terms), plain search takes ~9–11 ms per query, while `search_index()` cuts
+selective queries to 0.05–0.11 ms at a cost of ~871 ms build time and ~130 MB
+extra peak RSS (415 MB vs 545 MB). Revisit when a caller states a specific
+latency and memory budget.

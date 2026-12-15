@@ -6,7 +6,7 @@ laboratory tests, clinical observations, and clinical documents.
 
 | Path | What |
 |---|---|
-| [`loinc-rust/`](loinc-rust) | The `loinc-rust` crate: codes and check digits, the six-axis term model, a `Loinc.csv` reader, and an in-memory store with search |
+| [`loinc-rust/`](loinc-rust) | The `loinc-rust` crate: codes and check digits, the six-axis term model, `Loinc.csv`, Part, and answer-list readers, and an in-memory store with search |
 | [`spec/`](spec) | Project-local rules the code implements and cites |
 | [`skills/`](skills) | Agent skills: [using the crate](skills/loinc-rust-skill/SKILL.md), [maintaining it](skills/loinc-rust-maintainer-skill/SKILL.md) |
 | [`loinc-rust.github.io/`](loinc-rust.github.io) | The project website (SvelteKit + Lily Design System), published to GitHub Pages |
@@ -20,6 +20,7 @@ cargo fmt
 make ci-minimum-supported-rust-version  # Rust N-2 and N-1
 make test-coverage                      # cargo-llvm-cov
 make test-benchmarks                    # see BENCHMARKS.md
+cargo run --release --example check_release -- VERSION path/to/Loinc.csv
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).

@@ -17,8 +17,8 @@ Built with SvelteKit 3 + Svelte 5 (prerendered with
 
 ## Locales
 
-The site is translated into English, 中文, हिन्दी, Cymraeg, and العربية, each at
-`/<locale>/` (for example `/zh-cn/`). See [`locales/README.md`](locales/README.md).
+The site is available in 52 locales across 21 languages, each at `/<locale>/`
+(for example `/zh-cn/`). See [`locales/README.md`](locales/README.md).
 
 ## Develop
 

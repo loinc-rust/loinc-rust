@@ -49,7 +49,12 @@ impl<R: BufRead> Rows<R> {
     pub(crate) fn next_record(&mut self) -> Option<Result<CsvRecord, TableError>> {
         let record = match self.csv.next()? {
             Ok(record) => record,
-            Err(e) => return Some(Err(e.into())),
+            Err(e) => {
+                if let Some(line) = e.line() {
+                    self.line = line;
+                }
+                return Some(Err(e.into()));
+            }
         };
         self.line = record.line;
         if record.fields.len() != self.width {

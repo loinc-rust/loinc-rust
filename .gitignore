@@ -6,6 +6,7 @@ Cargo.lock
 # Download it yourself from https://loinc.org/downloads/ — never commit it.
 /data/
 Loinc.csv
+Loinc_*/
 LoincTable*/
 AccessoryFiles/
 

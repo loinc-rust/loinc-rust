@@ -64,6 +64,18 @@ impl Error for CsvError {
     }
 }
 
+impl CsvError {
+    /// The starting line of the offending record, when the error is tied to one.
+    pub(crate) const fn line(&self) -> Option<usize> {
+        match self {
+            Self::UnterminatedQuote { line }
+            | Self::StrayQuote { line }
+            | Self::TextAfterQuote { line } => Some(*line),
+            Self::Io(_) | Self::LineOverflow => None,
+        }
+    }
+}
+
 /// Streams [`CsvRecord`]s from a reader. Quoted fields may contain commas,
 /// `""` escapes, and line breaks; a leading UTF-8 byte order mark is
 /// skipped; `\n` and `\r\n` line endings are both accepted. Empty lines
@@ -73,6 +85,7 @@ pub struct CsvReader<R> {
     reader: R,
     line: usize,
     done: bool,
+    buf: String,
 }
 
 impl<R: BufRead> CsvReader<R> {
@@ -82,12 +95,13 @@ impl<R: BufRead> CsvReader<R> {
             reader,
             line: 0,
             done: false,
+            buf: String::new(),
         }
     }
 
-    /// Read one physical line into `buf`; `Ok(false)` at end of input.
-    fn read_line(&mut self, buf: &mut String) -> Result<bool, CsvError> {
-        let n = self.reader.read_line(buf).map_err(CsvError::Io)?;
+    /// Read one physical line into `self.buf`; `Ok(false)` at end of input.
+    fn read_line(&mut self) -> Result<bool, CsvError> {
+        let n = self.reader.read_line(&mut self.buf).map_err(CsvError::Io)?;
         if n == 0 {
             return Ok(false);
         }
@@ -96,32 +110,37 @@ impl<R: BufRead> CsvReader<R> {
     }
 
     fn read_record(&mut self) -> Result<Option<CsvRecord>, CsvError> {
-        let mut buf = String::new();
+        self.buf.clear();
         // Skip blank lines only at record boundaries, before unquoting
         // would make a single quoted empty field indistinguishable.
         loop {
-            if !self.read_line(&mut buf)? {
+            if !self.read_line()? {
                 return Ok(None);
             }
-            if self.line == 1 && buf.starts_with('\u{feff}') {
-                buf.remove(0);
+            if self.line == 1 && self.buf.starts_with('\u{feff}') {
+                self.buf.remove(0);
             }
-            if !matches!(buf.as_str(), "" | "\n" | "\r\n") {
+            if !matches!(self.buf.as_str(), "" | "\n" | "\r\n") {
                 break;
             }
-            buf.clear();
+            self.buf.clear();
         }
         let line = self.line;
+        let mut fields = Vec::new();
+        let mut field = String::new();
+        let mut state = State::FieldStart;
         // A record continues onto the next line while a quoted field is
-        // still open at the end of what has been read (spec/05 rule 2).
+        // still open at the end of the physical line (spec/05 rule 2).
         loop {
-            let text = buf
-                .strip_suffix('\n')
-                .map_or(buf.as_str(), |s| s.strip_suffix('\r').unwrap_or(s));
-            if let Some(fields) = parse_record(text, line)? {
+            let (text, ending) = split_line_ending(&self.buf);
+            parse_chunk(text, line, &mut fields, &mut field, &mut state)?;
+            if state != State::Quoted {
+                fields.push(field);
                 return Ok(Some(CsvRecord { line, fields }));
             }
-            if !self.read_line(&mut buf)? {
+            field.push_str(ending);
+            self.buf.clear();
+            if !self.read_line()? {
                 return Err(CsvError::UnterminatedQuote { line });
             }
         }
@@ -161,16 +180,29 @@ enum State {
     QuoteInQuoted,
 }
 
-/// Split one logical record (no trailing line break) into fields;
-/// `Ok(None)` when a quoted field is still open at the end of `text`.
-fn parse_record(text: &str, line: usize) -> Result<Option<Vec<String>>, CsvError> {
-    let mut fields = Vec::new();
-    let mut field = String::new();
-    let mut state = State::FieldStart;
+/// Split one physical line into its body and trailing `\r\n`, `\n`, or `""`.
+fn split_line_ending(s: &str) -> (&str, &str) {
+    if let Some(body) = s.strip_suffix("\r\n") {
+        (body, "\r\n")
+    } else if let Some(body) = s.strip_suffix('\n') {
+        (body, "\n")
+    } else {
+        (s, "")
+    }
+}
+
+/// Advance CSV parsing across one physical line body without a trailing line break.
+fn parse_chunk(
+    text: &str,
+    line: usize,
+    fields: &mut Vec<String>,
+    field: &mut String,
+    state: &mut State,
+) -> Result<(), CsvError> {
     for c in text.chars() {
-        state = match (state, c) {
+        *state = match (*state, c) {
             (State::FieldStart | State::Unquoted | State::QuoteInQuoted, ',') => {
-                fields.push(std::mem::take(&mut field));
+                fields.push(std::mem::take(field));
                 State::FieldStart
             }
             (State::FieldStart, '"') => State::Quoted,
@@ -191,11 +223,7 @@ fn parse_record(text: &str, line: usize) -> Result<Option<Vec<String>>, CsvError
             (State::QuoteInQuoted, _) => return Err(CsvError::TextAfterQuote { line }),
         };
     }
-    if state == State::Quoted {
-        return Ok(None);
-    }
-    fields.push(field);
-    Ok(Some(fields))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -235,6 +263,26 @@ mod tests {
         assert_eq!(records[1].fields, ["one\ntwo\nthree"]);
         assert_eq!(records[1].line, 2);
         assert_eq!(records[2].line, 5);
+
+        // Mixed line endings inside one quoted field and continuation in a second field.
+        let mixed = fields("h\r\n\"one\r\ntwo\nthree\",tail\r\nfirst,\"two\nthree\"\n");
+        assert_eq!(mixed[1], ["one\r\ntwo\nthree", "tail"]);
+        assert_eq!(mixed[2], ["first", "two\nthree"]);
+
+        // Long multi-line field: exact line tracking and linear progress.
+        let mut long = String::from("h\n\"");
+        for i in 0..2_000 {
+            if i > 0 {
+                long.push('\n');
+            }
+            long.push_str("line");
+        }
+        long.push_str("\"\nafter\n");
+        let records: Vec<CsvRecord> = read(&long).into_iter().map(Result::unwrap).collect();
+        assert_eq!(records.len(), 3);
+        assert_eq!(records[1].line, 2);
+        assert_eq!(records[2].line, 2_002);
+        assert_eq!(records[2].fields, ["after"]);
     }
 
     #[test]
@@ -251,9 +299,25 @@ mod tests {
             read("ok\n\"open\n")[1],
             Err(CsvError::UnterminatedQuote { line: 2 })
         ));
+        assert!(matches!(
+            read("ok\n\"open")[1],
+            Err(CsvError::UnterminatedQuote { line: 2 })
+        ));
         let err = read("a\"b\n").remove(0).unwrap_err();
         assert_eq!(err.to_string(), "line 1: '\"' inside an unquoted field");
         assert!(err.source().is_none());
+        assert_eq!(
+            CsvError::TextAfterQuote { line: 2 }.to_string(),
+            "line 2: text after a closing '\"'"
+        );
+        assert_eq!(
+            CsvError::UnterminatedQuote { line: 3 }.to_string(),
+            "line 3: quoted field is never closed"
+        );
+        assert_eq!(
+            CsvError::LineOverflow.to_string(),
+            "too many lines to count"
+        );
     }
 
     #[test]
@@ -273,6 +337,7 @@ mod tests {
         }
         let mut reader = CsvReader::new(io::BufReader::new(Failing));
         let err = reader.next().unwrap().unwrap_err();
+        assert_eq!(err.to_string(), "I/O error: boom");
         assert!(err.source().is_some());
         assert!(reader.next().is_none());
     }
