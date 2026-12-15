@@ -37,7 +37,9 @@ the zero-dependency rule.
 
 - [x] **Confirm pushes reach the GitLab, Codeberg and Codefloe mirrors.** Done 2026-12-10: `main` and tag `v0.2.1` reached all four push URLs.
 
-## Status (2026-12-15, unreleased)
+## Status (2026-12-15)
+
+Published [loinc-rust 0.2.2](https://crates.io/crates/loinc-rust/0.2.2) from commit `787b305`. GitHub, GitLab and Codefloe accepted tag `v0.2.2`.
 
 - Completed T3. [Spec/02 rule 4](../../02-prefixed-code.md) links the algorithm and published examples for all four prefixes. `PrefixedCode::has_valid_check_digit()` verifies the prefix and item together. Parsing still preserves mismatches.
 - Fixed blank lines before CSV headers and detection of quoted empty records in the table and accessory readers (spec/05 rule 3).
@@ -46,6 +48,7 @@ the zero-dependency rule.
 
 ## Pending
 
+- [ ] **Codeberg mirror.** The configured repository returned “Cannot find repository” on 2026-12-15. Confirm the repository path and access, then sync `main` and `v0.2.2`.
 - [ ] **T4.** Run the [release audit](plan.md#verification-for-each-implementation-change) with the caller's release version and `Loinc.csv` outside the repository. Record aggregate results and the first actionable diagnostic.
 - [ ] **Verify accessory-file column names** against the same release. Pass its `AccessoryFiles` directory to the audit. Compare both required and optional columns with spec/07 and spec/09 before changing readers.
 - [ ] **Re-run the search benchmark on a real release.** Run `cargo run --release --example search_bench -- path/to/Loinc.csv` and record results in [BENCHMARKS.md](../../../BENCHMARKS.md).
