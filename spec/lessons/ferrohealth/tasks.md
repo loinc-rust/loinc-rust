@@ -46,7 +46,9 @@ Published [loinc-rust 0.2.2](https://crates.io/crates/loinc-rust/0.2.2) from com
 - Added the [release audit example](../../../loinc-rust/examples/check_release.rs) for T4 and the accessory headers. Hand-written fixtures passed. No full release was available.
 - Verified the website build, language tags, text direction and sitemaps for all 52 locales.
 
-### Unreleased (after 0.2.2)
+## Status (2026-12-15, 0.3.0)
+
+Published [loinc-rust 0.3.0](https://crates.io/crates/loinc-rust/0.3.0) from commit `c56e9b9`. GitHub, GitLab and Codefloe accepted tag `v0.3.0`.
 
 - Ran T4 and the accessory audit on LOINC 2.83 (`Loinc_2.83/LoincTable/Loinc.csv`, `LoincTableCore/LoincTableCore.csv`, and `AccessoryFiles/`).
   - Initial LOINC 2.83 audit diagnostics before fixes: `Loinc.csv` streamed `112,405` rows with `108,127` successes and `4,278` `SCALE_TYP unknown value` errors (first error: `line 145: SCALE_TYP: unknown scale "SemiQn"`, covering `4,277` `SemiQn` terms and `1` `*` term); `AnswerIndex` failed on `AnswerList.csv` line `27268` (`LL6607-7`, where `ExtDefinedYN` is `Y` with an illustrative `LA` placeholder row; `3` such lists in 2.83).
