@@ -44,6 +44,23 @@ fn reads_parts_by_header_name() {
 }
 
 #[test]
+fn accessory_reader_distinguishes_blank_lines_and_empty_fields() {
+    // spec/07 rule 1, spec/05 rule 3
+    let text = "\nPartNumber,PartTypeName,PartName,Status\n\"\"\n\nLP14635-4,COMPONENT,\"a\n\nb\",ACTIVE\n";
+    let mut reader = PartReader::new(text.as_bytes()).unwrap();
+    assert!(matches!(
+        reader.next(),
+        Some(Err(TableError::FieldCount {
+            line: 3,
+            found: 1,
+            ..
+        }))
+    ));
+    assert_eq!(reader.next().unwrap().unwrap().name, "a\n\nb");
+    assert_eq!(reader.line(), 5);
+}
+
+#[test]
 fn missing_part_column_is_an_error() {
     let header = "PartNumber,PartTypeName,PartName\n";
     match PartReader::new(header.as_bytes()) {

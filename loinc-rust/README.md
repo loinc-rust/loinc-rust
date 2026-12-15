@@ -7,7 +7,8 @@ observations, and documents.
   parsed and validated with the LOINC mod-10 check digit, or built from an
   item number with `LoincCode::from_item`.
 - **`PrefixedCode`**: part (`LP`), answer (`LA`), answer list (`LL`), and
-  group (`LG`) codes.
+  group (`LG`) codes. Parsing preserves the supplied digit. Call
+  `has_valid_check_digit()` to verify it with the prefix included.
 - **`Parts` / `Axis` / `Scale`**: the six axes (component, property, time,
   system, scale, method) and fully specified names such as
   `Glucose:MCnc:Pt:Ser/Plas:Qn`.

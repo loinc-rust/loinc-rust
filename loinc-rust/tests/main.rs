@@ -7,6 +7,7 @@
 //! at no cost under the license at https://loinc.org/license. LOINC® is a
 //! registered United States trademark of Regenstrief Institute, Inc.
 
+#![forbid(unsafe_code)]
 #![expect(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -180,6 +181,31 @@ fn row_errors_name_line_and_column() {
     let err = first_error("\"8480-6,a\n");
     assert_eq!(err.to_string(), "line 2: quoted field is never closed");
     assert!(std::error::Error::source(&err).is_some());
+}
+
+#[test]
+fn blank_lines_before_header_and_quoted_empty_record() {
+    // spec/05 rule 3 and rule 8
+    let text = format!(
+        "\u{feff}\r\n\n{EXCEPTION_HEADER}\n\"\"\n{}",
+        exception_row("718-7")
+    );
+    let mut reader = LoincTableReader::new(text.as_bytes()).unwrap();
+    assert_eq!(reader.line(), 3);
+    assert!(matches!(
+        reader.next(),
+        Some(Err(TableError::FieldCount {
+            line: 5,
+            found: 1,
+            ..
+        }))
+    ));
+    assert_eq!(reader.next().unwrap().unwrap().code.to_string(), "718-7");
+    assert_eq!(reader.line(), 6);
+    assert!(matches!(
+        LoincTableReader::new(&b"\r\n\n"[..]),
+        Err(TableError::MissingHeader)
+    ));
 }
 
 #[test]

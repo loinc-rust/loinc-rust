@@ -47,24 +47,19 @@ impl<R: BufRead> Rows<R> {
 
     /// The next non-blank record with the header's width (spec/07 rule 1).
     pub(crate) fn next_record(&mut self) -> Option<Result<CsvRecord, TableError>> {
-        loop {
-            let record = match self.csv.next()? {
-                Ok(record) => record,
-                Err(e) => return Some(Err(e.into())),
-            };
-            self.line = record.line;
-            if record.fields.len() == 1 && record.fields.first().is_some_and(String::is_empty) {
-                continue;
-            }
-            if record.fields.len() != self.width {
-                return Some(Err(TableError::FieldCount {
-                    line: record.line,
-                    expected: self.width,
-                    found: record.fields.len(),
-                }));
-            }
-            return Some(Ok(record));
+        let record = match self.csv.next()? {
+            Ok(record) => record,
+            Err(e) => return Some(Err(e.into())),
+        };
+        self.line = record.line;
+        if record.fields.len() != self.width {
+            return Some(Err(TableError::FieldCount {
+                line: record.line,
+                expected: self.width,
+                found: record.fields.len(),
+            }));
         }
+        Some(Ok(record))
     }
 
     pub(crate) fn error(&self, record: &CsvRecord, index: usize, error: FieldError) -> TableError {

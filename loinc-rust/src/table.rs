@@ -324,28 +324,22 @@ impl<R: BufRead> Iterator for LoincTableReader<R> {
     type Item = Result<LoincTerm, TableError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            let record = match self.csv.next()? {
-                Ok(record) => record,
-                Err(e) => return Some(Err(e.into())),
-            };
-            self.line = record.line;
-            // Blank lines are skipped (spec/05 rule 3).
-            if record.fields.len() == 1 && record.fields.first().is_some_and(String::is_empty) {
-                continue;
-            }
-            if record.fields.len() != self.columns.width {
-                return Some(Err(TableError::FieldCount {
-                    line: record.line,
-                    expected: self.columns.width,
-                    found: record.fields.len(),
-                }));
-            }
-            let row = Row {
-                record: &record,
-                columns: &self.columns,
-            };
-            return Some(row.term());
+        let record = match self.csv.next()? {
+            Ok(record) => record,
+            Err(e) => return Some(Err(e.into())),
+        };
+        self.line = record.line;
+        if record.fields.len() != self.columns.width {
+            return Some(Err(TableError::FieldCount {
+                line: record.line,
+                expected: self.columns.width,
+                found: record.fields.len(),
+            }));
         }
+        let row = Row {
+            record: &record,
+            columns: &self.columns,
+        };
+        Some(row.term())
     }
 }

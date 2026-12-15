@@ -19,6 +19,10 @@ autotests = false
 name = "main"
 path = "tests/main.rs"
 
+[[example]]
+name = "check_release"
+test = true
+
 [lints]
 workspace = true
 

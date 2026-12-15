@@ -1,7 +1,7 @@
 //! Prefixed LOINC codes: parts (`LP`), answers (`LA`), answer lists
 //! (`LL`), and groups (`LG`), per spec/02-prefixed-code.md.
 
-use crate::code::{CodeError, parse_check, parse_item};
+use crate::code::{CodeError, mod10, parse_check, parse_item};
 use std::fmt;
 use std::str::FromStr;
 
@@ -42,9 +42,8 @@ impl fmt::Display for CodePrefix {
 
 /// A prefixed LOINC code such as `LP14082-9` or `LA6576-8`.
 ///
-/// Only the syntax is checked: the check digit is kept as given, because
-/// LOINC does not publish the check-digit rule for prefixed codes
-/// (spec/02 rule 3).
+/// Parsing checks syntax and keeps the supplied check digit (spec/02 rule 3).
+/// Use [`Self::has_valid_check_digit`] for optional checksum verification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PrefixedCode {
     prefix: CodePrefix,
@@ -98,6 +97,22 @@ impl PrefixedCode {
     pub const fn check_digit(self) -> u8 {
         self.check
     }
+
+    /// Check the digit using both prefix letters and the item number
+    /// (LOINC Users' Guide Appendix C.2, spec/02 rule 4). A matching
+    /// checksum does not establish that the code appears in a release.
+    ///
+    /// ```
+    /// use loinc_rust::PrefixedCode;
+    /// assert!(PrefixedCode::parse("LP14082-9")?.has_valid_check_digit());
+    /// assert!(!PrefixedCode::parse("LP14082-0")?.has_valid_check_digit());
+    /// # Ok::<(), loinc_rust::CodeError>(())
+    /// ```
+    #[must_use]
+    pub fn has_valid_check_digit(self) -> bool {
+        let body = self.prefix.as_str().bytes();
+        mod10(body.chain(self.item.to_string().bytes())) == Some(self.check)
+    }
 }
 
 impl FromStr for PrefixedCode {
@@ -132,6 +147,27 @@ mod tests {
         }
         let code: PrefixedCode = "LP14082-9".parse().unwrap();
         assert_eq!((code.item(), code.check_digit()), (14082, 9));
+    }
+
+    #[test]
+    fn verifies_published_digits_without_enforcing_them_on_parse() {
+        // spec/02 rule 3 and rule 4. Published examples are linked in spec/02.
+        for (published, altered) in [
+            ("LP14082-9", "LP14082-0"),
+            ("LA6576-8", "LA6576-9"),
+            ("LL360-9", "LL360-0"),
+            ("LG10990-6", "LG10990-7"),
+        ] {
+            assert!(
+                PrefixedCode::parse(published)
+                    .unwrap()
+                    .has_valid_check_digit(),
+                "{published}"
+            );
+            let code: PrefixedCode = altered.parse().unwrap();
+            assert!(!code.has_valid_check_digit(), "{altered}");
+            assert_eq!(code.to_string(), altered);
+        }
     }
 
     #[test]

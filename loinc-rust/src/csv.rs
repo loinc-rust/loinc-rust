@@ -66,12 +66,12 @@ impl Error for CsvError {
 
 /// Streams [`CsvRecord`]s from a reader. Quoted fields may contain commas,
 /// `""` escapes, and line breaks; a leading UTF-8 byte order mark is
-/// skipped; `\n` and `\r\n` line endings are both accepted.
+/// skipped; `\n` and `\r\n` line endings are both accepted. Empty lines
+/// outside quoted fields are skipped (spec/05 rule 3).
 #[derive(Debug)]
 pub struct CsvReader<R> {
     reader: R,
     line: usize,
-    first: bool,
     done: bool,
 }
 
@@ -81,7 +81,6 @@ impl<R: BufRead> CsvReader<R> {
         Self {
             reader,
             line: 0,
-            first: true,
             done: false,
         }
     }
@@ -98,16 +97,21 @@ impl<R: BufRead> CsvReader<R> {
 
     fn read_record(&mut self) -> Result<Option<CsvRecord>, CsvError> {
         let mut buf = String::new();
-        if !self.read_line(&mut buf)? {
-            return Ok(None);
+        // Skip blank lines only at record boundaries, before unquoting
+        // would make a single quoted empty field indistinguishable.
+        loop {
+            if !self.read_line(&mut buf)? {
+                return Ok(None);
+            }
+            if self.line == 1 && buf.starts_with('\u{feff}') {
+                buf.remove(0);
+            }
+            if !matches!(buf.as_str(), "" | "\n" | "\r\n") {
+                break;
+            }
+            buf.clear();
         }
         let line = self.line;
-        if self.first {
-            self.first = false;
-            if let Some(rest) = buf.strip_prefix('\u{feff}') {
-                buf = rest.to_owned();
-            }
-        }
         // A record continues onto the next line while a quoted field is
         // still open at the end of what has been read (spec/05 rule 2).
         loop {

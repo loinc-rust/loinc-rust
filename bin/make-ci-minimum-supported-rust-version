@@ -16,6 +16,6 @@ previous="$major.$((minor - 1))"
 
 for toolchain in "$msrv" "$previous"; do
     echo "== cargo +$toolchain check --all-targets"
-    rustup toolchain install --profile minimal --no-self-update "$toolchain" >/dev/null
+    rustup toolchain install --profile minimal --no-self-update --no-update "$toolchain" >/dev/null
     cargo "+$toolchain" check --all-targets --workspace
 done

@@ -30,13 +30,6 @@ const PUBLISHED_EXCEPTIONS: [(u32, u8); 14] = [
     (11_501, 6),
 ];
 
-/// Entry `d` is the digit sum of `2 * d` (spec/01 rule 4, step 2).
-const DOUBLED_DIGIT_SUM: [u32; 10] = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];
-
-/// Entry `r` is `(10 - r) mod 10`: the check digit for a sum with residue
-/// `r` (spec/01 rule 4, step 4).
-const COMPLEMENT: [u8; 10] = [0, 9, 8, 7, 6, 5, 4, 3, 2, 1];
-
 /// A LOINC term code such as `8480-6`: an item number, a hyphen, and a
 /// mod-10 check digit (spec/01).
 ///
@@ -170,30 +163,28 @@ pub(crate) fn parse_check(check: &str) -> Result<u8, CodeError> {
 /// The item number must meet spec/01 rules 2-3; see [`CodeError`].
 pub fn check_digit(item: &str) -> Result<u8, CodeError> {
     parse_item(item)?;
-    let total = item
-        .chars()
+    mod10(item.bytes()).ok_or(CodeError::TooLong { digits: item.len() })
+}
+
+/// Input is a validated item number, optionally preceded by its two
+/// prefix letters. The hyphen and supplied check digit are excluded.
+pub(crate) fn mod10(body: impl DoubleEndedIterator<Item = u8>) -> Option<u8> {
+    let total = body
         .rev()
         .enumerate()
-        .try_fold(0_u32, |sum, (position, c)| {
-            let digit = c.to_digit(10).ok_or(CodeError::NotADigit { found: c })?;
-            // Positions count from 1 at the right, so index 0 is position 1:
-            // odd positions are doubled.
+        .try_fold(0_u8, |sum, (position, byte)| {
+            let n = byte.checked_sub(b'0')?;
+            // For digits this is the digit sum of 2*n (spec/01 rule 4).
+            // The same formula extends to prefix letters (spec/02 rule 4).
             let weighted = if position.is_multiple_of(2) {
-                usize::try_from(digit)
-                    .ok()
-                    .and_then(|d| DOUBLED_DIGIT_SUM.get(d).copied())
-                    .ok_or(CodeError::NotADigit { found: c })?
+                n.checked_mul(2)?
+                    .checked_sub(n.checked_div(5)?.checked_mul(9)?)?
             } else {
-                digit
+                n
             };
             sum.checked_add(weighted)
-                .ok_or(CodeError::TooLong { digits: item.len() })
         })?;
-    total
-        .checked_rem(10)
-        .and_then(|residue| usize::try_from(residue).ok())
-        .and_then(|residue| COMPLEMENT.get(residue).copied())
-        .ok_or(CodeError::TooLong { digits: item.len() })
+    10_u8.checked_sub(total.checked_rem(10)?)?.checked_rem(10)
 }
 
 impl LoincCode {
