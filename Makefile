@@ -10,7 +10,27 @@
 PAGES_REMOTE := pages
 PAGES_PREFIX := loinc-rust.github.io
 
-.PHONY: publish github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage
+.PHONY: publish github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
+
+# Local CI smoke checks (cheap-first fail-fast). See bin/ci-local.
+smoke:
+	bin/ci-local --smoke
+
+# Local CI checks scoped to changed files. See bin/ci-local and bin/ci-changes.
+test-changed:
+	bin/ci-local --changed
+
+# Local CI fast full suite (workspace tests, doctests, rustdoc, site checks).
+ci-fast:
+	bin/ci-local --fast
+
+# Self-tests for local CI scripts and git hooks.
+test-ci-local:
+	bin/test-ci-local
+
+# Install repository git hooks (.githooks/).
+install-hooks:
+	bin/install-hooks
 
 # Check on Rust N-2 (the MSRV) and N-1. See bin/make-ci-minimum-supported-rust-version.
 ci-minimum-supported-rust-version:

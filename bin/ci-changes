@@ -1,0 +1,173 @@
+#!/bin/sh
+# Classify changed files into build/test scopes.
+#
+# Usage:
+#   bin/ci-changes [--stdin | --base REF] [--format=env|human]
+#
+# Outputs (env format):
+#   rust=true|false
+#   crates='loinc-rust' | ''
+#   docs=true|false
+#   site=true|false
+#   scripts=true|false
+#   ci=true|false
+#   changed_count=N
+
+set -eu
+
+mode="working"
+base_ref=""
+format="env"
+
+usage() {
+    cat <<'EOF'
+Usage: bin/ci-changes [--stdin | --base REF] [--format=env|human]
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --stdin)
+            mode="stdin"
+            ;;
+        --base)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --base requires a ref" >&2; exit 2; }
+            mode="base"
+            base_ref="$1"
+            ;;
+        --base=*)
+            mode="base"
+            base_ref="${1#--base=}"
+            [ -n "$base_ref" ] || { echo "error: --base requires a ref" >&2; exit 2; }
+            ;;
+        --format=*)
+            format="${1#--format=}"
+            ;;
+        --format)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --format requires env or human" >&2; exit 2; }
+            format="$1"
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+case "$format" in
+    env|human) ;;
+    *)
+        echo "error: unsupported format '$format' (expected env or human)" >&2
+        exit 2
+        ;;
+esac
+
+collect_paths() {
+    case "$mode" in
+        stdin)
+            cat
+            ;;
+        base)
+            if git rev-parse --verify HEAD >/dev/null 2>&1; then
+                mb=$(git merge-base "$base_ref" HEAD 2>/dev/null || printf '%s\n' "$base_ref")
+                git diff --name-only "$mb"
+            else
+                git diff --name-only "$base_ref"
+            fi
+            git ls-files --others --exclude-standard
+            ;;
+        working)
+            if git rev-parse --verify HEAD >/dev/null 2>&1; then
+                git diff --name-only HEAD
+            else
+                git diff --name-only --cached
+                git diff --name-only
+            fi
+            git ls-files --others --exclude-standard
+            ;;
+    esac
+}
+
+rust=false
+docs=false
+site=false
+scripts=false
+ci=false
+has_loinc_rust=false
+changed_count=0
+changed_list=""
+
+tmp_paths=$(mktemp "${TMPDIR:-/tmp}/ci-changes.XXXXXX")
+trap 'rm -f "$tmp_paths"' EXIT INT TERM
+
+collect_paths | awk 'NF > 0 { sub(/^\.\//, ""); if (!seen[$0]++) print $0 }' > "$tmp_paths"
+
+while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    changed_count=$((changed_count + 1))
+    if [ -z "$changed_list" ]; then
+        changed_list="$path"
+    else
+        changed_list="$changed_list
+$path"
+    fi
+
+    case "$path" in
+        loinc-rust.github.io/*)
+            site=true
+            ;;
+        .github/*)
+            ci=true
+            ;;
+        bin/*|Makefile|.githooks/*)
+            scripts=true
+            ;;
+        spec/*|skills/*|*.md|LICENSE*|NOTICE*|.gitignore|.claude/*)
+            docs=true
+            ;;
+        loinc-rust/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|clippy.toml|.config/nextest.toml|.cargo/*|*.rs|*.toml)
+            rust=true
+            has_loinc_rust=true
+            ;;
+        *)
+            # Fail safe on unclassified files so checks are not silently skipped.
+            rust=true
+            has_loinc_rust=true
+            ;;
+    esac
+done < "$tmp_paths"
+
+crates=""
+if [ "$has_loinc_rust" = true ]; then
+    crates="loinc-rust"
+fi
+
+if [ "$format" = "env" ]; then
+    printf 'rust=%s\n' "$rust"
+    printf "crates='%s'\n" "$crates"
+    printf 'docs=%s\n' "$docs"
+    printf 'site=%s\n' "$site"
+    printf 'scripts=%s\n' "$scripts"
+    printf 'ci=%s\n' "$ci"
+    printf 'changed_count=%s\n' "$changed_count"
+else
+    printf 'Changed files: %s\n' "$changed_count"
+    printf '  rust:    %s\n' "$rust"
+    printf '  crates:  %s\n' "${crates:-none}"
+    printf '  docs:    %s\n' "$docs"
+    printf '  site:    %s\n' "$site"
+    printf '  scripts: %s\n' "$scripts"
+    printf '  ci:      %s\n' "$ci"
+    if [ -n "$changed_list" ]; then
+        printf 'Paths:\n'
+        printf '%s\n' "$changed_list" | sed 's/^/  - /'
+    fi
+fi

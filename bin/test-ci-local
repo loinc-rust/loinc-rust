@@ -1,0 +1,227 @@
+#!/bin/sh
+# Self-tests for bin/ci-changes, bin/ci-local, and .githooks/pre-push.
+
+set -eu
+
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
+
+export CI_LOCAL_IN_SELF_TEST=1
+
+TMP_BASE=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-local.XXXXXX")
+trap 'rm -rf "$TMP_BASE"' EXIT INT TERM
+
+passed=0
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+pass() {
+    passed=$((passed + 1))
+    echo "ok $passed - $*"
+}
+
+assert_eq() {
+    expected="$1"
+    actual="$2"
+    msg="$3"
+    if [ "$expected" != "$actual" ]; then
+        fail "$msg (expected '$expected', got '$actual')"
+    fi
+}
+
+assert_contains() {
+    haystack="$1"
+    needle="$2"
+    msg="$3"
+    case "$haystack" in
+        *"$needle"*) ;;
+        *) fail "$msg (missing '$needle')" ;;
+    esac
+}
+
+assert_not_contains() {
+    haystack="$1"
+    needle="$2"
+    msg="$3"
+    case "$haystack" in
+        *"$needle"*) fail "$msg (unexpected '$needle')" ;;
+        *) ;;
+    esac
+}
+
+# 1. bin/ci-changes classification tests
+out=$(printf '' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq false "$rust" "empty stdin sets rust=false"
+assert_eq 0 "$changed_count" "empty stdin sets changed_count=0"
+
+out=$(printf 'spec/README.md\nREADME.md\nAGENTS.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq false "$rust" "docs-only sets rust=false"
+assert_eq '' "$crates" "docs-only sets crates=''"
+assert_eq true "$docs" "docs-only sets docs=true"
+assert_eq false "$site" "docs-only sets site=false"
+assert_eq 3 "$changed_count" "docs-only count"
+
+out=$(printf 'loinc-rust.github.io/src/lib/content.ts\nspec/tests/optimizations/index.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq false "$rust" "docs+site-only sets rust=false"
+assert_eq true "$docs" "docs+site sets docs=true"
+assert_eq true "$site" "docs+site sets site=true"
+
+out=$(printf 'loinc-rust/src/code.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$rust" "crate source sets rust=true"
+assert_eq 'loinc-rust' "$crates" "crate source sets crates='loinc-rust'"
+
+out=$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$rust" "workspace Cargo.toml sets rust=true"
+assert_eq 'loinc-rust' "$crates" "workspace Cargo.toml sets crates='loinc-rust'"
+
+out=$(printf 'bin/ci-local\nMakefile\n.githooks/pre-push\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$scripts" "scripts set scripts=true"
+assert_eq false "$rust" "scripts-only sets rust=false"
+
+out=$(printf '.github/workflows/ci.yml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$ci" "workflow change sets ci=true"
+assert_eq false "$rust" "ci-only sets rust=false"
+
+human_out=$(printf 'spec/README.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=human)
+assert_contains "$human_out" "rust:    false" "human format includes rust"
+assert_contains "$human_out" "docs:    true" "human format includes docs"
+pass "bin/ci-changes classification and formats"
+
+# 2. bin/ci-local --list tests
+list_smoke=$("$SCRIPT_DIR/ci-local" --smoke --list)
+assert_contains "$list_smoke" "cargo fmt --all -- --check" "smoke list includes fmt"
+assert_contains "$list_smoke" "cargo clippy --workspace --all-targets -- -D warnings" "smoke list includes clippy"
+
+list_no_nextest=$(CARGO_NEXTEST=0 "$SCRIPT_DIR/ci-local" --smoke --list)
+assert_contains "$list_no_nextest" "cargo test --lib" "CARGO_NEXTEST=0 uses cargo test --lib"
+assert_not_contains "$list_no_nextest" "cargo nextest" "CARGO_NEXTEST=0 avoids nextest"
+
+list_fast=$("$SCRIPT_DIR/ci-local" --fast --list)
+assert_contains "$list_fast" "cargo test --workspace --doc" "fast list includes doctests"
+assert_contains "$list_fast" "cargo doc --no-deps --workspace" "fast list includes cargo doc"
+
+list_full=$("$SCRIPT_DIR/ci-local" --full --list)
+assert_contains "$list_full" "--all-features" "full list includes --all-features"
+assert_contains "$list_full" "MSRV check" "full list includes MSRV"
+pass "bin/ci-local --list and CARGO_NEXTEST=0"
+
+# 3. Docs-only zero-Cargo skip test (in isolated temp repo with trap cargo)
+docs_repo="$TMP_BASE/docs-repo"
+trap_bin="$TMP_BASE/trap-bin"
+cargo_marker="$TMP_BASE/cargo-was-called"
+mkdir -p "$docs_repo/loinc-rust/src" "$trap_bin"
+
+cat > "$trap_bin/cargo" <<EOF
+#!/bin/sh
+echo "cargo invoked: \$*" >> "$cargo_marker"
+exit 99
+EOF
+chmod +x "$trap_bin/cargo"
+
+(
+    cd "$docs_repo"
+    git init -q -b main
+    git config user.name "Test User"
+    git config user.email "test@example.com"
+    echo "# Test" > README.md
+    echo "pub fn ok() {}" > loinc-rust/src/lib.rs
+    git add README.md loinc-rust/src/lib.rs
+    git commit -q -m "initial"
+
+    echo "docs update" >> README.md
+    # Working tree docs-only change must NOT invoke cargo
+    PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed >/dev/null
+    [ ! -e "$cargo_marker" ] || fail "cargo was invoked on working-tree docs-only change"
+
+    git add README.md
+    git commit -q -m "docs only"
+    # Committed docs-only change vs HEAD~1 must NOT invoke cargo
+    PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed HEAD~1 >/dev/null
+    [ ! -e "$cargo_marker" ] || fail "cargo was invoked on committed docs-only change"
+
+    # Now verify a Rust change DOES invoke cargo (proving the trap works)
+    echo "// rust edit" >> loinc-rust/src/lib.rs
+    if PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed >/dev/null 2>&1; then
+        fail "expected trap cargo to fail on rust change"
+    fi
+    [ -e "$cargo_marker" ] || fail "trap cargo was not triggered on rust change"
+)
+pass "docs-only zero-Cargo skip"
+
+# 4. Isolated temp-repo 4-mirror .githooks/pre-push stamp deduplication
+mirror_root="$TMP_BASE/mirrors"
+work_repo="$TMP_BASE/work-repo"
+count_file="$TMP_BASE/hook-run-count"
+mkdir -p "$mirror_root" "$work_repo/.githooks" "$work_repo/bin"
+printf '0\n' > "$count_file"
+
+for i in 1 2 3 4; do
+    git init -q --bare "$mirror_root/m$i.git"
+done
+
+cp "$REPO_ROOT/.githooks/pre-push" "$work_repo/.githooks/pre-push"
+chmod +x "$work_repo/.githooks/pre-push"
+
+cat > "$work_repo/bin/ci-local" <<EOF
+#!/bin/sh
+n=\$(cat "$count_file")
+n=\$((n + 1))
+printf '%s\n' "\$n" > "$count_file"
+echo "stub ci-local \$* (run \$n)"
+EOF
+chmod +x "$work_repo/bin/ci-local"
+
+(
+    cd "$work_repo"
+    git init -q -b main
+    git config user.name "Test User"
+    git config user.email "test@example.com"
+    git config core.hooksPath .githooks
+
+    git remote add origin "$mirror_root/m1.git"
+    git remote set-url --add --push origin "$mirror_root/m1.git"
+    git remote set-url --add --push origin "$mirror_root/m2.git"
+    git remote set-url --add --push origin "$mirror_root/m3.git"
+    git remote set-url --add --push origin "$mirror_root/m4.git"
+
+    echo "# Mirror test" > README.md
+    git add README.md .githooks/pre-push bin/ci-local
+    git commit -q -m "initial"
+
+    git push -q origin main >/dev/null 2>&1
+
+    runs=$(cat "$count_file")
+    assert_eq 1 "$runs" "4-mirror push must run ci-local exactly once"
+
+    stamp_path="$(git rev-parse --git-dir)/ci-local-pre-push.stamp"
+    [ -f "$stamp_path" ] || fail "pre-push stamp file was not created"
+
+    head_oid=$(git rev-parse HEAD)
+    for i in 1 2 3 4; do
+        m_oid=$(git --git-dir="$mirror_root/m$i.git" rev-parse refs/heads/main)
+        assert_eq "$head_oid" "$m_oid" "mirror $i did not receive main"
+    done
+
+    # Dry-run must not execute ci-local
+    CI_PRE_PUSH_DRY_RUN=1 .githooks/pre-push origin "$mirror_root/m1.git" </dev/null >/dev/null
+    assert_eq 1 "$(cat "$count_file")" "dry-run must not invoke ci-local"
+
+    # Mode off must not execute ci-local
+    CI_PRE_PUSH_MODE=off .githooks/pre-push origin "$mirror_root/m1.git" </dev/null >/dev/null
+    assert_eq 1 "$(cat "$count_file")" "mode=off must not invoke ci-local"
+
+    # CI_PRE_PUSH_NO_CACHE=1 must bypass stamp and execute ci-local again
+    CI_PRE_PUSH_NO_CACHE=1 .githooks/pre-push origin "$mirror_root/m1.git" </dev/null >/dev/null
+    assert_eq 2 "$(cat "$count_file")" "CI_PRE_PUSH_NO_CACHE=1 must bypass stamp"
+)
+pass "4-mirror .githooks/pre-push stamp deduplication"
+
+echo "PASS: $passed test groups"

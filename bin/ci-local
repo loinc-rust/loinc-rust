@@ -1,0 +1,331 @@
+#!/bin/sh
+# Local CI runner for loinc-rust.
+#
+# Modes:
+#   --smoke           Cheap-first fail-fast subset (default)
+#   --changed [BASE]  Run checks only for changed scopes (via bin/ci-changes)
+#   --fast            Full workspace tests, doctests, rustdoc, and local site checks
+#   --full            Everything in --fast plus --all-features clippy, site build, and MSRV
+#
+# Options:
+#   --list            Print planned steps without running them
+#   --keep-going      Continue running steps after a failure
+#   -h, --help        Show this help message
+#
+# Environment:
+#   CARGO_NEXTEST=0   Force cargo test fallback instead of cargo-nextest
+#   CI_KEEP_CACHE=1   Keep existing rustc/cc wrapper settings (e.g., kache)
+
+set -eu
+
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || (CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd))
+
+mode="smoke"
+base_ref=""
+list_only=0
+keep_going=0
+
+usage() {
+    cat <<'EOF'
+Usage: bin/ci-local [--smoke | --changed [BASE] | --fast | --full] [--list] [--keep-going]
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --smoke)
+            mode="smoke"
+            ;;
+        --changed)
+            mode="changed"
+            case "${2:-}" in
+                ""|-*)
+                    ;;
+                *)
+                    base_ref="$2"
+                    shift
+                    ;;
+            esac
+            ;;
+        --changed=*)
+            mode="changed"
+            base_ref="${1#--changed=}"
+            ;;
+        --fast)
+            mode="fast"
+            ;;
+        --full)
+            mode="full"
+            ;;
+        --list)
+            list_only=1
+            ;;
+        --keep-going)
+            keep_going=1
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+cd "$REPO_ROOT"
+
+# Clean-room wrapper sanitization unless CI_KEEP_CACHE=1.
+if [ "${CI_KEEP_CACHE:-0}" != "1" ]; then
+    export RUSTC_WRAPPER=""
+    export RUSTC_WORKSPACE_WRAPPER=""
+    export CARGO_BUILD_RUSTC_WRAPPER=""
+    export CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER=""
+    export CARGO_BUILD_RUSTDOC="rustdoc"
+    export RUSTDOC="rustdoc"
+    export HOST_CC="cc"
+    export HOST_CXX="c++"
+    export CC_KNOWN_WRAPPER_CUSTOM=""
+    export CARGO_ENV_HOST_CC="cc"
+    export CARGO_ENV_HOST_CXX="c++"
+    export CARGO_ENV_CC_KNOWN_WRAPPER_CUSTOM=""
+    unset SCCACHE_DIR SCCACHE_CACHE_SIZE KACHE_DIR KACHE_LOG 2>/dev/null || true
+    for runner_var in $(env | awk -F= '/^CARGO_TARGET_.*_RUNNER=/ { print $1 }'); do
+        unset "$runner_var" 2>/dev/null || true
+    done
+    PATH=$(printf '%s' "$PATH" | awk -v RS=: -v ORS=: '$0 != "" && $0 !~ /(^|\/)(kache|sccache)(\/|$)/ { print }' | sed 's/:$//')
+    export PATH
+fi
+
+has_nextest() {
+    [ "${CARGO_NEXTEST:-1}" != "0" ] && command -v cargo-nextest >/dev/null 2>&1
+}
+
+failed_count=0
+failed_steps=""
+
+run_step() {
+    step_name="$1"
+    shift
+    if [ "$list_only" -eq 1 ]; then
+        printf '[list] %s: %s\n' "$step_name" "$*"
+        return 0
+    fi
+    printf '==> %s\n' "$step_name"
+    if "$@"; then
+        return 0
+    else
+        status=$?
+        echo "FAIL ($status): $step_name" >&2
+        if [ "$keep_going" -eq 0 ]; then
+            exit "$status"
+        fi
+        failed_count=$((failed_count + 1))
+        if [ -z "$failed_steps" ]; then
+            failed_steps="$step_name"
+        else
+            failed_steps="$failed_steps, $step_name"
+        fi
+        return 0
+    fi
+}
+
+check_shell_syntax() {
+    found=0
+    for f in bin/* .githooks/*; do
+        if [ -f "$f" ]; then
+            found=1
+            sh -n "$f"
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        return 0
+    fi
+}
+
+check_markdown_hygiene() {
+    (
+        tmp_md=$(mktemp "${TMPDIR:-/tmp}/ci-md.XXXXXX")
+        trap 'rm -f "$tmp_md"' EXIT INT TERM
+        find . \
+            \( -path './target' -o -path './.git' -o -path './Loinc_*' -o -path './loinc-rust.github.io/node_modules' -o -path './loinc-rust.github.io/.svelte-kit' \) -prune \
+            -o -type f -name '*.md' -print > "$tmp_md"
+
+        bad=0
+        while IFS= read -r md; do
+            [ -n "$md" ] || continue
+            if grep -nE '\.local([^[:alnum:]_-]|$)' "$md" >/dev/null 2>&1; then
+                echo "error: literal .local hostname found in $md:" >&2
+                grep -nE '\.local([^[:alnum:]_-]|$)' "$md" >&2 || true
+                bad=1
+            fi
+            # Check for bare "days" (allow "calendar days" and "business days").
+            if grep -nE '(^|[^[:alnum:]_])days([^[:alnum:]_]|$)' "$md" | grep -vE '(calendar|business)[[:space:]]+days([^[:alnum:]_]|$)' >/dev/null 2>&1; then
+                echo "error: bare 'days' found in $md (use 'calendar days' or 'business days'):" >&2
+                grep -nE '(^|[^[:alnum:]_])days([^[:alnum:]_]|$)' "$md" | grep -vE '(calendar|business)[[:space:]]+days([^[:alnum:]_]|$)' >&2 || true
+                bad=1
+            fi
+        done < "$tmp_md"
+        [ "$bad" -eq 0 ]
+    )
+}
+
+run_self_tests() {
+    if [ "${CI_LOCAL_IN_SELF_TEST:-0}" = "1" ]; then
+        echo "[ci-local] skipping nested self-test"
+        return 0
+    fi
+    "$SCRIPT_DIR/test-ci-local"
+}
+
+run_rust_smoke_tests() {
+    if has_nextest; then
+        cargo nextest run --profile smoke --lib
+    else
+        cargo test --lib
+    fi
+}
+
+run_rust_all_tests() {
+    if has_nextest; then
+        cargo nextest run --profile ci --workspace --all-targets
+    else
+        cargo test --workspace --all-targets
+    fi
+}
+
+run_rustdoc() {
+    RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
+}
+
+run_site_checks() {
+    if [ ! -d loinc-rust.github.io ]; then
+        return 0
+    fi
+    if ! command -v pnpm >/dev/null 2>&1; then
+        echo "warning: pnpm not found; skipping site checks" >&2
+        return 0
+    fi
+    if [ ! -d loinc-rust.github.io/node_modules ]; then
+        echo "warning: loinc-rust.github.io/node_modules absent; skipping site checks" >&2
+        return 0
+    fi
+    (
+        cd loinc-rust.github.io
+        pnpm run check:locales
+        pnpm run check
+    )
+}
+
+run_site_full() {
+    if [ ! -d loinc-rust.github.io ]; then
+        return 0
+    fi
+    if ! command -v pnpm >/dev/null 2>&1; then
+        echo "error: pnpm not found for --full site build" >&2
+        return 1
+    fi
+    if [ ! -d loinc-rust.github.io/node_modules ]; then
+        echo "error: loinc-rust.github.io/node_modules absent for --full site build" >&2
+        return 1
+    fi
+    (
+        cd loinc-rust.github.io
+        pnpm run gen:crates ..
+        pnpm run check:locales
+        pnpm run check
+        pnpm run build
+    )
+}
+
+run_msrv() {
+    if [ -x "$SCRIPT_DIR/make-ci-minimum-supported-rust-version" ] && command -v rustup >/dev/null 2>&1; then
+        "$SCRIPT_DIR/make-ci-minimum-supported-rust-version"
+    else
+        echo "warning: rustup or MSRV script unavailable; skipping MSRV" >&2
+    fi
+}
+
+smoke_steps() {
+    run_step "shell syntax check" check_shell_syntax
+    run_step "markdown hygiene check" check_markdown_hygiene
+    run_step "ci-local self-tests (bin/test-ci-local)" run_self_tests
+    run_step "cargo fmt --all -- --check" cargo fmt --all -- --check
+    run_step "cargo clippy --workspace --all-targets -- -D warnings" cargo clippy --workspace --all-targets -- -D warnings
+    if has_nextest; then
+        run_step "cargo nextest run --profile smoke --lib" run_rust_smoke_tests
+    else
+        run_step "cargo test --lib" run_rust_smoke_tests
+    fi
+}
+
+case "$mode" in
+    smoke)
+        smoke_steps
+        ;;
+    changed)
+        if [ -n "$base_ref" ]; then
+            eval "$("$SCRIPT_DIR/ci-changes" --base "$base_ref" --format=env)"
+        else
+            eval "$("$SCRIPT_DIR/ci-changes" --format=env)"
+        fi
+        if [ "$changed_count" -eq 0 ]; then
+            echo "[ci-local --changed] no changed files; nothing to run"
+            exit 0
+        fi
+        if [ "$docs" = true ] || [ "$site" = true ]; then
+            run_step "markdown hygiene check" check_markdown_hygiene
+        fi
+        if [ "$scripts" = true ]; then
+            run_step "shell syntax check" check_shell_syntax
+            run_step "ci-local self-tests (bin/test-ci-local)" run_self_tests
+        fi
+        if [ "$site" = true ]; then
+            run_step "site checks" run_site_checks
+        fi
+        if [ "$rust" = true ] || [ "$ci" = true ]; then
+            run_step "cargo fmt --all -- --check" cargo fmt --all -- --check
+            run_step "cargo clippy --workspace --all-targets -- -D warnings" cargo clippy --workspace --all-targets -- -D warnings
+            if has_nextest; then
+                run_step "cargo nextest run --profile smoke --lib" run_rust_smoke_tests
+            else
+                run_step "cargo test --lib" run_rust_smoke_tests
+            fi
+        else
+            echo "[ci-local --changed] no Rust or CI changes (rust=$rust, ci=$ci); skipping Cargo"
+        fi
+        ;;
+    fast)
+        smoke_steps
+        if has_nextest; then
+            run_step "cargo nextest run --profile ci --workspace --all-targets" run_rust_all_tests
+        else
+            run_step "cargo test --workspace --all-targets" run_rust_all_tests
+        fi
+        run_step "cargo test --workspace --doc" cargo test --workspace --doc
+        run_step "cargo doc --no-deps --workspace" run_rustdoc
+        run_step "site checks" run_site_checks
+        ;;
+    full)
+        smoke_steps
+        run_step "cargo clippy --workspace --all-targets --all-features -- -D warnings" cargo clippy --workspace --all-targets --all-features -- -D warnings
+        if has_nextest; then
+            run_step "cargo nextest run --profile ci --workspace --all-targets" run_rust_all_tests
+        else
+            run_step "cargo test --workspace --all-targets" run_rust_all_tests
+        fi
+        run_step "cargo test --workspace --doc" cargo test --workspace --doc
+        run_step "cargo doc --no-deps --workspace" run_rustdoc
+        run_step "site full build" run_site_full
+        run_step "MSRV check" run_msrv
+        ;;
+esac
+
+if [ "$failed_count" -gt 0 ]; then
+    echo "FAIL: $failed_count step(s) failed: $failed_steps" >&2
+    exit 1
+fi

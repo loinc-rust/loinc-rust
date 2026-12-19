@@ -15,3 +15,9 @@ Sources: the LOINC Users' Guide and the LOINC table file format, both from
 7. [`07-part-file.md`](07-part-file.md): reading `Part.csv` and `LoincPartLink_Primary.csv`
 8. [`08-part-index.md`](08-part-index.md): finding terms by Part code
 9. [`09-answer-file.md`](09-answer-file.md): answer lists and their term bindings
+
+Process and tooling specs:
+
+- [`tests/optimizations/index.md`](tests/optimizations/index.md): testing and local CI optimizations
+- [`locales-for-global-sharing-with-svelte/index.md`](locales-for-global-sharing-with-svelte/index.md): site localization rules
+- [`monorepo-github-pages/index.md`](monorepo-github-pages/index.md): publishing `loinc-rust.github.io/`

@@ -1,0 +1,77 @@
+#!/bin/sh
+# Pre-push git hook with 4-mirror stamp deduplication.
+#
+# Environment:
+#   CI_PRE_PUSH_MODE=smoke|changed|fast|full|off  (default: smoke)
+#   CI_PRE_PUSH_NO_CACHE=1                         Bypass stamp cache
+#   CI_PRE_PUSH_DRY_RUN=1                          Print planned action only
+
+set -eu
+
+remote_name="${1:-}"
+remote_url="${2:-}"
+mode="${CI_PRE_PUSH_MODE:-smoke}"
+
+case "$mode" in
+    smoke|changed|fast|full|off) ;;
+    *)
+        echo "error: invalid CI_PRE_PUSH_MODE '$mode' (expected smoke|changed|fast|full|off)" >&2
+        exit 2
+        ;;
+esac
+
+# Drain stdin so git does not see SIGPIPE, and capture a non-zero remote OID if present.
+zero_oid="0000000000000000000000000000000000000000"
+remote_oid=""
+while IFS= read -r _local_ref _local_oid _remote_ref r_oid; do
+    if [ -z "$remote_oid" ] && [ -n "${r_oid:-}" ] && [ "$r_oid" != "$zero_oid" ]; then
+        remote_oid="$r_oid"
+    fi
+done
+
+if [ "$mode" = "off" ]; then
+    echo "[pre-push] CI_PRE_PUSH_MODE=off; skipping"
+    exit 0
+fi
+
+repo_root=$(git rev-parse --show-toplevel)
+git_dir=$(git rev-parse --git-dir)
+stamp_file="$git_dir/ci-local-pre-push.stamp"
+head_oid=$(git rev-parse HEAD 2>/dev/null || printf 'none')
+dirty_sig=$(git status --porcelain 2>/dev/null | cksum | awk '{print $1 "-" $2}')
+stamp_key="${head_oid}:${mode}:${dirty_sig}"
+
+if [ "${CI_PRE_PUSH_DRY_RUN:-0}" = "1" ]; then
+    echo "[pre-push dry-run] mode=$mode remote=${remote_name:-unknown} url=${remote_url:-unknown} stamp=$stamp_file"
+    exit 0
+fi
+
+if [ "${CI_PRE_PUSH_NO_CACHE:-0}" != "1" ] && [ -f "$stamp_file" ]; then
+    cached_key=$(sed -n '1p' "$stamp_file" 2>/dev/null || true)
+    if [ "$cached_key" = "$stamp_key" ]; then
+        echo "[pre-push] already verified ($mode, $head_oid) for ${remote_url:-$remote_name}; skipping"
+        exit 0
+    fi
+fi
+
+ci_local="$repo_root/bin/ci-local"
+if [ ! -x "$ci_local" ]; then
+    echo "error: missing executable $ci_local" >&2
+    exit 1
+fi
+
+if [ "$mode" = "changed" ]; then
+    if [ -n "$remote_oid" ] && git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
+        "$ci_local" --changed "$remote_oid"
+    elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+        "$ci_local" --changed origin/main
+    else
+        "$ci_local" --changed
+    fi
+else
+    "$ci_local" "--$mode"
+fi
+
+tmp_stamp="$stamp_file.tmp.$$"
+printf '%s\n' "$stamp_key" > "$tmp_stamp"
+mv "$tmp_stamp" "$stamp_file"

@@ -1,0 +1,63 @@
+# Testing and local CI optimizations
+
+Local developer feedback and pre-push verification for `loinc-rust` without weakening compiler lints, `overflow-checks = true`, `retries = 0`, or hosted CI coverage.
+
+## Overview
+
+The repository hosts a zero-dependency Rust workspace (`loinc-rust/`) and a SvelteKit static website (`loinc-rust.github.io/`). All 86 unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the four `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the full suite four times.
+
+The local CI layer separates cheap fail-fast smoke checks from deeper local suites and hosted CI:
+
+1. **Change classification (`bin/ci-changes`)**: classifies working-tree, staged, untracked, `--base REF`, or `--stdin` paths into `rust`, `crates` (`loinc-rust`), `docs`, `site`, `scripts`, and `ci`. Docs-only and site-only changes set `rust=false`.
+2. **Tiered runner (`bin/ci-local`)**: provides `--smoke` (default), `--changed [BASE]`, `--fast`, and `--full`, plus `--list` and `--keep-going`.
+3. **Nextest profiles (`.config/nextest.toml`)**:
+   - `[profile.default]`: `fail-fast = false`, `retries = 0`, `slow-timeout = { period = "60s" }`.
+   - `[profile.ci]`: `retries = 0`, `fail-fast = false`, `slow-timeout = { period = "60s" }`.
+   - `[profile.smoke]`: `fail-fast = true`, `retries = 0`, `status-level = "fail"`, `final-status-level = "slow"`.
+   - Fallback to `cargo test` when `cargo-nextest` is absent or `CARGO_NEXTEST=0` is set.
+4. **Clean-room environment sanitization**: unless `CI_KEEP_CACHE=1` is set, `bin/ci-local` clears `kache`/`sccache` compiler wrappers, `rustdoc` shims, `HOST_CC`/`HOST_CXX` wrappers, and `CARGO_TARGET_*_RUNNER` variables so local runs match a clean environment and avoid wrapper/shim overhead.
+5. **Four-mirror pre-push deduplication (`.githooks/pre-push`, `bin/install-hooks`)**: keys a stamp at `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` by `HEAD` OID, `CI_PRE_PUSH_MODE` (`smoke|changed|fast|full|off`), and working-tree status checksum. Mirror 1 runs the check and writes the stamp; mirrors 2–4 reuse the stamp unless `CI_PRE_PUSH_NO_CACHE=1` is set. Supports `CI_PRE_PUSH_DRY_RUN=1`.
+6. **Self-tests (`bin/test-ci-local`)**: verifies `bin/ci-changes`, `bin/ci-local --list` and `CARGO_NEXTEST=0`, docs-only zero-Cargo skip via an isolated temp repo with a failing `cargo` trap, and 4-mirror `.githooks/pre-push` stamp deduplication.
+
+## Measured timings
+
+Measured on macOS (`aarch64-apple-darwin`, Rust `1.100.1`, `cargo-nextest 0.9.149`) using `/usr/bin/time -p`:
+
+### Baseline (before)
+
+| Command | Wall (`real`) | User (`user`) | Sys (`sys`) | Notes |
+| --- | ---: | ---: | ---: | --- |
+| `cargo fmt --all -- --check` | 0.08s | 0.05s | 0.01s | formatting check |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` (cold crate) | 0.91s | 0.30s | 0.14s | 7 targets checked |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` (warm) | 0.25s | 0.08s | 0.03s | with `kache` wrapper |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` (warm, clean-room) | 0.11s | 0.07s | 0.02s | without `kache` wrapper |
+| `cargo test --workspace` (compile + run: 36 lib + 44 main + 6 example + 2 doc) | 1.70s | 2.82s | 0.61s | 88 tests total |
+| `cargo test --workspace` (warm) | 0.32s | 0.21s | 0.11s | incremental no-op build |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps` | 0.27s | 0.14s | 0.06s | API doc check |
+
+### After optimization
+
+| Command | Wall (`real`) | User (`user`) | Sys (`sys`) | Notes |
+| --- | ---: | ---: | ---: | --- |
+| `bin/ci-local --smoke` (with `kache test-runner` before runner unset) | 2.29s | 1.71s | 1.26s | includes lib compile (`0.53s`), nextest (`0.085s`), self-tests |
+| `bin/ci-local --smoke` (clean-room, warm) | 1.77s | 0.92s | 0.92s | includes `sh -n`, markdown hygiene, 4 self-test groups, `fmt`, `clippy`, 36 lib tests via nextest (`0.023s`) |
+| `CARGO_NEXTEST=0 bin/ci-local --smoke` | 1.68s | 0.72s | 0.85s | `cargo test --lib` fallback (36 lib tests) |
+| `bin/ci-local --fast` | 5.56s | 6.14s | 2.80s | adds 86 nextest tests (`0.173s`), 2 doctests, `cargo doc`, `locales` (`52 locales, 76 strings`), `svelte-check` |
+
+## What stays deferred
+
+To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following checks stay deferred:
+
+- **Deferred from `--smoke` to `--fast` (`make ci-fast`)**:
+  - Integration tests (`loinc-rust/tests/main.rs`, 44 tests) and example tests (`examples/check_release.rs`, 6 tests) via `cargo nextest run --profile ci --workspace --all-targets`.
+  - Doctests (`cargo test --workspace --doc`, 2 tests).
+  - Documentation build with `-D warnings` (`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace`).
+  - Website static checks (`pnpm run check:locales` and `pnpm run check` in `loinc-rust.github.io/`).
+- **Deferred from `--fast` to `--full` (`bin/ci-local --full`)**:
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
+  - Full website generator and production Vite build (`pnpm run gen:crates ..`, `pnpm run check:locales`, `pnpm run check`, `pnpm run build`).
+  - Multi-toolchain MSRV check (`bin/make-ci-minimum-supported-rust-version`, checking Rust `N-2` and `N-1`).
+- **Deferred to manual scripts / hosted GitHub Actions CI (`.github/workflows/ci.yml`)**:
+  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `MSRV (1.98)`, and `Website (check + build)` on every push to `main` and pull request.
+  - Coverage (`make test-coverage` via `cargo-llvm-cov`) and release-mode search benchmarks (`make test-benchmarks`).
+  - Full LOINC release validation (`cargo run --release --example check_release -- VERSION path/to/Loinc.csv [AccessoryFiles]`).
