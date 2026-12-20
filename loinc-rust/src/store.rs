@@ -158,11 +158,7 @@ impl LoincStore {
 
 /// The distinct three-byte windows of `text`, sorted.
 fn trigrams(text: &str) -> Vec<[u8; 3]> {
-    let mut grams: Vec<[u8; 3]> = text
-        .as_bytes()
-        .windows(3)
-        .filter_map(|w| <[u8; 3]>::try_from(w).ok())
-        .collect();
+    let mut grams: Vec<[u8; 3]> = text.as_bytes().array_windows::<3>().copied().collect();
     grams.sort_unstable();
     grams.dedup();
     grams
