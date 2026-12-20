@@ -58,6 +58,15 @@ Published [loinc-rust 0.3.0](https://crates.io/crates/loinc-rust/0.3.0) from com
 - Added [spec/02 rule 5](../../02-prefixed-code.md) (`PrefixedCode` ordering), `CodePrefix::from_str`, `PrefixedCode::try_from`, `AnswerIndex::list_str` and `AnswerIndex::lists` ([spec/09 rule 6](../../09-answer-file.md)), incremental multi-line `CsvReader` parsing, and expanded `loinc_rust::prelude`.
 - Fixed `<LocalePicker>` BCP 47 `<html lang>` preservation, `<SharePicker>` status overlay layout, `<ThemePicker>` system option divider, static `<Alert>` live-region attributes, and added a CI rustdoc warning check.
 
+## Status (2026-12-20, 0.3.1)
+
+Published [loinc-rust 0.3.1](https://crates.io/crates/loinc-rust/0.3.1) from commit `a1ab460`. GitHub, GitLab and Codefloe accepted `main` and tag `v0.3.1` (Codeberg still returns “Cannot find repository”). Published the website subtree to `loinc-rust/loinc-rust.github.io` (`375ae05`) via `make publish` and refreshed the sibling read-only export.
+
+- Updated trigram extraction in [`loinc-rust/src/store.rs`](../../../loinc-rust/src/store.rs) to use `slice::array_windows` (valid on MSRV `1.98`) and verified `cargo check --all-targets` across Rust `1.98`, `1.99`, and `1.100.1`.
+- Upgraded website dependencies (`pnpm@12.30.1`, `@lilydesignsystem/svelte-headless` `0.23.0`, pickers, `@sveltejs/kit` `3.5.3`, `svelte` `5.61.1`, `svelte-check` `4.8.1`, `vite` `8.4.4`; TypeScript kept on `6.0.3` pending non-experimental TypeScript 7 support without `@sveltejs/ts-content-mapper`).
+- Added localized Schema.org JSON-LD entity and FAQ markup in [`loinc-rust.github.io/src/lib/schema.ts`](../../../loinc-rust.github.io/src/lib/schema.ts), enabled GitHub private vulnerability reporting on `loinc-rust/loinc-rust.github.io`, installed repository git hooks (`make install-hooks`), and harmonized `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`, `skills/*/SKILL.md`, `llms.json`, and `llms.txt`.
+- Verified `bin/ci-local --full`, `make test-coverage` (`99.36%` lines, `97.40%` regions, `99.62%` functions), `make test-benchmarks` (synthetic 110,000 terms, all queries matching), and the LOINC 2.83 release audit (`112,405` terms, `14` Appendix C.1 exceptions, `74,937` Parts, `5,009` answer lists, `0` errors).
+
 ## Pending
 
 - [ ] **Codeberg mirror.** The configured repository returned “Cannot find repository” on 2026-12-15. Confirm the repository path and access, then sync `main` and `v0.2.2`.
