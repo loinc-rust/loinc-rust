@@ -42,6 +42,12 @@ function str(fragment, key) {
 }
 
 const workspace = readFileSync(join(root, 'Cargo.toml'), 'utf8');
+const workspacePkg = section(workspace, 'workspace\\.package');
+const version = str(workspacePkg, 'version') ?? '';
+const edition = str(workspacePkg, 'edition') ?? '';
+const rustVersion = str(workspacePkg, 'rust-version') ?? '';
+const license = str(workspacePkg, 'license') ?? '';
+const repository = str(workspacePkg, 'repository') ?? '';
 const membersBlock = section(workspace, 'workspace').match(/members\s*=\s*\[([\s\S]*?)\]/);
 if (!membersBlock) throw new Error(`no [workspace] members in ${root}/Cargo.toml`);
 
@@ -54,7 +60,7 @@ const crates = members.map((path) => {
 	const purpose = (str(pkg, 'description') ?? '').trim();
 	if (!name) throw new Error(`${path}/Cargo.toml has no [package] name`);
 	if (!purpose) throw new Error(`${path}/Cargo.toml has no [package] description`);
-	return { name, path, purpose };
+	return { name, path, purpose, version, edition, rustVersion, license, repository };
 });
 
 mkdirSync(dirname(out), { recursive: true });

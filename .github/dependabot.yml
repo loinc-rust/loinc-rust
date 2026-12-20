@@ -9,7 +9,7 @@ updates:
     schedule:
       interval: "weekly"
     ignore:
-      # svelte-check 4.7 cannot load TypeScript 7 (checked 2026-12-10).
+      # svelte-check 4.8's TypeScript 7 support is experimental and requires @sveltejs/ts-content-mapper (checked 2026-12-20).
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"

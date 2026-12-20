@@ -1,6 +1,15 @@
 import generated from './generated/crates.json' with { type: 'json' };
 
-export type Crate = { name: string; path: string; purpose: string };
+export type Crate = {
+	name: string;
+	path: string;
+	purpose: string;
+	version: string;
+	edition: string;
+	rustVersion: string;
+	license: string;
+	repository: string;
+};
 
 // Crates in display order. A crate added to the workspace but not named here
 // still appears (at the end), so new crates show up without an edit here.

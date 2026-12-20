@@ -30,3 +30,11 @@ export function inline(text: string, vars: Record<string, string> = {}): string 
 		)
 		.join('');
 }
+
+/** Strip inline markup to plain text (for machine-readable metadata such as JSON-LD). */
+export function plain(text: string, vars: Record<string, string> = {}): string {
+	return fill(text, vars)
+		.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+		.replace(/`([^`]+)`/g, '$1')
+		.replace(/\*\*([^*]+)\*\*/g, '$1');
+}

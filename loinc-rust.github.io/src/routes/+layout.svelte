@@ -11,6 +11,7 @@
 	import { shareTargets } from '#lib/share-targets.js';
 	import { content, REPO_URL, SITE_URL } from '#lib/content.js';
 	import { inline } from '#lib/markup.js';
+	import { schemaScriptTag } from '#lib/schema.js';
 	import {
 		DEFAULT_LOCALE,
 		isLocale,
@@ -54,6 +55,7 @@
 		<link rel="alternate" hreflang={LOCALE_TAGS[code]} href={`${SITE_URL}${localePath(code)}`} />
 	{/each}
 	<link rel="alternate" hreflang="x-default" href={`${SITE_URL}/`} />
+	{@html schemaScriptTag(locale, data.root)}
 </svelte:head>
 
 <SkipLink href="#content" label={c.ui.skip} />
