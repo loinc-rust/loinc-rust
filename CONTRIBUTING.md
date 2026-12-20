@@ -7,9 +7,11 @@ Thank you for helping. Issues and pull requests are welcome on
 2. Keep the crate free of dependencies (dev-dependencies included) and of
    `unsafe`. Public APIs never panic; public error enums are
    `#[non_exhaustive]`.
-3. Before a pull request, run:
+3. Install git hooks once per clone with `make install-hooks`. Before a pull
+   request, run:
 
    ```sh
+   make ci-fast
    cargo fmt
    cargo clippy --all-targets -- -D warnings
    cargo test

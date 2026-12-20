@@ -25,6 +25,11 @@ workflow.
 
 | Command | What |
 |---|---|
+| `make install-hooks` | install `.githooks/` (`core.hooksPath`) once per clone |
+| `make smoke` | fast local CI smoke gate (`bin/ci-local --smoke`) |
+| `make test-changed` | changed-scope local CI (`bin/ci-local --changed`) |
+| `make ci-fast` | full tests, doctests, rustdoc, and site checks (`bin/ci-local --fast`) |
+| `bin/ci-local --full` | adds `--all-features` clippy, site build, and MSRV |
 | `make ci-minimum-supported-rust-version` | `cargo check` on Rust N-2 (MSRV) and N-1 |
 | `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`) |
 | `make test-benchmarks` | release search benchmark; record in `BENCHMARKS.md` |
@@ -44,7 +49,8 @@ workflow.
 3. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
    Codeberg, Codefloe push URLs).
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the
-   `pages` remote). See `spec/monorepo-github-pages/`.
+   `pages` remote), then `git -C ~/git/loinc-rust/loinc-rust.github.io pull --ff-only`.
+   See `spec/monorepo-github-pages/`.
 
 If a publish login is missing or fails, stop and report; do not work around it.
 

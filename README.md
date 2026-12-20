@@ -14,6 +14,9 @@ laboratory tests, clinical observations, and clinical documents.
 ## Develop
 
 ```sh
+make install-hooks                      # install .githooks/ once per clone
+make smoke                              # fast local CI gate
+make ci-fast                            # full tests, doctests, rustdoc, site checks
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt

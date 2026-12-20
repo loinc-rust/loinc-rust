@@ -22,10 +22,13 @@ assert!(part.has_valid_check_digit());            // opt-in prefix + item check 
 ```
 
 A few published codes carry a nonstandard check digit (LOINC Users' Guide
-Appendix C.1). The table reader accepts exactly those spellings; strict
-parsing still rejects them (spec/01 rule 7). `PrefixedCode` parsing keeps
-the supplied digit on syntax-valid input; call `has_valid_check_digit()`
-when you want Appendix C.2 verification (spec/02 rules 3–4).
+Appendix C.1). Use `LoincCode::parse_published` (and the table reader) to
+accept exactly those spellings; strict parsing still rejects them
+(spec/01 rule 7). `PrefixedCode` parsing keeps the supplied digit on
+syntax-valid input; call `has_valid_check_digit()` when you want Appendix
+C.2 verification (spec/02 rules 3–4). `Scale` covers all 11 LOINC 2.83
+codes (`Qn`, `Ord`, `OrdQn`, `SemiQn`, `Nom`, `Nar`, `Multi`, `Doc`,
+`Set`, `-`, `*`; spec/03 rule 3).
 
 ## Reading a release
 

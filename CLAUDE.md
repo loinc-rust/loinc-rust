@@ -7,6 +7,8 @@ Rust workspace for LOINC® tooling, plus the project website.
 - Test: `cargo test`
 - Lint (must stay clean): `cargo clippy --all-targets -- -D warnings`
 - Format: `cargo fmt`
+- Hooks: `make install-hooks` (installs `.githooks/`)
+- Local CI: `make smoke` (`bin/ci-local --smoke`), `make test-changed` (`bin/ci-local --changed`), `make ci-fast` (`bin/ci-local --fast`), `bin/ci-local --full`
 - Example: `cargo run --example lookup -- path/to/Loinc.csv 8480-6`
 - Release audit: `cargo run --release --example check_release -- VERSION path/to/Loinc.csv [path/to/AccessoryFiles]`
 - MSRV (N-2, N-1): `make ci-minimum-supported-rust-version`

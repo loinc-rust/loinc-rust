@@ -9,16 +9,19 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 ## Start here
 
-- [crates.io](https://crates.io/crates/loinc-rust): the published crate (`cargo add loinc-rust`, `use loinc_rust::prelude::*`)
+- Install: `cargo add loinc-rust` (Rust MSRV `1.98`, Edition 2024, zero dependencies)
+- [crates.io](https://crates.io/crates/loinc-rust): the published crate (`use loinc_rust::prelude::*`)
 - [docs.rs](https://docs.rs/loinc-rust): API documentation
+- [llms.json](https://loinc-rust.github.io/llms.json): structured project metadata
 - [README.md](https://github.com/loinc-rust/loinc-rust/blob/main/README.md): project overview
+- [BENCHMARKS.md](https://github.com/loinc-rust/loinc-rust/blob/main/BENCHMARKS.md): search and index measurements on LOINC 2.83
 - [spec/README.md](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): the rules the code implements, cited as `spec/NN rule M`
 
 ## Main types
 
-- `LoincCode`: term codes such as `8480-6`, with the mod-10 check digit
+- `LoincCode`: term codes such as `8480-6`, with the mod-10 check digit and `LoincCode::parse_published` for Appendix C.1 exceptions
 - `PrefixedCode`: `LP` part, `LA` answer, `LL` answer list, `LG` group codes (opt-in `has_valid_check_digit()`)
-- `Parts`, `Axis`, `Scale`: the six-axis term model and fully specified names
+- `Parts`, `Axis`, `Scale`: the six-axis term model, fully specified names, and all 11 LOINC 2.83 scales (`Qn`, `Ord`, `OrdQn`, `SemiQn`, `Nom`, `Nar`, `Multi`, `Doc`, `Set`, `-`, `*`)
 - `LoincTerm`, `Status`, `ClassType`: one row of the LOINC table
 - `LoincTableReader`: streams terms from `Loinc.csv`, by header name
 - `LoincStore`, `SearchIndex`: in-memory lookup, filters and text search

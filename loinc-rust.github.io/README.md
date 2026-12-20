@@ -13,7 +13,10 @@ crate.
 Built with SvelteKit 3 + Svelte 5 (prerendered with
 `@sveltejs/adapter-static`) and the
 [Lily Design System](https://lilydesignsystem.github.io/); see
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Each page emits
+Schema.org JSON-LD entity and FAQ markup (`src/lib/schema.ts`), and the
+static root serves machine-readable summaries at `static/llms.txt` and
+`static/llms.json`.
 
 ## Locales
 
