@@ -10,7 +10,8 @@ observations, and documents.
   LOINC Users' Guide Appendix C.1.
 - **`PrefixedCode`**: part (`LP`), answer (`LA`), answer list (`LL`), and
   group (`LG`) codes. Parsing preserves the supplied digit. Call
-  `has_valid_check_digit()` to verify it with the prefix included.
+  `has_valid_check_digit()` to verify it with the prefix included, or
+  build a code with its digit with `PrefixedCode::from_item`.
 - **`Parts` / `Axis` / `Scale`**: the six axes (component, property, time,
   system, scale, method) and fully specified names such as
   `Glucose:MCnc:Pt:Ser/Plas:Qn`.
@@ -52,6 +53,12 @@ Try it on a real table: `cargo run --example lookup -- Loinc.csv 8480-6`.
 This crate ships no LOINC content. Download the LOINC table (free, with an
 account) from <https://loinc.org/downloads/>; `Loinc.csv` is in its
 `LoincTable/` directory.
+
+For tests and demos without a download, the companion
+[`loinc-random`](https://crates.io/crates/loinc-random) crate generates
+fictional, LOINC-shaped tables, and
+[`loinc-cli`](https://crates.io/crates/loinc-cli) provides the `loinc`
+command line.
 
 ## License
 

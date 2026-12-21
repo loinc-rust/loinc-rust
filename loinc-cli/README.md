@@ -1,0 +1,95 @@
+# loinc-cli
+
+The `loinc` command line for LOINC®: validate codes, compute check digits,
+look up, search, filter, and summarize `Loinc.csv`, and generate fictional
+LOINC-shaped releases to try it all without a LOINC download.
+
+```sh
+cargo install loinc-cli     # installs the `loinc` binary
+```
+
+## No data needed
+
+```console
+$ loinc code 8480-6 LP14082-9 8480-5
+8480-6     term    valid
+LP14082-9  part    valid
+8480-5     term    invalid: LOINC check digit is 5, expected 6
+error: 1 of 3 codes is not valid
+
+$ loinc check-digit 8480 2345
+8480-6
+2345-7
+
+$ loinc check-digit --prefix LP 14082
+LP14082-9
+```
+
+(Columns are tab-separated; shown aligned here.)
+
+## With a LOINC table
+
+`TABLE` is `Loinc.csv`, or a release directory holding
+`LoincTable/Loinc.csv`. Download the real one (free, with an account) from
+<https://loinc.org/downloads/>, or generate a fictional one:
+
+```sh
+loinc random release ./fake --terms 5000 --seed 42
+
+loinc stats  ./fake
+loinc search ./fake glucose serum --limit 10
+loinc lookup ./fake 9000017-3 --format json
+loinc filter ./fake --system Urine --scale Ord --format tsv > urine.tsv
+loinc filter ./fake --class CHEM --status active
+```
+
+## Subcommands
+
+| Subcommand | What it does |
+|---|---|
+| `code <CODE>...` | validate term codes and `LP`/`LA`/`LL`/`LG` codes |
+| `check-digit <ITEM>... [--prefix LP]` | print complete codes with their check digits |
+| `lookup <TABLE> <CODE>...` | every field of some terms |
+| `search <TABLE> <WORD>...` | terms whose code, names, synonyms, or component match every word |
+| `filter <TABLE> [--component V] [--property V] [--time V] [--system V] [--scale V] [--method V] [--class V] [--status S]` | terms by value, ignoring case |
+| `stats <TABLE>` | counts by status, class type, scale, and class |
+| `random codes [--count N] [--prefix LP] [--seed S]` | fictional codes, one per line |
+| `random table [--terms N] [--output FILE]` | a fictional `Loinc.csv` |
+| `random release <DIR> [--terms N] [--answer-lists N] [--force]` | a fictional release directory |
+
+`lookup`, `search`, and `filter` take `--format text|tsv|json` and
+(`search`, `filter`) `--limit N`. `random` takes `--seed` (default 1),
+`--method-percent`, and `--inactive-percent`. `loinc help <SUBCOMMAND>`
+shows everything.
+
+Exit status: `0` success, `1` the command failed (the report for the
+inputs that succeeded is still printed), `2` usage error
+([spec/11](../spec/11-cli.md)).
+
+## From Rust
+
+`loinc_cli::run` takes the arguments and returns the output as a string,
+so you can embed or test the command line without spawning it:
+
+```rust
+let out = loinc_cli::run(&["check-digit".into(), "8480".into()])?;
+assert_eq!(out, "8480-6\n");
+# Ok::<(), loinc_cli::CliError>(())
+```
+
+See `cargo run -p loinc-cli --example embed`.
+
+## Dependencies
+
+[clap](https://crates.io/crates/clap) (builder API, default features off) is
+the workspace's one external dependency. The libraries it wraps,
+`loinc-rust` and `loinc-random`, have none.
+
+## License
+
+MIT OR Apache-2.0, at your option.
+
+LOINC® is a registered United States trademark of Regenstrief Institute,
+Inc. This project is an independent work: it is not affiliated with,
+endorsed by, or certified by Regenstrief Institute, and it ships no LOINC
+content.

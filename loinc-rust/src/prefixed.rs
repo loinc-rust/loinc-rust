@@ -1,7 +1,7 @@
 //! Prefixed LOINC codes: parts (`LP`), answers (`LA`), answer lists
 //! (`LL`), and groups (`LG`), per spec/02-prefixed-code.md.
 
-use crate::code::{CodeError, mod10, parse_check, parse_item};
+use crate::code::{CodeError, MAX_ITEM, mod10, parse_check, parse_item};
 use crate::unknown::UnknownValue;
 use std::fmt;
 use std::str::FromStr;
@@ -89,6 +89,37 @@ impl PrefixedCode {
         let (item_text, check_text) = rest.split_once('-').ok_or(CodeError::MissingHyphen)?;
         let item = parse_item(item_text)?;
         let check = parse_check(check_text)?;
+        Ok(Self {
+            prefix,
+            item,
+            check,
+        })
+    }
+
+    /// Build the code for a prefix and item number, computing its check
+    /// digit from both (spec/02 rule 6): `from_item(CodePrefix::Part, 14082)`
+    /// is `LP14082-9`. The result always passes
+    /// [`Self::has_valid_check_digit`].
+    ///
+    /// ```
+    /// use loinc_rust::{CodePrefix, PrefixedCode};
+    /// let part = PrefixedCode::from_item(CodePrefix::Part, 14082)?;
+    /// assert_eq!(part.to_string(), "LP14082-9");
+    /// assert!(part.has_valid_check_digit());
+    /// # Ok::<(), loinc_rust::CodeError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`CodeError::ItemOutOfRange`] for 0 or anything above
+    /// [`crate::code::MAX_ITEM`].
+    pub fn from_item(prefix: CodePrefix, item: u32) -> Result<Self, CodeError> {
+        if item == 0 || item > MAX_ITEM {
+            return Err(CodeError::ItemOutOfRange { item });
+        }
+        let digits = item.to_string();
+        let body = prefix.as_str().bytes().chain(digits.bytes());
+        let check = mod10(body).ok_or(CodeError::ItemOutOfRange { item })?;
         Ok(Self {
             prefix,
             item,
@@ -192,6 +223,32 @@ mod tests {
             assert!(!code.has_valid_check_digit(), "{altered}");
             assert_eq!(code.to_string(), altered);
         }
+    }
+
+    #[test]
+    fn from_item_computes_the_published_digit() {
+        // spec/02 rule 6, checked against the published examples of rule 4.
+        for (prefix, item, published) in [
+            (CodePrefix::Part, 14_082, "LP14082-9"),
+            (CodePrefix::Answer, 6_576, "LA6576-8"),
+            (CodePrefix::AnswerList, 360, "LL360-9"),
+            (CodePrefix::Group, 10_990, "LG10990-6"),
+        ] {
+            let code = PrefixedCode::from_item(prefix, item).unwrap();
+            assert_eq!(code.to_string(), published);
+            assert_eq!(PrefixedCode::parse(published), Ok(code));
+            assert!(code.has_valid_check_digit());
+        }
+        let max = PrefixedCode::from_item(CodePrefix::Group, MAX_ITEM).unwrap();
+        assert!(max.has_valid_check_digit());
+        assert_eq!(
+            PrefixedCode::from_item(CodePrefix::Part, 0),
+            Err(CodeError::ItemOutOfRange { item: 0 })
+        );
+        assert_eq!(
+            PrefixedCode::from_item(CodePrefix::Answer, MAX_ITEM + 1),
+            Err(CodeError::ItemOutOfRange { item: MAX_ITEM + 1 })
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 ---
 name: loinc-rust-skill
-description: Use the loinc-rust crate to parse and validate LOINC codes, read Loinc.csv, Part and answer-list files, and look up or search LOINC terms in Rust. Use when Rust code handles LOINC codes, LOINC release files, or lab test terminology.
+description: Use the loinc-rust crate to parse and validate LOINC codes, read Loinc.csv, Part and answer-list files, and look up or search LOINC terms in Rust; loinc-random for fictional test data; and the loinc command line. Use when Rust code or a shell task handles LOINC codes, LOINC release files, or lab test terminology.
 ---
 
 # Using loinc-rust
@@ -52,6 +52,30 @@ for term in store.search("glucose serum") { println!("{} {}", term.code, term.lo
 - `PartReader` + `PartLinkReader` → `PartIndex`: terms that use a Part code.
 - `AnswerListReader` + `AnswerListLinkReader` → `AnswerIndex`: answer lists
   and their term bindings.
+
+## Fictional data and the command line
+
+No LOINC download for tests or demos? `loinc-random` (`cargo add --dev
+loinc-random`) generates seeded, deterministic, fictional LOINC-shaped data
+that every reader above loads (spec/10):
+
+```rust
+use loinc_random::{generate, loinc_codes, RandomOptions};
+let release = generate(&RandomOptions::new().with_terms(500).with_seed(42))?;
+let store = release.store();                  // or release.write_release(dir)?
+let parts = release.part_index()?;            // and release.answer_index()?
+let codes = loinc_codes(7, 3)?;               // just codes, valid check digits
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Generated item numbers are in `9000000..=9999999` (never assigned by LOINC)
+and every term has the synonym `Synthetic`. Never use it for patient care.
+
+`loinc-cli` installs the `loinc` binary (spec/11): `loinc code 8480-6`,
+`loinc check-digit 8480 --prefix LP`, `loinc search TABLE glucose`,
+`loinc filter TABLE --system Bld --format tsv`, `loinc stats TABLE`, and
+`loinc random release DIR --terms 5000`. Exit status 0 ok, 1 failed, 2
+usage. `loinc_cli::run(&args)` returns the output as a string.
 
 ## Rules of thumb
 

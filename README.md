@@ -7,9 +7,20 @@ laboratory tests, clinical observations, and clinical documents.
 | Path | What |
 |---|---|
 | [`loinc-rust/`](loinc-rust) | The `loinc-rust` crate: codes and check digits, the six-axis term model, `Loinc.csv`, Part, and answer-list readers, and an in-memory store with search |
+| [`loinc-random/`](loinc-random) | The `loinc-random` crate: seeded, deterministic, fictional LOINC-shaped codes, tables, and release directories for tests and demos |
+| [`loinc-cli/`](loinc-cli) | The `loinc-cli` crate: the `loinc` command line (validate, check digits, lookup, search, filter, stats, random data) |
 | [`spec/`](spec) | Project-local rules the code implements and cites |
 | [`skills/`](skills) | Agent skills: [using the crate](skills/loinc-rust-skill/SKILL.md), [maintaining it](skills/loinc-rust-maintainer-skill/SKILL.md) |
 | [`loinc-rust.github.io/`](loinc-rust.github.io) | The project website (SvelteKit + Lily Design System), published to GitHub Pages |
+
+## Try it without a LOINC account
+
+```sh
+cargo install loinc-cli
+loinc random release ./fake --terms 2000 --seed 7   # fictional data
+loinc search ./fake glucose serum
+loinc code 8480-6 LP14082-9
+```
 
 ## Develop
 
@@ -24,13 +35,15 @@ make ci-minimum-supported-rust-version  # Rust N-2 and N-1
 make test-coverage                      # cargo-llvm-cov
 make test-benchmarks                    # see BENCHMARKS.md
 cargo run --release --example check_release -- VERSION path/to/Loinc.csv
+cargo run -p loinc-cli -- random release ./fake   # the loinc binary
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Publish
 
-- Crate: `cargo publish -p loinc-rust`
+- Crates, in dependency order: `cargo publish -p loinc-rust`, then
+  `-p loinc-random`, then `-p loinc-cli` (`make publish-crate`)
 - Website: `make publish` (git subtree split of `loinc-rust.github.io/`,
   pushed to the `pages` remote)
 

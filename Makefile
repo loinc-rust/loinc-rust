@@ -59,5 +59,8 @@ publish:
 github-pages:
 	bin/make-github-pages
 
+# In dependency order: loinc-random needs loinc-rust, loinc-cli needs both.
 publish-crate:
 	cargo publish -p loinc-rust
+	cargo publish -p loinc-random
+	cargo publish -p loinc-cli

@@ -73,12 +73,12 @@ assert_eq true "$site" "docs+site sets site=true"
 out=$(printf 'loinc-rust/src/code.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
 assert_eq true "$rust" "crate source sets rust=true"
-assert_eq 'loinc-rust' "$crates" "crate source sets crates='loinc-rust'"
+assert_eq 'loinc-rust loinc-random loinc-cli' "$crates" "crate source sets crates to every workspace crate"
 
 out=$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
 assert_eq true "$rust" "workspace Cargo.toml sets rust=true"
-assert_eq 'loinc-rust' "$crates" "workspace Cargo.toml sets crates='loinc-rust'"
+assert_eq 'loinc-rust loinc-random loinc-cli' "$crates" "workspace Cargo.toml sets crates to every workspace crate"
 
 out=$(printf 'bin/ci-local\nMakefile\n.githooks/pre-push\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"

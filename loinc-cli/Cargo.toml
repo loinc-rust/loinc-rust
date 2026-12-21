@@ -1,0 +1,31 @@
+[package]
+name = "loinc-cli"
+description = "The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["loinc", "healthcare", "terminology", "cli", "laboratory"]
+categories = ["command-line-utilities", "science"]
+authors.workspace = true
+
+[[bin]]
+name = "loinc"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+# The one external dependency in the workspace (CLAUDE.md rule 2,
+# spec/11 rule 1). Default features off keeps it to clap's core plus the
+# builder API: no derive macros (so no proc-macro crates), no color, no
+# suggestions, no terminal-width detection. Adding a clap feature, or any
+# other dependency, is a design decision for spec/11, not a convenience;
+# tests/main.rs checks this list.
+clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context"] }
+loinc-random.workspace = true
+loinc-rust.workspace = true

@@ -14,13 +14,16 @@ Rust workspace for LOINC® tooling, plus the project website.
 - MSRV (N-2, N-1): `make ci-minimum-supported-rust-version`
 - Coverage: `make test-coverage` (cargo-llvm-cov). Benchmarks: `make test-benchmarks` (std-only `examples/search_bench`; record in `BENCHMARKS.md`)
 - Mutants: `cargo mutants --profile mutants`
-- Publish the crate: `cargo publish -p loinc-rust`
+- CLI: `cargo run -p loinc-cli -- <SUBCOMMAND>` (the `loinc` binary; `random release ./fake` makes fictional test data)
+- Publish the crates, in order: `cargo publish -p loinc-rust`, `-p loinc-random`, `-p loinc-cli` (`make publish-crate`)
 - Website: `cd loinc-rust.github.io && pnpm install && pnpm run dev`. Publish with `make publish` (or `make github-pages`); see `spec/monorepo-github-pages/`. The sibling `~/git/loinc-rust/loinc-rust.github.io` is a read-only export: never edit it, only `git pull --ff-only`.
 
 ## Layout
 
 - `loinc-rust/`: the `loinc-rust` crate (`use loinc_rust::...`) (codes, parts, terms, CSV/table reader, store).
 - `loinc-rust/tests/main.rs`: the one integration-test binary; other test files are its modules (`autotests = false`).
+- `loinc-random/`: the `loinc-random` crate: seeded, fictional LOINC-shaped codes, tables, and release directories (`spec/10`).
+- `loinc-cli/`: the `loinc-cli` crate: the `loinc` binary, a thin clap layer over the two libraries (`spec/11`).
 - `spec/`: the rules the code implements. Cite them as `spec/NN rule M`. Open tasks: `spec/lessons/ferrohealth/tasks.md`.
 - `skills/`: agent skills for crate users and for maintainers.
 - `loinc-rust.github.io/`: the SvelteKit 3 + Lily Design System site, a git subtree published to the `loinc-rust/loinc-rust.github.io` repo.
@@ -28,7 +31,7 @@ Rust workspace for LOINC® tooling, plus the project website.
 ## Rules
 
 1. Spec-driven: behavior changes start in `spec/`, and every new spec rule gets a test.
-2. Zero external dependencies, dev-dependencies included.
+2. Zero external dependencies, dev-dependencies included. The one exception is `loinc-cli` → `clap` (builder API, default features off; `spec/11` rule 1). Adding any other dependency, or a clap feature, changes that spec first; both crates' `tests/main.rs` check their dependency lists.
 3. No `unsafe`: `#![forbid(unsafe_code)]` at every crate root.
 4. Strict clippy lints (workspace `Cargo.toml`): checked arithmetic, no `as`, no panics or unwraps outside tests.
 5. Never commit LOINC release files (`Loinc.csv` and the rest). Tests use a few hand-typed rows carrying the LOINC copyright notice.

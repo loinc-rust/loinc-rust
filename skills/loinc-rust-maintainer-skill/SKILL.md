@@ -12,9 +12,12 @@ workflow.
 
 1. Behavior changes start in `spec/NN-*.md`. Every new rule gets a test that
    cites it (`spec/NN rule M`).
-2. Implement in `loinc-rust/src/`. No dependencies (dev-dependencies too),
-   no `unsafe`, no panics, checked arithmetic, no `as` (workspace lints and
-   `clippy.toml`).
+2. Implement in the crate that owns the behavior: `loinc-rust/src/` (codes,
+   terms, readers, store), `loinc-random/src/` (fictional data, spec/10), or
+   `loinc-cli/src/` (the `loinc` binary, spec/11; presentation only). No
+   dependencies (dev-dependencies too) except `loinc-cli` → `clap`, no
+   `unsafe`, no panics, checked arithmetic, no `as`, no saturating or
+   wrapping shortcuts (workspace lints and `clippy.toml`).
 3. Integration tests live in `loinc-rust/tests/` as modules of
    `tests/main.rs` (one test binary). Add `mod new_file;` there.
    Hand-typed LOINC rows carry the LOINC copyright notice.
@@ -34,6 +37,7 @@ workflow.
 | `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`) |
 | `make test-benchmarks` | release search benchmark; record in `BENCHMARKS.md` |
 | `cargo mutants --profile mutants` | mutation testing |
+| `cargo run -p loinc-cli -- random release ./fake` | fictional test release (spec/10) to exercise the readers and CLI |
 
 ## Toolchain
 
@@ -45,7 +49,10 @@ workflow.
 
 1. Bump `version` in the workspace `Cargo.toml` (semver; additions are minor
    before 1.0 only when they break callers).
-2. `cargo publish -p loinc-rust --dry-run`, then `cargo publish -p loinc-rust`.
+2. Publish in dependency order, dry run first: `loinc-rust`, then
+   `loinc-random`, then `loinc-cli` (`make publish-crate`). A crate's dry
+   run cannot resolve a workspace dependency whose new version is not on
+   crates.io yet, so dry-run each one just before publishing it.
 3. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
    Codeberg, Codefloe push URLs).
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the

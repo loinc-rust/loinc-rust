@@ -2,10 +2,12 @@
 resolver = "3"
 members = [
     "loinc-rust",
+    "loinc-random",
+    "loinc-cli",
 ]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT OR Apache-2.0"
@@ -14,6 +16,12 @@ homepage = "https://loinc-rust.github.io"
 keywords = ["loinc", "healthcare", "terminology", "laboratory", "fhir"]
 categories = ["science", "parser-implementations"]
 authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
+
+# Workspace crates, so members depend on each other by name. The version
+# is what crates.io records; the path is what the workspace builds.
+[workspace.dependencies]
+loinc-rust = { path = "loinc-rust", version = "0.3.2" }
+loinc-random = { path = "loinc-random", version = "0.3.2" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,0 +1,293 @@
+//! Unit tests for every subcommand, run against a fictional release written
+//! to a temporary directory (spec/11).
+
+use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+/// A fresh, empty directory under the system temp directory.
+fn temp_dir(name: &str) -> PathBuf {
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("loinc-cli-{name}-{}-{n}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    dir
+}
+
+fn args(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn ok(list: &[&str]) -> String {
+    run(&args(list)).unwrap_or_else(|e| panic!("{list:?}: {e}"))
+}
+
+fn err(list: &[&str]) -> CliError {
+    run(&args(list)).expect_err("command should fail")
+}
+
+/// A release written with the CLI itself, and its path as a string.
+fn release(name: &str, terms: &str) -> (PathBuf, String) {
+    let dir = temp_dir(name);
+    let path = dir.display().to_string();
+    ok(&["random", "release", &path, "--terms", terms, "--seed", "5"]);
+    (dir, path)
+}
+
+#[test]
+fn code_validates_each_kind() {
+    let out = ok(&[
+        "code",
+        "8480-6",
+        "LP14082-9",
+        "LA6576-8",
+        "LL360-9",
+        "LG10990-6",
+        "11491-6",
+    ]);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines[0], "8480-6\tterm\tvalid");
+    assert_eq!(lines[1], "LP14082-9\tpart\tvalid");
+    assert_eq!(lines[2], "LA6576-8\tanswer\tvalid");
+    assert_eq!(lines[3], "LL360-9\tanswer list\tvalid");
+    assert_eq!(lines[4], "LG10990-6\tgroup\tvalid");
+    assert!(lines[5].starts_with("11491-6\tterm\tvalid: published exception"));
+}
+
+#[test]
+fn code_reports_invalid_codes_and_fails() {
+    let (stdout, stderr, status) =
+        err(&["code", "8480-5", "LP14082-0", "XY1-2", "8480-6"]).into_parts();
+    assert_eq!(status, EXIT_FAILURE);
+    assert_eq!(stderr, "error: 3 of 4 codes are not valid\n");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines[0],
+        "8480-5\tterm\tinvalid: LOINC check digit is 5, expected 6"
+    );
+    assert_eq!(
+        lines[1],
+        "LP14082-0\tpart\tinvalid: check digit is 0, expected 9"
+    );
+    assert_eq!(
+        lines[2],
+        "XY1-2\t-\tinvalid: unknown LOINC code prefix \"XY\""
+    );
+    assert_eq!(lines[3], "8480-6\tterm\tvalid");
+    let one = err(&["code", "x"]);
+    assert_eq!(one.to_string(), "1 of 1 code is not valid");
+}
+
+#[test]
+fn check_digit_for_terms_and_prefixes() {
+    assert_eq!(
+        ok(&["check-digit", "8480", "2345", "12345"]),
+        "8480-6\n2345-7\n12345-5\n"
+    );
+    assert_eq!(
+        ok(&["check-digit", "--prefix", "LP", "14082"]),
+        "LP14082-9\n"
+    );
+    assert_eq!(ok(&["check-digit", "--prefix", "la", "6576"]), "LA6576-8\n");
+    let e = err(&["check-digit", "8480", "0123", "x"]);
+    let (stdout, stderr, _) = e.into_parts();
+    assert_eq!(stdout, "8480-6\n");
+    assert!(
+        stderr.contains("\"0123\": LOINC item number has a leading zero"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("\"x\": 'x' is not a digit"), "{stderr}");
+}
+
+#[test]
+fn usage_errors_help_and_version() {
+    for bad in [
+        &[][..],
+        &["nope"],
+        &["code"],
+        &["random"],
+        &["random", "codes", "--count", "x"],
+        &["random", "release", "d", "--method-percent", "101"],
+    ] {
+        let e = err(bad);
+        assert_eq!(e.exit_code(), EXIT_USAGE, "{bad:?}");
+        let message = e.to_string();
+        assert!(
+            message.contains("Usage:") || message.contains("try '--help'"),
+            "{bad:?}: {message}"
+        );
+    }
+    assert!(ok(&["--help"]).contains("Examples:"));
+    assert!(ok(&["help", "random"]).contains("9000000..=9999999"));
+    assert!(ok(&["filter", "--help"]).contains("--component <VALUE>"));
+    assert_eq!(
+        ok(&["--version"]),
+        format!("loinc {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn random_codes_are_deterministic_and_fictional() {
+    let a = ok(&["random", "codes", "--count", "5", "--seed", "3"]);
+    assert_eq!(a, ok(&["random", "codes", "-n", "5", "--seed", "3"]));
+    assert_ne!(a, ok(&["random", "codes", "--count", "5", "--seed", "4"]));
+    assert_eq!(a.lines().count(), 5);
+    let checked = ok(&["code"].into_iter().chain(a.lines()).collect::<Vec<_>>());
+    assert!(checked.lines().all(|l| l.ends_with("\tvalid")));
+    let parts = ok(&["random", "codes", "--count", "3", "--prefix", "LP"]);
+    assert!(parts.lines().all(|l| l.starts_with("LP9")));
+    assert_eq!(ok(&["random", "codes", "--count", "0"]), "");
+    assert!(matches!(
+        err(&["random", "codes", "--count", "1000001"]),
+        CliError::Random(_)
+    ));
+}
+
+#[test]
+fn random_table_to_stdout_and_file() {
+    let csv = ok(&["random", "table", "--terms", "7", "--seed", "2"]);
+    let store = LoincStore::from_reader(csv.as_bytes()).unwrap();
+    assert_eq!(store.len(), 7);
+    let dir = temp_dir("table");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Loinc.csv");
+    let file_text = file.display().to_string();
+    let out = ok(&[
+        "random", "table", "--terms", "7", "--seed", "2", "--output", &file_text,
+    ]);
+    assert!(out.starts_with("wrote 7 fictional terms to "));
+    assert_eq!(fs::read_to_string(&file).unwrap(), csv);
+    // A file path works as TABLE, as does the directory holding Loinc.csv.
+    assert!(ok(&["stats", &file_text]).starts_with("terms: 7\n"));
+    assert!(ok(&["stats", &dir.display().to_string()]).starts_with("terms: 7\n"));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn random_release_refuses_a_non_empty_directory() {
+    let (dir, path) = release("refuse", "20");
+    let e = err(&["random", "release", &path]);
+    assert!(matches!(e, CliError::NotEmpty { .. }));
+    assert!(
+        e.to_string()
+            .ends_with("is not empty; pass --force to write into it anyway")
+    );
+    let out = ok(&["random", "release", &path, "--force", "--terms", "30"]);
+    assert!(out.contains(": 30 terms, "), "{out}");
+    for relative in loinc_random::RELEASE_FILES {
+        assert!(out.contains(relative), "{relative}");
+        assert!(dir.join(relative).is_file());
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn stats_counts_add_up() {
+    let (dir, path) = release("stats", "300");
+    let out = ok(&["stats", &path]);
+    assert!(out.starts_with("terms: 300\n"));
+    let section = |name: &str| -> usize {
+        out.split(&format!("{name}:\n"))
+            .nth(1)
+            .unwrap()
+            .lines()
+            .take_while(|l| l.starts_with("  "))
+            .map(|l| l.rsplit(' ').next().unwrap().parse::<usize>().unwrap())
+            .fold(0, usize::wrapping_add)
+    };
+    assert_eq!(section("status"), 300);
+    assert_eq!(section("class type"), 300);
+    assert_eq!(section("scale"), 300);
+    assert!(out.contains("classes: "));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn lookup_search_and_filter() {
+    let (dir, path) = release("query", "300");
+    let store = load(&dir).unwrap();
+    let first = store.iter().next().unwrap();
+    let code = first.code.to_string();
+
+    let text = ok(&["lookup", &path, &code]);
+    assert!(text.starts_with(&format!("{code}  {}\n", first.long_common_name)));
+    assert!(text.contains("  fully specified name"));
+    assert!(text.contains("Synthetic"));
+
+    let missing = err(&["lookup", &path, &code, "8480-6"]);
+    let (stdout, stderr, status) = missing.into_parts();
+    assert_eq!(
+        (stdout, stderr, status),
+        (
+            text,
+            "error: not in the table: 8480-6\n".to_owned(),
+            EXIT_FAILURE
+        )
+    );
+
+    let all = ok(&["search", &path, "SYNTHETIC"]);
+    assert_eq!(all.lines().count(), 300, "every term is marked");
+    assert_eq!(
+        ok(&["search", &path, "synthetic", "--limit", "4"])
+            .lines()
+            .count(),
+        4
+    );
+    assert_eq!(ok(&["search", &path, "no-such-word"]), "");
+
+    let tsv = ok(&["filter", &path, "--system", "bld", "--format", "tsv"]);
+    let mut rows = tsv.lines();
+    assert_eq!(rows.next(), Some(TSV_COLUMNS.join("\t").as_str()));
+    let rows: Vec<&str> = rows.collect();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|r| r.split('\t').nth(7) == Some("Bld")));
+    let expected = store.with_part(Axis::System, "Bld").len();
+    assert_eq!(
+        rows.len(),
+        expected,
+        "filter agrees with LoincStore::with_part"
+    );
+
+    let none = ok(&["filter", &path, "--method", ""]);
+    assert_eq!(
+        none.lines().count(),
+        store.iter().filter(|t| t.parts.method.is_none()).count()
+    );
+    let combined = ok(&[
+        "filter", &path, "--class", "chem", "--scale", "Qn", "--status", "active",
+    ]);
+    assert!(combined.lines().all(|l| l.contains(" ACTIVE ")));
+
+    let json = ok(&["filter", &path, "--limit", "2", "--format", "json"]);
+    assert!(json.starts_with("[{\"code\":"));
+    assert!(json.ends_with("}]\n"));
+    assert_eq!(json.matches("\"fully_specified_name\"").count(), 2);
+    assert_eq!(ok(&["search", &path, "zzz", "--format", "json"]), "[]\n");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn table_errors_name_the_path() {
+    let dir = temp_dir("errors");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.display().to_string();
+    let e = err(&["stats", &path]);
+    assert!(matches!(e, CliError::NoTable { .. }));
+    assert!(
+        e.to_string()
+            .ends_with("no LoincTable/Loinc.csv or Loinc.csv in this directory")
+    );
+    let missing = dir.join("missing.csv").display().to_string();
+    let e = err(&["stats", &missing]);
+    assert!(matches!(e, CliError::Io { .. }) && e.source().is_some());
+    let bad = dir.join("bad.csv");
+    fs::write(&bad, "LOINC_NUM\n").unwrap();
+    let e = err(&["stats", &bad.display().to_string()]);
+    assert!(
+        e.to_string()
+            .contains("the LOINC table header has no COMPONENT column"),
+        "{e}"
+    );
+    assert!(e.source().is_some());
+    fs::remove_dir_all(&dir).unwrap();
+}

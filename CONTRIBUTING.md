@@ -4,8 +4,9 @@ Thank you for helping. Issues and pull requests are welcome on
 <https://github.com/loinc-rust/loinc-rust>.
 
 1. Behavior changes start in [`spec/`](spec); every new spec rule gets a test.
-2. Keep the crate free of dependencies (dev-dependencies included) and of
-   `unsafe`. Public APIs never panic; public error enums are
+2. Keep the crates free of dependencies (dev-dependencies included) and of
+   `unsafe`. The one exception is `loinc-cli`, which uses `clap`
+   ([spec/11](spec/11-cli.md) rule 1). Public APIs never panic; public error enums are
    `#[non_exhaustive]`.
 3. Install git hooks once per clone with `make install-hooks`. Before a pull
    request, run:
