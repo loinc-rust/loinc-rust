@@ -52,7 +52,10 @@ workflow.
 2. Publish in dependency order, dry run first: `loinc-rust`, then
    `loinc-random`, then `loinc-cli` (`make publish-crate`). A crate's dry
    run cannot resolve a workspace dependency whose new version is not on
-   crates.io yet, so dry-run each one just before publishing it.
+   crates.io yet, so dry-run each one just before publishing it. Under a
+   `registry.global-min-publish-age` policy, publish the dependent crates
+   with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo publish --locked`
+   so only the workspace crate bypasses the age gate.
 3. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
    Codeberg, Codefloe push URLs).
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the

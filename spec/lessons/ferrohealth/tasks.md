@@ -58,6 +58,13 @@ Published [loinc-rust 0.3.0](https://crates.io/crates/loinc-rust/0.3.0) from com
 - Added [spec/02 rule 5](../../02-prefixed-code.md) (`PrefixedCode` ordering), `CodePrefix::from_str`, `PrefixedCode::try_from`, `AnswerIndex::list_str` and `AnswerIndex::lists` ([spec/09 rule 6](../../09-answer-file.md)), incremental multi-line `CsvReader` parsing, and expanded `loinc_rust::prelude`.
 - Fixed `<LocalePicker>` BCP 47 `<html lang>` preservation, `<SharePicker>` status overlay layout, `<ThemePicker>` system option divider, static `<Alert>` live-region attributes, and added a CI rustdoc warning check.
 
+## Status (2026-12-21, 0.3.2)
+
+Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `PrefixedCode::from_item`, spec/02 rule 6) and two new crates from commit `722b38c`: [loinc-random 0.3.2](https://crates.io/crates/loinc-random/0.3.2) (fictional LOINC-shaped data, spec/10) and [loinc-cli 0.3.2](https://crates.io/crates/loinc-cli/0.3.2) (the `loinc` binary, spec/11; clap is the one external dependency). GitHub, GitLab and Codefloe accepted `main` and tag `v0.3.2` (Codeberg still returns “Cannot find repository”). Published the website subtree (`522d224`) via `make publish`, with the new crates and a translated "Command line" section.
+
+- The maintainer's `registry.global-min-publish-age` (two calendar days) blocks packaging a crate that depends on a workspace crate published minutes earlier. `loinc-random` and `loinc-cli` were published with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo publish --locked`: `--locked` keeps every third-party dependency (clap `4.6.10`) at the version already resolved under the policy.
+- Verified `cargo fmt`, `cargo clippy --workspace --all-targets --all-features -D warnings`, `cargo test --workspace`, `cargo doc -D warnings`, `make ci-minimum-supported-rust-version` (1.98, 1.99), and the site's `check:locales`, `check`, and `build`.
+
 ## Status (2026-12-20, 0.3.1)
 
 Published [loinc-rust 0.3.1](https://crates.io/crates/loinc-rust/0.3.1) from commit `a1ab460`. GitHub, GitLab and Codefloe accepted `main` and tag `v0.3.1` (Codeberg still returns “Cannot find repository”). Published the website subtree to `loinc-rust/loinc-rust.github.io` (`375ae05`) via `make publish` and refreshed the sibling read-only export.
