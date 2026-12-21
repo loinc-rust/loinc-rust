@@ -30,6 +30,8 @@ Setiap istilah LOINC menamai satu pertanyaan; hasilnya adalah jawabannya. Sebuah
 | Crate | Tujuan |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® untuk Rust: kode LOINC dengan digit pemeriksa mod-10, model istilah enam sumbu, pembaca Loinc.csv, dan penyimpanan istilah di memori dengan fitur pencarian. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | Baris perintah loinc: validasi kode, hitung digit periksa, cari dan saring Loinc.csv, serta buat rilis fiktif. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | Data fiktif berbentuk LOINC® yang deterministik dan memakai seed: kode, tabel Loinc.csv, dan berkas pelengkap untuk pengujian, demo, dan tolok ukur. |
 
 ## Mulai cepat
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [Dokumentasi API](https://docs.rs/loinc-rust): Setiap tipe dan fungsi di docs.rs, lengkap dengan contoh.
 - [Spesifikasi](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Aturan proyek yang diimplementasikan kode: kode, digit pemeriksa, sumbu, dan format tabel.
 - [LOINC di Regenstrief](https://loinc.org/): Situs resmi LOINC: pencarian, dokumentasi, dan unduhan.
+
+## Baris perintah
+
+Instal perintah `loinc` untuk memvalidasi kode dan mencari tabel LOINC dari shell, atau buat rilis fiktif untuk mencoba semuanya tanpa mengunduh LOINC.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

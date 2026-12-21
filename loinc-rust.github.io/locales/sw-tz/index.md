@@ -30,6 +30,8 @@ Kila istilahi ya LOINC hutaja swali moja; matokeo ni jibu lake. Istilahi hufafan
 | Crate | Madhumuni |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® kwa Rust: misimbo ya LOINC yenye tarakimu za ukaguzi za mod-10, modeli ya istilahi ya shoka sita, kisomaji cha Loinc.csv, na hifadhi ya istilahi kwenye kumbukumbu yenye utafutaji. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | Mstari wa amri wa loinc: thibitisha misimbo, kokotoa tarakimu hakiki, tafuta na chuja Loinc.csv, na tengeneza matoleo ya kubuni. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | Data ya kubuni yenye umbo la LOINC®, inayotabirika na yenye mbegu: misimbo, majedwali ya Loinc.csv, na faili saidizi kwa majaribio, maonyesho, na vipimo vya utendaji. |
 
 ## Anza haraka
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [Nyaraka za API](https://docs.rs/loinc-rust): Kila aina na kitendakazi kwenye docs.rs, pamoja na mifano.
 - [Vipimo](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Kanuni za mradi ambazo msimbo unatekeleza: misimbo, tarakimu za ukaguzi, shoka na muundo wa jedwali.
 - [LOINC katika Regenstrief](https://loinc.org/): Tovuti rasmi ya LOINC: utafutaji, nyaraka na upakuaji.
+
+## Mstari wa amri
+
+Sakinisha amri ya `loinc` ili kuthibitisha misimbo na kutafuta jedwali la LOINC kutoka kwenye shell, au tengeneza toleo la kubuni ili kujaribu kila kitu bila kupakua LOINC.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

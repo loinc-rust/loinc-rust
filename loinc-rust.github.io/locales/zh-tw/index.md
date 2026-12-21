@@ -30,6 +30,8 @@
 | Crate | 用途 |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust 版 LOINC®：具 mod-10 檢查碼的 LOINC 代碼、六軸術語模型、Loinc.csv 讀取器，以及支援搜尋的記憶體術語庫。 |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc 命令列：驗證代碼、計算檢查碼、搜尋和篩選 Loinc.csv，以及產生虛構版本。 |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | 帶種子、確定性的虛構 LOINC® 形態資料：用於測試、展示和效能評測的代碼、Loinc.csv 表和附屬檔案。 |
 
 ## 快速入門
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [API 文件](https://docs.rs/loinc-rust): docs.rs 上的每個型別與函式，均附範例。
 - [規格](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): 程式碼所實作的專案規則：代碼、檢查碼、軸與表格格式。
 - [Regenstrief 的 LOINC](https://loinc.org/): LOINC 官方網站：搜尋、文件與下載。
+
+## 命令列
+
+安裝 `loinc` 指令，即可在 shell 中驗證代碼並搜尋 LOINC 表；也可以產生一個虛構版本，無須下載 LOINC 就能試用全部功能。
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

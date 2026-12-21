@@ -30,6 +30,8 @@ Jeder LOINC-Begriff benennt eine Frage; das Ergebnis ist ihre Antwort. Ein Begri
 | Crate | Zweck |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® für Rust: LOINC-Codes mit Mod-10-Prüfziffern, das Begriffsmodell mit sechs Achsen, ein Loinc.csv-Leser und ein Begriffsspeicher im Arbeitsspeicher mit Suche. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | Die Kommandozeile loinc: Codes validieren, Prüfziffern berechnen, Loinc.csv durchsuchen und filtern sowie fiktive Releases erzeugen. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | Mit Seed erzeugte, deterministische, fiktive Daten in LOINC®-Form: Codes, Loinc.csv-Tabellen und Zusatzdateien für Tests, Demos und Benchmarks. |
 
 ## Schnellstart
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [API-Dokumentation](https://docs.rs/loinc-rust): Jeder Typ und jede Funktion auf docs.rs, mit Beispielen.
 - [Spezifikation](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Die projektspezifischen Regeln, die der Code umsetzt: Codes, Prüfziffern, Achsen und das Tabellenformat.
 - [LOINC beim Regenstrief Institute](https://loinc.org/): Die offizielle LOINC-Website: Suche, Dokumentation und Downloads.
+
+## Kommandozeile
+
+Installieren Sie den Befehl `loinc`, um Codes zu validieren und eine LOINC-Tabelle in der Shell zu durchsuchen, oder erzeugen Sie ein fiktives Release, um alles ohne LOINC-Download auszuprobieren.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

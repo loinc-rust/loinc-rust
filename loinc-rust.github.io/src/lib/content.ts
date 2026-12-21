@@ -24,6 +24,19 @@ export const LOCALE_PEER_ID = '7c85046df69445e094db79e9c28b2806';
 
 export const INSTALL = 'cargo add loinc-rust';
 
+export const CLI_INSTALL = 'cargo install loinc-cli';
+
+/** Shell commands, so not translated. */
+export const CLI_EXAMPLE = `# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv`;
+
 /** Rust source, so not translated. */
 export const QUICK_START = `use loinc_rust::prelude::*;
 
@@ -73,6 +86,7 @@ export function content(locale: Locale, t: (text: string) => string = translator
 			axes: t('Six axes'),
 			crates: t('Crates'),
 			quickStart: t('Quick start'),
+			cli: t('Command line'),
 			docs: t('Docs')
 		},
 		hero: {
@@ -158,6 +172,14 @@ export function content(locale: Locale, t: (text: string) => string = translator
 					body: t('The official LOINC site: search, documentation, and downloads.')
 				}
 			]
+		},
+		cli: {
+			heading: t('Command line'),
+			intro: t(
+				'Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.'
+			),
+			installLabel: t('Install command'),
+			exampleLabel: t('Command-line example')
 		},
 		footer: {
 			credits: t(

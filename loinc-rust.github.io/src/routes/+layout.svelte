@@ -70,6 +70,7 @@
 				<a href="#axes-heading">{c.nav.axes}</a>
 				<a href="#crates-heading">{c.nav.crates}</a>
 				<a href="#quick-start-heading">{c.nav.quickStart}</a>
+				<a href="#cli-heading">{c.nav.cli}</a>
 				<a href="https://docs.rs/loinc-rust">{c.nav.docs}</a>
 				<a href={REPO_URL}>GitHub</a>
 			</NavigationMenu>

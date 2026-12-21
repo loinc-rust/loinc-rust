@@ -30,6 +30,8 @@
 | الحزمة | الغرض |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® للغة Rust: رموز LOINC مع أرقام التحقق mod-10، ونموذج المصطلحات ذو المحاور الستة، وقارئ لملف Loinc.csv، ومخزن مصطلحات داخل الذاكرة يدعم البحث. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | سطر أوامر loinc: تحقق من الرموز، واحسب أرقام التحقق، وابحث في Loinc.csv وصفِّه، وأنشئ إصدارات وهمية. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | بيانات وهمية حتمية ذات بذرة على شكل LOINC®: رموز وجداول Loinc.csv وملفات ملحقة للاختبارات والعروض التوضيحية وقياس الأداء. |
 
 ## بدء سريع
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [توثيق واجهة البرمجة](https://docs.rs/loinc-rust): كل نوع ودالة على docs.rs، مع أمثلة.
 - [المواصفة](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): قواعد المشروع التي تنفّذها الشيفرة: الرموز، وأرقام التحقق، والمحاور، وتنسيق الجدول.
 - [LOINC لدى Regenstrief](https://loinc.org/): موقع LOINC الرسمي: البحث، والتوثيق، والتنزيلات.
+
+## سطر الأوامر
+
+ثبّت الأمر `loinc` للتحقق من الرموز والبحث في جدول LOINC من الطرفية، أو أنشئ إصدارًا وهميًا لتجربة كل شيء دون تنزيل LOINC.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

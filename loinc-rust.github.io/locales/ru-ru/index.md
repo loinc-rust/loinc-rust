@@ -30,6 +30,8 @@
 | Крейт | Назначение |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® для Rust: коды LOINC с контрольными цифрами mod-10, модель терминов с шестью осями, чтение Loinc.csv и хранилище терминов в памяти с поиском. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | Командная строка loinc: проверка кодов, вычисление контрольных цифр, поиск и фильтрация по Loinc.csv и создание вымышленных выпусков. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | Вымышленные детерминированные данные в форме LOINC® с заданным зерном: коды, таблицы Loinc.csv и вспомогательные файлы для тестов, демонстраций и бенчмарков. |
 
 ## Быстрый старт
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [Документация API](https://docs.rs/loinc-rust): Каждый тип и функция на docs.rs, с примерами.
 - [Спецификация](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Правила проекта, которые реализует код: коды, контрольные цифры, оси и формат таблицы.
 - [LOINC на сайте Regenstrief](https://loinc.org/): Официальный сайт LOINC: поиск, документация и загрузки.
+
+## Командная строка
+
+Установите команду `loinc`, чтобы проверять коды и искать по таблице LOINC из оболочки, или создайте вымышленный выпуск, чтобы попробовать всё без загрузки LOINC.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

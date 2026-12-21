@@ -30,6 +30,8 @@ Rust에서 LOINC 코드를 파싱, 검증, 검색합니다.
 | 크레이트 | 용도 |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust용 LOINC®: mod-10 검사 숫자가 있는 LOINC 코드, 여섯 축 용어 모델, Loinc.csv 리더, 검색을 지원하는 메모리 내 용어 저장소. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc 명령줄: 코드 검증, 검사 숫자 계산, Loinc.csv 검색 및 필터링, 가상 릴리스 생성. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | 시드 기반의 결정적인 가상 LOINC® 형식 데이터: 테스트, 데모, 벤치마크를 위한 코드, Loinc.csv 테이블, 부속 파일. |
 
 ## 빠른 시작
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [API 문서](https://docs.rs/loinc-rust): docs.rs의 모든 타입과 함수를 예제와 함께 제공합니다.
 - [명세](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): 코드가 구현하는 프로젝트 고유 규칙: 코드, 검사 숫자, 축, 표 형식.
 - [Regenstrief의 LOINC](https://loinc.org/): 공식 LOINC 사이트: 검색, 문서, 다운로드.
+
+## 명령줄
+
+`loinc` 명령을 설치하면 셸에서 코드를 검증하고 LOINC 테이블을 검색할 수 있으며, 가상 릴리스를 생성해 LOINC를 내려받지 않고도 모든 기능을 시험해 볼 수 있습니다.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

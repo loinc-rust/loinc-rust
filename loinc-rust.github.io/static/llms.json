@@ -1,6 +1,6 @@
 {
 	"name": "loinc-rust",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"edition": "2024",
 	"msrv": "1.98",
 	"install": "cargo add loinc-rust",
@@ -18,5 +18,35 @@
 	],
 	"import": "use loinc_rust::prelude::*;",
 	"license": "MIT OR Apache-2.0",
-	"affiliation": "LOINC® is a registered United States trademark of Regenstrief Institute, Inc. This project is an independent work: it is not affiliated with, endorsed by, or certified by Regenstrief Institute, and it ships no LOINC content."
+	"affiliation": "LOINC® is a registered United States trademark of Regenstrief Institute, Inc. This project is an independent work: it is not affiliated with, endorsed by, or certified by Regenstrief Institute, and it ships no LOINC content.",
+	"crates": [
+		{
+			"name": "loinc-rust",
+			"install": "cargo add loinc-rust",
+			"crate": "https://crates.io/crates/loinc-rust",
+			"docs": "https://docs.rs/loinc-rust",
+			"dependencies": []
+		},
+		{
+			"name": "loinc-random",
+			"install": "cargo add --dev loinc-random",
+			"crate": "https://crates.io/crates/loinc-random",
+			"docs": "https://docs.rs/loinc-random",
+			"dependencies": [
+				"loinc-rust"
+			]
+		},
+		{
+			"name": "loinc-cli",
+			"install": "cargo install loinc-cli",
+			"binary": "loinc",
+			"crate": "https://crates.io/crates/loinc-cli",
+			"docs": "https://docs.rs/loinc-cli",
+			"dependencies": [
+				"clap",
+				"loinc-random",
+				"loinc-rust"
+			]
+		}
+	]
 }

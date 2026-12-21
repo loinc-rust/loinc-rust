@@ -9,7 +9,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { content, INSTALL, LOCALE_PEER_ID, QUICK_START, REPO_URL, type Content } from '../src/lib/content.ts';
+import { CLI_EXAMPLE, CLI_INSTALL, content, INSTALL, LOCALE_PEER_ID, QUICK_START, REPO_URL, type Content } from '../src/lib/content.ts';
 import { CATALOGUES, LOCALES, type Locale } from '../src/lib/locales.ts';
 import { fill } from '../src/lib/markup.ts';
 
@@ -62,6 +62,10 @@ function markdown(c: Content): string {
 		'```sh\n' + INSTALL + '\n```',
 		'```rust\n' + QUICK_START + '\n```',
 		c.quickStart.cards.map((card) => `- [${card.heading}](${card.href}): ${card.body}`).join('\n'),
+		`## ${c.cli.heading}`,
+		c.cli.intro,
+		'```sh\n' + CLI_INSTALL + '\n```',
+		'```sh\n' + CLI_EXAMPLE + '\n```',
 		'---',
 		`[loinc-rust](${REPO_URL}) · ${c.footer.credits}`,
 		c.footer.trademark

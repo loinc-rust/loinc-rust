@@ -16,7 +16,7 @@
 		DataTableTH,
 		DataTableTD
 	} from '@lilydesignsystem/svelte-headless';
-	import { content, INSTALL, QUICK_START, REPO_URL } from './content.ts';
+	import { CLI_EXAMPLE, CLI_INSTALL, content, INSTALL, QUICK_START, REPO_URL } from './content.ts';
 	import { localePath, LOCALE_TAGS, type Locale } from './locales.ts';
 	import { fill, inline } from './markup.ts';
 
@@ -142,6 +142,15 @@
 					</Card>
 				{/each}
 			</div>
+		</div>
+	</section>
+
+	<section aria-labelledby="cli-heading">
+		<div class="container">
+			<h2 id="cli-heading">{c.cli.heading}</h2>
+			<p>{@html inline(c.cli.intro)}</p>
+			<pre class="code-block" dir="ltr" role="region" aria-label={c.cli.installLabel}><code>{CLI_INSTALL}</code></pre>
+			<pre class="code-block" dir="ltr" role="region" aria-label={c.cli.exampleLabel}><code>{CLI_EXAMPLE}</code></pre>
 		</div>
 	</section>
 </main>

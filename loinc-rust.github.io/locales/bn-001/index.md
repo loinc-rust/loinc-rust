@@ -30,6 +30,8 @@ Rust-এ LOINC কোড পার্স, যাচাই ও অনুসন্
 | ক্রেট | উদ্দেশ্য |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust-এর জন্য LOINC®: mod-10 চেক ডিজিটসহ LOINC কোড, ছয়-অক্ষের টার্ম মডেল, একটি Loinc.csv রিডার এবং অনুসন্ধানসহ মেমরিভিত্তিক টার্ম স্টোর। |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc কমান্ড লাইন: কোড যাচাই করুন, চেক ডিজিট গণনা করুন, Loinc.csv অনুসন্ধান ও ফিল্টার করুন, এবং কাল্পনিক রিলিজ তৈরি করুন। |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | সিডযুক্ত, নির্ধারিত, কাল্পনিক LOINC®-আকৃতির ডেটা: পরীক্ষা, ডেমো ও বেঞ্চমার্কের জন্য কোড, Loinc.csv টেবিল এবং আনুষঙ্গিক ফাইল। |
 
 ## দ্রুত শুরু
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [API ডকুমেন্টেশন](https://docs.rs/loinc-rust): docs.rs-এ প্রতিটি টাইপ ও ফাংশন, উদাহরণসহ।
 - [স্পেসিফিকেশন](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): কোড যে প্রকল্প-নির্দিষ্ট নিয়মগুলো বাস্তবায়ন করে: কোড, চেক ডিজিট, অক্ষ ও টেবিলের ফরম্যাট।
 - [Regenstrief-এ LOINC](https://loinc.org/): LOINC-এর সরকারি সাইট: অনুসন্ধান, ডকুমেন্টেশন ও ডাউনলোড।
+
+## কমান্ড লাইন
+
+শেল থেকে কোড যাচাই ও LOINC টেবিল অনুসন্ধানের জন্য `loinc` কমান্ড ইনস্টল করুন, অথবা LOINC ডাউনলোড ছাড়াই সবকিছু চেষ্টা করতে একটি কাল্পনিক রিলিজ তৈরি করুন।
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

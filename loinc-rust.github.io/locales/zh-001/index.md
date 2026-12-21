@@ -30,6 +30,8 @@
 | Crate | 用途 |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust 版 LOINC®：带 mod-10 校验位的 LOINC 代码、六轴术语模型、Loinc.csv 读取器，以及支持搜索的内存术语库。 |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc 命令行：验证代码、计算校验位、搜索和筛选 Loinc.csv，以及生成虚构版本。 |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | 带种子、确定性的虚构 LOINC® 形态数据：用于测试、演示和基准测试的代码、Loinc.csv 表和附属文件。 |
 
 ## 快速入门
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [API 文档](https://docs.rs/loinc-rust): docs.rs 上的每个类型和函数，均附示例。
 - [规范](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): 代码所实现的项目规则：代码、校验位、轴和表格格式。
 - [Regenstrief 的 LOINC](https://loinc.org/): LOINC 官方网站：搜索、文档和下载。
+
+## 命令行
+
+安装 `loinc` 命令，即可在 shell 中验证代码并搜索 LOINC 表；也可以生成一个虚构版本，无需下载 LOINC 就能试用全部功能。
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

@@ -30,6 +30,8 @@ Mỗi thuật ngữ LOINC nêu một câu hỏi; kết quả là câu trả lờ
 | Crate | Mục đích |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® cho Rust: mã LOINC với chữ số kiểm tra mod-10, mô hình thuật ngữ sáu trục, trình đọc Loinc.csv và kho thuật ngữ trong bộ nhớ có hỗ trợ tìm kiếm. |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | Dòng lệnh loinc: kiểm tra mã, tính chữ số kiểm tra, tìm kiếm và lọc Loinc.csv, và tạo các bản phát hành giả lập. |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | Dữ liệu giả lập dạng LOINC® có hạt giống và tất định: mã, bảng Loinc.csv và các tệp phụ trợ cho kiểm thử, trình diễn và đo hiệu năng. |
 
 ## Bắt đầu nhanh
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [Tài liệu API](https://docs.rs/loinc-rust): Mọi kiểu và hàm trên docs.rs, kèm ví dụ.
 - [Đặc tả](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): Các quy tắc riêng của dự án mà mã nguồn triển khai: mã, chữ số kiểm tra, các trục và định dạng bảng.
 - [LOINC tại Regenstrief](https://loinc.org/): Trang LOINC chính thức: tìm kiếm, tài liệu và tải xuống.
+
+## Dòng lệnh
+
+Cài đặt lệnh `loinc` để kiểm tra mã và tìm kiếm bảng LOINC từ shell, hoặc tạo một bản phát hành giả lập để thử mọi thứ mà không cần tải LOINC.
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

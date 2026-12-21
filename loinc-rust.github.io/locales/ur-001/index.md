@@ -30,6 +30,8 @@ Rust میں LOINC کوڈز کو پارس، تصدیق اور تلاش کریں۔
 | کریٹ | مقصد |
 | --- | --- |
 | [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust کے لیے LOINC®: mod-10 چیک ڈیجٹ والے LOINC کوڈز، چھ محوروں والا اصطلاحی ماڈل، Loinc.csv ریڈر، اور تلاش کے ساتھ میموری میں اصطلاحات کا ذخیرہ۔ |
+| [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc کمانڈ لائن: کوڈز کی توثیق کریں، چیک ڈیجٹ شمار کریں، Loinc.csv میں تلاش اور فلٹر کریں، اور فرضی ریلیزز بنائیں۔ |
+| [`loinc-random`](https://crates.io/crates/loinc-random) | سیڈ والا، متعین، فرضی LOINC®-شکل کا ڈیٹا: ٹیسٹس، ڈیموز اور بینچ مارکس کے لیے کوڈز، Loinc.csv ٹیبلز اور معاون فائلیں۔ |
 
 ## فوری آغاز
 
@@ -60,6 +62,26 @@ for term in store.search("glucose serum") {
 - [API دستاویزات](https://docs.rs/loinc-rust): docs.rs پر ہر ٹائپ اور فنکشن، مثالوں کے ساتھ۔
 - [تفصیلی وضاحت](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): پروجیکٹ کے وہ مقامی قواعد جنہیں کوڈ نافذ کرتا ہے: کوڈز، چیک ڈیجٹس، محور اور جدول کی ساخت۔
 - [Regenstrief پر LOINC](https://loinc.org/): LOINC کی سرکاری سائٹ: تلاش، دستاویزات اور ڈاؤن لوڈز۔
+
+## کمانڈ لائن
+
+شیل سے کوڈز کی توثیق اور LOINC ٹیبل میں تلاش کے لیے `loinc` کمانڈ انسٹال کریں، یا LOINC ڈاؤن لوڈ کیے بغیر سب کچھ آزمانے کے لیے ایک فرضی ریلیز بنائیں۔
+
+```sh
+cargo install loinc-cli
+```
+
+```sh
+# No data needed
+loinc code 8480-6 LP14082-9
+loinc check-digit 8480 --prefix LP
+
+# Generate a fictional release, then query it
+loinc random release ./fake --terms 2000 --seed 7
+loinc stats ./fake
+loinc search ./fake glucose serum
+loinc filter ./fake --system Urine --format tsv
+```
 
 ---
 

@@ -10,6 +10,8 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 ## Start here
 
 - Install: `cargo add loinc-rust` (Rust MSRV `1.98`, Edition 2024, zero dependencies)
+- Fictional test data: `cargo add --dev loinc-random` ([crates.io](https://crates.io/crates/loinc-random), [docs.rs](https://docs.rs/loinc-random)); zero dependencies outside the workspace
+- Command line: `cargo install loinc-cli` installs `loinc` ([crates.io](https://crates.io/crates/loinc-cli), [docs.rs](https://docs.rs/loinc-cli)); its one external dependency is `clap`
 - [crates.io](https://crates.io/crates/loinc-rust): the published crate (`use loinc_rust::prelude::*`)
 - [docs.rs](https://docs.rs/loinc-rust): API documentation
 - [llms.json](https://loinc-rust.github.io/llms.json): structured project metadata
@@ -27,6 +29,18 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 - `LoincStore`, `SearchIndex`: in-memory lookup, filters and text search
 - `PartReader`, `PartLinkReader`, `PartIndex`: Parts and the terms that use them
 - `AnswerListReader`, `AnswerListLinkReader`, `AnswerIndex`: answer lists and term bindings
+
+## Fictional data (loinc-random)
+
+- `generate(&RandomOptions)` → `RandomRelease`: terms, Parts, answer lists and links; `.store()`, `.part_index()`, `.answer_index()`, `.write_release(dir)`
+- `loinc_codes(seed, n)`, `prefixed_codes(seed, prefix, n)`: distinct codes with valid check digits
+- Deterministic by seed; item numbers in `9000000..=9999999` (never assigned by LOINC); every term has the synonym `Synthetic` (spec/10)
+
+## Command line (loinc-cli)
+
+- `loinc code CODE...`, `loinc check-digit ITEM... [--prefix LP]`: no data needed
+- `loinc lookup|search|filter|stats TABLE ...` with `--format text|tsv|json`; TABLE is `Loinc.csv` or a release directory
+- `loinc random codes|table|release`: fictional data; exit status 0 ok, 1 failed, 2 usage (spec/11)
 
 ## Agent skills
 
