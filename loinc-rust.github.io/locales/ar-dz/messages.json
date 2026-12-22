@@ -79,5 +79,6 @@
 	"Command-line example": "مثال سطر الأوامر",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "ثبّت الأمر `loinc` للتحقق من الرموز والبحث في جدول LOINC من الطرفية، أو أنشئ إصدارًا وهميًا لتجربة كل شيء دون تنزيل LOINC.",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "بيانات وهمية حتمية ذات بذرة على شكل LOINC®: رموز وجداول Loinc.csv وملفات ملحقة للاختبارات والعروض التوضيحية وقياس الأداء.",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "سطر أوامر loinc: تحقق من الرموز، واحسب أرقام التحقق، وابحث في Loinc.csv وصفِّه، وأنشئ إصدارات وهمية."
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "سطر أوامر loinc: تحقق من الرموز، واحسب أرقام التحقق، وابحث في Loinc.csv وصفِّه، وأنشئ إصدارات وهمية.",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "LOINC® للغة Rust باعتمادية واحدة: كل ما في loinc-core، مع loinc-fake وloinc-cli خلف ميزات اختيارية."
 }

@@ -29,9 +29,10 @@ Rust-এ LOINC কোড পার্স, যাচাই ও অনুসন্
 
 | ক্রেট | উদ্দেশ্য |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust-এর জন্য LOINC®: mod-10 চেক ডিজিটসহ LOINC কোড, ছয়-অক্ষের টার্ম মডেল, একটি Loinc.csv রিডার এবং অনুসন্ধানসহ মেমরিভিত্তিক টার্ম স্টোর। |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | এক নির্ভরতায় Rust-এর জন্য LOINC®: loinc-core-এর সবকিছু, আর loinc-fake ও loinc-cli ফিচারের মাধ্যমে। |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | Rust-এর জন্য LOINC®: mod-10 চেক ডিজিটসহ LOINC কোড, ছয়-অক্ষের টার্ম মডেল, একটি Loinc.csv রিডার এবং অনুসন্ধানসহ মেমরিভিত্তিক টার্ম স্টোর। |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc কমান্ড লাইন: কোড যাচাই করুন, চেক ডিজিট গণনা করুন, Loinc.csv অনুসন্ধান ও ফিল্টার করুন, এবং কাল্পনিক রিলিজ তৈরি করুন। |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | সিডযুক্ত, নির্ধারিত, কাল্পনিক LOINC®-আকৃতির ডেটা: পরীক্ষা, ডেমো ও বেঞ্চমার্কের জন্য কোড, Loinc.csv টেবিল এবং আনুষঙ্গিক ফাইল। |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | সিডযুক্ত, নির্ধারিত, কাল্পনিক LOINC®-আকৃতির ডেটা: পরীক্ষা, ডেমো ও বেঞ্চমার্কের জন্য কোড, Loinc.csv টেবিল এবং আনুষঙ্গিক ফাইল। |
 
 ## দ্রুত শুরু
 
@@ -69,6 +70,9 @@ for term in store.search("glucose serum") {
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

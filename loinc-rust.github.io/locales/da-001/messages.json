@@ -79,5 +79,6 @@
 	"Command-line example": "Eksempel på kommandolinje",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "Installer kommandoen `loinc` for at validere koder og søge i en LOINC-tabel fra skallen, eller generer en fiktiv udgivelse for at prøve det hele uden at downloade LOINC.",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "Seedede, deterministiske, fiktive LOINC®-formede data: koder, Loinc.csv-tabeller og tilhørende filer til test, demoer og benchmarks.",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "Kommandolinjen loinc: valider koder, beregn kontrolcifre, søg i og filtrer Loinc.csv, og generer fiktive udgivelser."
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "Kommandolinjen loinc: valider koder, beregn kontrolcifre, søg i og filtrer Loinc.csv, og generer fiktive udgivelser.",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "LOINC® til Rust i én afhængighed: alt i loinc-core, med loinc-fake og loinc-cli bag features."
 }

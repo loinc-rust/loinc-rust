@@ -79,5 +79,6 @@
 	"Command-line example": "Voorbeeld op de opdrachtregel",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "Installeer de opdracht `loinc` om codes te valideren en een LOINC-tabel vanuit de shell te doorzoeken, of genereer een fictieve release om alles uit te proberen zonder LOINC te downloaden.",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "Fictieve, deterministische LOINC®-achtige gegevens op basis van een seed: codes, Loinc.csv-tabellen en bijbehorende bestanden voor tests, demo’s en benchmarks.",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "De opdrachtregel loinc: valideer codes, bereken controlecijfers, doorzoek en filter Loinc.csv, en genereer fictieve releases."
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "De opdrachtregel loinc: valideer codes, bereken controlecijfers, doorzoek en filter Loinc.csv, en genereer fictieve releases.",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "LOINC® voor Rust in één afhankelijkheid: alles uit loinc-core, met loinc-fake en loinc-cli achter features."
 }

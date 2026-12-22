@@ -1,0 +1,40 @@
+#!/bin/sh
+# Build the Debian packages and prove "apt install loinc" works from a
+# signed repository (spec/apt rule 6). Needs podman or docker. The signing
+# key is a throwaway made inside the container.
+#
+# Run from the workspace root: bin/test-deb
+#   IMAGES="debian:stable-slim ubuntu:24.04"  distributions to install on
+
+set -eu
+
+engine=${CONTAINER_ENGINE:-$(command -v podman || command -v docker)} ||
+    { echo "error: podman or docker is required" >&2; exit 1; }
+images=${IMAGES:-debian:stable-slim ubuntu:24.04}
+mkdir -p target/debian
+rm -f target/debian/*.deb
+
+bin/make-deb target/debian
+
+for image in $images; do
+    echo "== apt install loinc on $image"
+    "$engine" run --rm -v "$PWD:/src:ro" "docker.io/library/$image" sh -euc '
+        export DEBIAN_FRONTEND=noninteractive GNUPGHOME=$(mktemp -d)
+        apt-get -qq update
+        apt-get -qq install -y apt-utils gnupg >/dev/null
+        gpg --batch --quiet --passphrase "" --quick-generate-key test@example.invalid ed25519 sign never
+        APT_SIGNING_KEY=test@example.invalid /src/bin/make-apt-repo /src/target/debian /repo
+        install -D -m 644 /repo/loinc-archive-keyring.gpg /etc/apt/keyrings/loinc.gpg
+        echo "deb [signed-by=/etc/apt/keyrings/loinc.gpg] file:/repo stable main" >/etc/apt/sources.list.d/loinc.list
+        apt-get -qq update
+        apt-get -qq install -y loinc >/dev/null
+        dpkg -s loinc | grep -E "^(Version|Architecture|Status)"
+        loinc --version
+        test "$(loinc check-digit 8480)" = 8480-6
+        loinc fake release /tmp/fake --terms 50 >/dev/null
+        loinc stats /tmp/fake | head -1
+        apt-get -qq remove -y loinc >/dev/null
+        test ! -e /usr/bin/loinc
+        echo PASS
+    '
+done

@@ -53,7 +53,13 @@ if (!membersBlock) throw new Error(`no [workspace] members in ${root}/Cargo.toml
 
 const members = [...membersBlock[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
-const crates = members.map((path) => {
+// A crate that is not published has nothing to link to, so it is left out.
+const published = members.filter((path) => {
+	const manifest = readFileSync(join(root, path, 'Cargo.toml'), 'utf8');
+	return !/^publish\s*=\s*false/m.test(section(manifest, 'package'));
+});
+
+const crates = published.map((path) => {
 	const manifest = readFileSync(join(root, path, 'Cargo.toml'), 'utf8');
 	const pkg = section(manifest, 'package');
 	const name = str(pkg, 'name');

@@ -11,9 +11,9 @@
 //! | `search <TABLE> <WORD>...` | terms matching every word | yes |
 //! | `filter <TABLE> [--component V] [--system V] ...` | terms by axis, class, status | yes |
 //! | `stats <TABLE>` | counts by status, class type, scale, class | yes |
-//! | `random codes [--count N] [--prefix LP]` | fictional codes | no |
-//! | `random table [--terms N] [--output FILE]` | a fictional `Loinc.csv` | no |
-//! | `random release <DIR> [--terms N]` | a fictional release directory | no |
+//! | `fake codes [--count N] [--prefix LP]` | fictional codes | no |
+//! | `fake table [--terms N] [--output FILE]` | a fictional `Loinc.csv` | no |
+//! | `fake release <DIR> [--terms N]` | a fictional release directory | no |
 //!
 //! `TABLE` is a `Loinc.csv` file, or a release directory holding
 //! `LoincTable/Loinc.csv` (or `Loinc.csv`). `loinc help <SUBCOMMAND>` (or
@@ -22,17 +22,17 @@
 //! # Try it without a LOINC account
 //!
 //! ```sh
-//! loinc random release ./fake --terms 2000 --seed 7   # fictional, deterministic
+//! loinc fake release ./fake --terms 2000 --seed 7   # fictional, deterministic
 //! loinc stats ./fake
 //! loinc search ./fake glucose serum
 //! loinc filter ./fake --system Urine --scale Ord --format tsv
-//! loinc lookup ./fake "$(loinc random codes --count 1 --seed 7)"   # usually not found: a new code
+//! loinc lookup ./fake "$(loinc fake codes --count 1 --seed 7)"   # usually not found: a new code
 //! ```
 //!
 //! # Design
 //!
-//! This crate is a thin presentation layer over `loinc-rust` and
-//! `loinc-random`: every subcommand is a few lines of formatting around
+//! This crate is a thin presentation layer over `loinc-core` and
+//! `loinc-fake`: every subcommand is a few lines of formatting around
 //! library calls, and new domain logic belongs in those crates.
 //!
 //! Argument parsing uses [clap](https://docs.rs/clap)'s builder API, the
@@ -69,8 +69,8 @@ mod json;
 
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
-use loinc_random::{LOINC_TABLE_PATH, RandomError, RandomOptions, generate};
-use loinc_rust::prelude::*;
+use loinc_core::prelude::*;
+use loinc_fake::{FakeError, FakeOptions, LOINC_TABLE_PATH, generate};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{self, Write as _};
@@ -123,13 +123,13 @@ pub enum CliError {
         /// The directory searched.
         path: PathBuf,
     },
-    /// `random release` refused to write into a non-empty directory.
+    /// `fake release` refused to write into a non-empty directory.
     NotEmpty {
         /// The directory.
         path: PathBuf,
     },
     /// Fictional data could not be generated (spec/10 rule 3).
-    Random(RandomError),
+    Fake(FakeError),
 }
 
 impl CliError {
@@ -180,7 +180,7 @@ impl fmt::Display for CliError {
                 "{} is not empty; pass --force to write into it anyway",
                 path.display()
             ),
-            Self::Random(e) => e.fmt(f),
+            Self::Fake(e) => e.fmt(f),
         }
     }
 }
@@ -190,15 +190,15 @@ impl Error for CliError {
         match self {
             Self::Io { source, .. } => Some(source),
             Self::Table { source, .. } => Some(source),
-            Self::Random(e) => Some(e),
+            Self::Fake(e) => Some(e),
             _ => None,
         }
     }
 }
 
-impl From<RandomError> for CliError {
-    fn from(e: RandomError) -> Self {
-        Self::Random(e)
+impl From<FakeError> for CliError {
+    fn from(e: FakeError) -> Self {
+        Self::Fake(e)
     }
 }
 
@@ -210,7 +210,7 @@ impl From<RandomError> for CliError {
 /// let out = loinc_cli::run(&["check-digit".into(), "8480".into()])?;
 /// assert_eq!(out, "8480-6\n");
 ///
-/// let out = loinc_cli::run(&["random".into(), "codes".into(), "--count".into(), "2".into()])?;
+/// let out = loinc_cli::run(&["fake".into(), "codes".into(), "--count".into(), "2".into()])?;
 /// assert_eq!(out.lines().count(), 2);
 ///
 /// let help = loinc_cli::run(&["--help".into()])?;
@@ -240,15 +240,15 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         Some(("search", m)) => cmd_search(&table(m), &strings(m, "words"), limit(m), format(m)),
         Some(("filter", m)) => cmd_filter(&table(m), &Filter::from_matches(m), limit(m), format(m)),
         Some(("stats", m)) => cmd_stats(&table(m)),
-        Some(("random", m)) => match m.subcommand() {
-            Some(("codes", r)) => cmd_random_codes(count(r), prefix(r), seed(r)),
-            Some(("table", r)) => cmd_random_table(&random_options(r), output(r).as_deref()),
-            Some(("release", r)) => cmd_random_release(
-                &random_options(r),
+        Some(("fake", m)) => match m.subcommand() {
+            Some(("codes", r)) => cmd_fake_codes(count(r), prefix(r), seed(r)),
+            Some(("table", r)) => cmd_fake_table(&fake_options(r), output(r).as_deref()),
+            Some(("release", r)) => cmd_fake_release(
+                &fake_options(r),
                 &PathBuf::from(text(r, "dir")),
                 r.get_flag("force"),
             ),
-            _ => Err(CliError::Usage(random_command().render_help().to_string())),
+            _ => Err(CliError::Usage(fake_command().render_help().to_string())),
         },
         _ => Err(CliError::Usage(command().render_help().to_string())),
     }
@@ -272,7 +272,7 @@ fn command() -> Command {
             "Examples:\n  \
              loinc code 8480-6 LP14082-9\n  \
              loinc check-digit 8480 --prefix LP\n  \
-             loinc random release ./fake --terms 1000\n  \
+             loinc fake release ./fake --terms 1000\n  \
              loinc search ./fake glucose serum\n  \
              loinc filter ./fake --system Bld --format tsv",
         )
@@ -381,12 +381,12 @@ fn command() -> Command {
                 .about("Count terms by status, class type, scale, and class")
                 .arg(table_arg()),
         )
-        .subcommand(random_command())
+        .subcommand(fake_command())
 }
 
-/// `loinc random` and its three subcommands.
-fn random_command() -> Command {
-    Command::new("random")
+/// `loinc fake` and its three subcommands.
+fn fake_command() -> Command {
+    Command::new("fake")
         .about("Generate fictional, LOINC-shaped codes, tables, and releases")
         .long_about(
             "Generate fictional, LOINC-shaped data (spec/10). Output is deterministic: the \
@@ -493,7 +493,7 @@ fn seed_arg() -> Arg {
         .help("Random seed; the same seed gives the same output")
 }
 
-/// The options `random table` and `random release` share.
+/// The options `fake table` and `fake release` share.
 fn generation_args() -> [Arg; 4] {
     let percent = |name: &'static str, default: &'static str, help: &'static str| {
         Arg::new(name)
@@ -573,9 +573,9 @@ fn format(m: &ArgMatches) -> Format {
     }
 }
 
-fn random_options(m: &ArgMatches) -> RandomOptions {
-    let defaults = RandomOptions::default();
-    let mut options = RandomOptions::new()
+fn fake_options(m: &ArgMatches) -> FakeOptions {
+    let defaults = FakeOptions::default();
+    let mut options = FakeOptions::new()
         .with_seed(seed(m))
         .with_terms(
             m.get_one::<usize>("terms")
@@ -592,7 +592,7 @@ fn random_options(m: &ArgMatches) -> RandomOptions {
                 .copied()
                 .unwrap_or(defaults.inactive_percent),
         );
-    // `random table` writes no answer files, so it makes no lists.
+    // `fake table` writes no answer files, so it makes no lists.
     options = options.with_answer_lists(
         m.try_get_one::<usize>("answer-lists")
             .ok()
@@ -683,7 +683,7 @@ fn cmd_check_digit(items: &[String], prefix: Option<CodePrefix>) -> Result<Strin
     let mut report = String::new();
     let mut errors = Vec::new();
     for item in items {
-        let built = loinc_rust::code::check_digit(item).and_then(|digit| match prefix {
+        let built = loinc_core::code::check_digit(item).and_then(|digit| match prefix {
             None => Ok(format!("{item}-{digit}")),
             Some(prefix) => {
                 let number = item
@@ -879,18 +879,14 @@ const fn class_type_name(class_type: ClassType) -> &'static str {
     }
 }
 
-/// `loinc random codes`.
-fn cmd_random_codes(
-    count: usize,
-    prefix: Option<CodePrefix>,
-    seed: u64,
-) -> Result<String, CliError> {
+/// `loinc fake codes`.
+fn cmd_fake_codes(count: usize, prefix: Option<CodePrefix>, seed: u64) -> Result<String, CliError> {
     let codes: Vec<String> = match prefix {
-        None => loinc_random::loinc_codes(seed, count)?
+        None => loinc_fake::loinc_codes(seed, count)?
             .iter()
             .map(ToString::to_string)
             .collect(),
-        Some(p) => loinc_random::prefixed_codes(seed, p, count)?
+        Some(p) => loinc_fake::prefixed_codes(seed, p, count)?
             .iter()
             .map(ToString::to_string)
             .collect(),
@@ -902,8 +898,8 @@ fn cmd_random_codes(
     Ok(out)
 }
 
-/// `loinc random table`: the CSV itself, or a summary when it went to a file.
-fn cmd_random_table(options: &RandomOptions, output: Option<&Path>) -> Result<String, CliError> {
+/// `loinc fake table`: the CSV itself, or a summary when it went to a file.
+fn cmd_fake_table(options: &FakeOptions, output: Option<&Path>) -> Result<String, CliError> {
     let csv = generate(options)?.loinc_table_csv();
     let Some(path) = output else {
         return Ok(csv);
@@ -920,13 +916,9 @@ fn cmd_random_table(options: &RandomOptions, output: Option<&Path>) -> Result<St
     ))
 }
 
-/// `loinc random release`: refuses a non-empty directory without `--force`
+/// `loinc fake release`: refuses a non-empty directory without `--force`
 /// (spec/11 rule 7).
-fn cmd_random_release(
-    options: &RandomOptions,
-    dir: &Path,
-    force: bool,
-) -> Result<String, CliError> {
+fn cmd_fake_release(options: &FakeOptions, dir: &Path, force: bool) -> Result<String, CliError> {
     let io_error = |source| CliError::Io {
         path: dir.to_path_buf(),
         source,

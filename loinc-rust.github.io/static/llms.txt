@@ -9,9 +9,9 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 ## Start here
 
-- Install: `cargo add loinc-rust` (Rust MSRV `1.98`, Edition 2024, zero dependencies)
-- Fictional test data: `cargo add --dev loinc-random` ([crates.io](https://crates.io/crates/loinc-random), [docs.rs](https://docs.rs/loinc-random)); zero dependencies outside the workspace
-- Command line: `cargo install loinc-cli` installs `loinc` ([crates.io](https://crates.io/crates/loinc-cli), [docs.rs](https://docs.rs/loinc-cli)); its one external dependency is `clap`
+- Install: `cargo add loinc-rust` (Rust MSRV `1.98`, Edition 2024, zero dependencies). Features: `fake` (`loinc_rust::fake`), `cli` (`loinc_rust::cli`, brings in clap), `full`. The logic is in [loinc-core](https://crates.io/crates/loinc-core)
+- Fictional test data: `cargo add --dev loinc-fake` ([crates.io](https://crates.io/crates/loinc-fake), [docs.rs](https://docs.rs/loinc-fake)); zero dependencies outside the workspace
+- Command line: `cargo install loinc-cli` or `brew install loinc-rust/tap/loinc` installs `loinc` ([crates.io](https://crates.io/crates/loinc-cli), [docs.rs](https://docs.rs/loinc-cli)); its one external dependency is `clap`
 - [crates.io](https://crates.io/crates/loinc-rust): the published crate (`use loinc_rust::prelude::*`)
 - [docs.rs](https://docs.rs/loinc-rust): API documentation
 - [llms.json](https://loinc-rust.github.io/llms.json): structured project metadata
@@ -30,9 +30,9 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 - `PartReader`, `PartLinkReader`, `PartIndex`: Parts and the terms that use them
 - `AnswerListReader`, `AnswerListLinkReader`, `AnswerIndex`: answer lists and term bindings
 
-## Fictional data (loinc-random)
+## Fictional data (loinc-fake)
 
-- `generate(&RandomOptions)` → `RandomRelease`: terms, Parts, answer lists and links; `.store()`, `.part_index()`, `.answer_index()`, `.write_release(dir)`
+- `generate(&FakeOptions)` → `FakeRelease`: terms, Parts, answer lists and links; `.store()`, `.part_index()`, `.answer_index()`, `.write_release(dir)`
 - `loinc_codes(seed, n)`, `prefixed_codes(seed, prefix, n)`: distinct codes with valid check digits
 - Deterministic by seed; item numbers in `9000000..=9999999` (never assigned by LOINC); every term has the synonym `Synthetic` (spec/10)
 
@@ -40,7 +40,7 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 - `loinc code CODE...`, `loinc check-digit ITEM... [--prefix LP]`: no data needed
 - `loinc lookup|search|filter|stats TABLE ...` with `--format text|tsv|json`; TABLE is `Loinc.csv` or a release directory
-- `loinc random codes|table|release`: fictional data; exit status 0 ok, 1 failed, 2 usage (spec/11)
+- `loinc fake codes|table|release`: fictional data; exit status 0 ok, 1 failed, 2 usage (spec/11)
 
 ## Agent skills
 

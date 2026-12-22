@@ -51,7 +51,7 @@ fn usage_errors_exit_two() {
 fn help_exits_zero() {
     let out = loinc(&["--help"]);
     assert_eq!(out.status.code(), Some(0));
-    assert!(text(&out.stdout).contains("random"));
+    assert!(text(&out.stdout).contains("fake"));
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn dependencies_are_clap_and_workspace_crates_only() {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .filter_map(|l| l.split([' ', '=', '.']).next())
         .collect();
-    assert_eq!(dependencies, ["clap", "loinc-random", "loinc-rust"]);
+    assert_eq!(dependencies, ["clap", "loinc-fake", "loinc-core"]);
     let clap = manifest
         .lines()
         .find(|l| l.starts_with("clap "))
@@ -79,4 +79,25 @@ fn dependencies_are_clap_and_workspace_crates_only() {
         clap.contains(r#"features = ["std", "help", "usage", "error-context"]"#),
         "{clap}"
     );
+}
+
+#[test]
+fn homebrew_formula_builds_this_crate_from_a_pinned_tag() {
+    // spec/homebrew rule 1. The formula is outside the published crate.
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../homebrew-tap/Formula/loinc.rb"
+    );
+    let Ok(formula) = std::fs::read_to_string(path) else {
+        return;
+    };
+    assert!(formula.contains("/archive/refs/tags/v"), "{formula}");
+    assert!(formula.contains("std_cargo_args(path: \"loinc-cli\")"));
+    let digest = formula
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("sha256 \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap();
+    assert_eq!(digest.len(), 64);
+    assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
 }

@@ -34,7 +34,7 @@ LP14082-9
 <https://loinc.org/downloads/>, or generate a fictional one:
 
 ```sh
-loinc random release ./fake --terms 5000 --seed 42
+loinc fake release ./fake --terms 5000 --seed 42
 
 loinc stats  ./fake
 loinc search ./fake glucose serum --limit 10
@@ -53,12 +53,12 @@ loinc filter ./fake --class CHEM --status active
 | `search <TABLE> <WORD>...` | terms whose code, names, synonyms, or component match every word |
 | `filter <TABLE> [--component V] [--property V] [--time V] [--system V] [--scale V] [--method V] [--class V] [--status S]` | terms by value, ignoring case |
 | `stats <TABLE>` | counts by status, class type, scale, and class |
-| `random codes [--count N] [--prefix LP] [--seed S]` | fictional codes, one per line |
-| `random table [--terms N] [--output FILE]` | a fictional `Loinc.csv` |
-| `random release <DIR> [--terms N] [--answer-lists N] [--force]` | a fictional release directory |
+| `fake codes [--count N] [--prefix LP] [--seed S]` | fictional codes, one per line |
+| `fake table [--terms N] [--output FILE]` | a fictional `Loinc.csv` |
+| `fake release <DIR> [--terms N] [--answer-lists N] [--force]` | a fictional release directory |
 
 `lookup`, `search`, and `filter` take `--format text|tsv|json` and
-(`search`, `filter`) `--limit N`. `random` takes `--seed` (default 1),
+(`search`, `filter`) `--limit N`. `fake` takes `--seed` (default 1),
 `--method-percent`, and `--inactive-percent`. `loinc help <SUBCOMMAND>`
 shows everything.
 
@@ -83,7 +83,7 @@ See `cargo run -p loinc-cli --example embed`.
 
 [clap](https://crates.io/crates/clap) (builder API, default features off) is
 the workspace's one external dependency. The libraries it wraps,
-`loinc-rust` and `loinc-random`, have none.
+`loinc-core` and `loinc-fake`, have none.
 
 ## License
 

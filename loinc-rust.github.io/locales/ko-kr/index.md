@@ -29,9 +29,10 @@ Rust에서 LOINC 코드를 파싱, 검증, 검색합니다.
 
 | 크레이트 | 용도 |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust용 LOINC®: mod-10 검사 숫자가 있는 LOINC 코드, 여섯 축 용어 모델, Loinc.csv 리더, 검색을 지원하는 메모리 내 용어 저장소. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | 의존성 하나로 쓰는 Rust용 LOINC®: loinc-core의 모든 것을 담고, loinc-fake와 loinc-cli는 기능 플래그로 켭니다. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | Rust용 LOINC®: mod-10 검사 숫자가 있는 LOINC 코드, 여섯 축 용어 모델, Loinc.csv 리더, 검색을 지원하는 메모리 내 용어 저장소. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc 명령줄: 코드 검증, 검사 숫자 계산, Loinc.csv 검색 및 필터링, 가상 릴리스 생성. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | 시드 기반의 결정적인 가상 LOINC® 형식 데이터: 테스트, 데모, 벤치마크를 위한 코드, Loinc.csv 테이블, 부속 파일. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | 시드 기반의 결정적인 가상 LOINC® 형식 데이터: 테스트, 데모, 벤치마크를 위한 코드, Loinc.csv 테이블, 부속 파일. |
 
 ## 빠른 시작
 
@@ -69,6 +70,9 @@ for term in store.search("glucose serum") {
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

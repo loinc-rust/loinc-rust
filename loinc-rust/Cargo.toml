@@ -1,6 +1,6 @@
 [package]
 name = "loinc-rust"
-description = "LOINC® for Rust: LOINC codes with mod-10 check digits, the six-axis term model, a Loinc.csv reader, and an in-memory term store with search."
+description = "LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
@@ -11,19 +11,28 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 authors.workspace = true
-# One integration-test binary: tests/main.rs declares the other test files
-# as modules, so there is one link step instead of one per file.
-autotests = false
 
-[[test]]
-name = "main"
-path = "tests/main.rs"
-
-[[example]]
-name = "check_release"
-test = true
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
 
+[[example]]
+name = "fake_store"
+required-features = ["fake"]
+
+[features]
+default = []
+# Fictional data: `loinc::fake`.
+fake = ["dep:loinc-fake"]
+# The command line as a library: `loinc::cli`. Brings in clap.
+cli = ["dep:loinc-cli", "fake"]
+# Everything.
+full = ["cli", "fake"]
+
+# CLAUDE.md rule 2: workspace crates only; tests/main.rs checks this.
 [dependencies]
+loinc-cli = { workspace = true, optional = true }
+loinc-core.workspace = true
+loinc-fake = { workspace = true, optional = true }

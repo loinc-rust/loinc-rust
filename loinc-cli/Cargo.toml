@@ -27,5 +27,5 @@ workspace = true
 # other dependency, is a design decision for spec/11, not a convenience;
 # tests/main.rs checks this list.
 clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context"] }
-loinc-random.workspace = true
-loinc-rust.workspace = true
+loinc-fake.workspace = true
+loinc-core.workspace = true

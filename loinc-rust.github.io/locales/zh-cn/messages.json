@@ -79,5 +79,6 @@
 	"Command-line example": "命令行示例",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "安装 `loinc` 命令，即可在 shell 中验证代码并搜索 LOINC 表；也可以生成一个虚构版本，无需下载 LOINC 就能试用全部功能。",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "带种子、确定性的虚构 LOINC® 形态数据：用于测试、演示和基准测试的代码、Loinc.csv 表和附属文件。",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc 命令行：验证代码、计算校验位、搜索和筛选 Loinc.csv，以及生成虚构版本。"
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc 命令行：验证代码、计算校验位、搜索和筛选 Loinc.csv，以及生成虚构版本。",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "一个依赖即可在 Rust 中使用 LOINC®：包含 loinc-core 的全部内容，loinc-fake 和 loinc-cli 通过功能开关启用。"
 }

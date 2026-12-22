@@ -29,9 +29,10 @@
 
 | Crate | 用途 |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust 版 LOINC®：带 mod-10 校验位的 LOINC 代码、六轴术语模型、Loinc.csv 读取器，以及支持搜索的内存术语库。 |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | 一个依赖即可在 Rust 中使用 LOINC®：包含 loinc-core 的全部内容，loinc-fake 和 loinc-cli 通过功能开关启用。 |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | Rust 版 LOINC®：带 mod-10 校验位的 LOINC 代码、六轴术语模型、Loinc.csv 读取器，以及支持搜索的内存术语库。 |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc 命令行：验证代码、计算校验位、搜索和筛选 Loinc.csv，以及生成虚构版本。 |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | 带种子、确定性的虚构 LOINC® 形态数据：用于测试、演示和基准测试的代码、Loinc.csv 表和附属文件。 |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | 带种子、确定性的虚构 LOINC® 形态数据：用于测试、演示和基准测试的代码、Loinc.csv 表和附属文件。 |
 
 ## 快速入门
 
@@ -69,6 +70,9 @@ for term in store.search("glucose serum") {
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

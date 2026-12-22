@@ -1,6 +1,6 @@
 {
 	"name": "loinc-rust",
-	"version": "0.3.2",
+	"version": "0.4.0",
 	"edition": "2024",
 	"msrv": "1.98",
 	"install": "cargo add loinc-rust",
@@ -25,15 +25,29 @@
 			"install": "cargo add loinc-rust",
 			"crate": "https://crates.io/crates/loinc-rust",
 			"docs": "https://docs.rs/loinc-rust",
+			"features": [
+				"fake",
+				"cli",
+				"full"
+			],
+			"dependencies": [
+				"loinc-core"
+			]
+		},
+		{
+			"name": "loinc-core",
+			"install": "cargo add loinc-core",
+			"crate": "https://crates.io/crates/loinc-core",
+			"docs": "https://docs.rs/loinc-core",
 			"dependencies": []
 		},
 		{
-			"name": "loinc-random",
-			"install": "cargo add --dev loinc-random",
-			"crate": "https://crates.io/crates/loinc-random",
-			"docs": "https://docs.rs/loinc-random",
+			"name": "loinc-fake",
+			"install": "cargo add --dev loinc-fake",
+			"crate": "https://crates.io/crates/loinc-fake",
+			"docs": "https://docs.rs/loinc-fake",
 			"dependencies": [
-				"loinc-rust"
+				"loinc-core"
 			]
 		},
 		{
@@ -44,9 +58,10 @@
 			"docs": "https://docs.rs/loinc-cli",
 			"dependencies": [
 				"clap",
-				"loinc-random",
-				"loinc-rust"
-			]
+				"loinc-fake",
+				"loinc-core"
+			],
+			"brew": "brew install loinc-rust/tap/loinc"
 		}
 	]
 }

@@ -4,11 +4,11 @@ Local developer feedback and pre-push verification for `loinc-rust` without weak
 
 ## Overview
 
-The repository hosts a zero-dependency Rust workspace (`loinc-rust/`) and a SvelteKit static website (`loinc-rust.github.io/`). All 86 unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the four `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the full suite four times.
+The repository hosts a zero-dependency Rust workspace (`loinc/`, `loinc-core/`, `loinc-fake/`, `loinc-cli/`) and a SvelteKit static website (`loinc-rust.github.io/`). All 86 unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the four `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the full suite four times.
 
 The local CI layer separates cheap fail-fast smoke checks from deeper local suites and hosted CI:
 
-1. **Change classification (`bin/ci-changes`)**: classifies working-tree, staged, untracked, `--base REF`, or `--stdin` paths into `rust`, `crates` (`loinc-rust`), `docs`, `site`, `scripts`, and `ci`. Docs-only and site-only changes set `rust=false`.
+1. **Change classification (`bin/ci-changes`)**: classifies working-tree, staged, untracked, `--base REF`, or `--stdin` paths into `rust`, `crates` (the workspace crates), `docs`, `site`, `scripts`, and `ci`. Docs-only and site-only changes set `rust=false`.
 2. **Tiered runner (`bin/ci-local`)**: provides `--smoke` (default), `--changed [BASE]`, `--fast`, and `--full`, plus `--list` and `--keep-going`.
 3. **Nextest profiles (`.config/nextest.toml`)**:
    - `[profile.default]`: `fail-fast = false`, `retries = 0`, `slow-timeout = { period = "60s" }`.
@@ -49,7 +49,7 @@ Measured on macOS (`aarch64-apple-darwin`, Rust `1.100.1`, `cargo-nextest 0.9.14
 To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following checks stay deferred:
 
 - **Deferred from `--smoke` to `--fast` (`make ci-fast`)**:
-  - Integration tests (`loinc-rust/tests/main.rs`, 44 tests) and example tests (`examples/check_release.rs`, 6 tests) via `cargo nextest run --profile ci --workspace --all-targets`.
+  - Integration tests (`loinc-core/tests/main.rs`, 44 tests) and example tests (`examples/check_release.rs`, 6 tests) via `cargo nextest run --profile ci --workspace --all-targets --all-features`.
   - Doctests (`cargo test --workspace --doc`, 2 tests).
   - Documentation build with `-D warnings` (`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace`).
   - Website static checks (`pnpm run check:locales` and `pnpm run check` in `loinc-rust.github.io/`).

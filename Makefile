@@ -10,7 +10,7 @@
 PAGES_REMOTE := pages
 PAGES_PREFIX := loinc-rust.github.io
 
-.PHONY: publish github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
+.PHONY: publish publish-tap deb test-deb github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
 
 # Local CI smoke checks (cheap-first fail-fast). See bin/ci-local.
 smoke:
@@ -52,6 +52,20 @@ publish:
 		"$$(git subtree split -q --prefix=$(PAGES_PREFIX))":refs/heads/main \
 		--force-with-lease
 
+# The Homebrew tap (spec/homebrew/index.md): a subtree export, like the site.
+publish-tap:
+	@git diff --quiet HEAD -- homebrew-tap \
+		|| { echo "error: uncommitted changes in homebrew-tap; commit them first"; exit 1; }
+	git push tap "$$(git subtree split -q --prefix=homebrew-tap)":refs/heads/main
+
+# Debian packages (spec/apt/index.md). deb needs Debian or Ubuntu; test-deb
+# needs only podman or docker.
+deb:
+	bin/make-deb
+
+test-deb:
+	bin/test-deb
+
 # The plain `git subtree push` porcelain: same subtree-split-and-push as
 # `publish` above, but without its dirty-tree guard or `--force-with-lease`.
 # Prefer `publish` day to day; this is the direct command per
@@ -59,8 +73,9 @@ publish:
 github-pages:
 	bin/make-github-pages
 
-# In dependency order: loinc-random needs loinc-rust, loinc-cli needs both.
+# In dependency order (spec/12 rule 4).
 publish-crate:
-	cargo publish -p loinc-rust
-	cargo publish -p loinc-random
+	cargo publish -p loinc-core
+	cargo publish -p loinc-fake
 	cargo publish -p loinc-cli
+	cargo publish -p loinc-rust

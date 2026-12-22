@@ -23,6 +23,9 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
+      # The loinc wrapper's features (spec/12).
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all --all-features
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
   msrv:
@@ -33,7 +36,7 @@ jobs:
       # Keep in step with rust-version in Cargo.toml; move by hand.
       - uses: dtolnay/rust-toolchain@1.98
       - name: Check with the MSRV toolchain
-        run: RUSTUP_TOOLCHAIN=1.98 cargo check --all-targets --workspace
+        run: RUSTUP_TOOLCHAIN=1.98 cargo check --all-targets --all-features --workspace
 
   site:
     name: Website (check + build)

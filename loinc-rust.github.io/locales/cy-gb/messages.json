@@ -79,5 +79,6 @@
 	"Command-line example": "Enghraifft llinell orchymyn",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "Gosodwch y gorchymyn `loinc` i ddilysu codau a chwilio tabl LOINC o’r gragen, neu cynhyrchwch ryddhad ffuglennol i roi cynnig ar bopeth heb lawrlwytho LOINC.",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "Data ffuglennol, penderfynedig, wedi’i hadu, ar ffurf LOINC®: codau, tablau Loinc.csv, a ffeiliau ategol ar gyfer profion, arddangosiadau, a meincnodau.",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "Llinell orchymyn loinc: dilysu codau, cyfrifo digidau gwirio, chwilio a hidlo Loinc.csv, a chynhyrchu rhyddhadau ffuglennol."
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "Llinell orchymyn loinc: dilysu codau, cyfrifo digidau gwirio, chwilio a hidlo Loinc.csv, a chynhyrchu rhyddhadau ffuglennol.",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "LOINC® ar gyfer Rust mewn un ddibyniaeth: popeth yn loinc-core, gyda loinc-fake a loinc-cli y tu ôl i nodweddion dewisol."
 }

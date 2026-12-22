@@ -29,9 +29,10 @@ LOINC の各用語は 1 つの問いを表し、結果がその答えです。�
 
 | クレート | 目的 |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | Rust 向け LOINC®：mod-10 チェックディジット付き LOINC コード、6 軸の用語モデル、Loinc.csv リーダー、検索機能付きのメモリ上の用語ストア。 |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | 依存関係ひとつで使える Rust 向け LOINC®：loinc-core のすべてに加え、loinc-fake と loinc-cli は機能フラグで有効化できます。 |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | Rust 向け LOINC®：mod-10 チェックディジット付き LOINC コード、6 軸の用語モデル、Loinc.csv リーダー、検索機能付きのメモリ上の用語ストア。 |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | loinc コマンドライン：コードの検証、チェックディジットの計算、Loinc.csv の検索と絞り込み、架空のリリースの生成。 |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | シード付きで決定的な、架空の LOINC® 形式のデータ：テスト、デモ、ベンチマーク用のコード、Loinc.csv テーブル、付属ファイル。 |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | シード付きで決定的な、架空の LOINC® 形式のデータ：テスト、デモ、ベンチマーク用のコード、Loinc.csv テーブル、付属ファイル。 |
 
 ## クイックスタート
 
@@ -69,6 +70,9 @@ for term in store.search("glucose serum") {
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

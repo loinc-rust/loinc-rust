@@ -79,5 +79,6 @@
 	"Command-line example": "Ví dụ dòng lệnh",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "Cài đặt lệnh `loinc` để kiểm tra mã và tìm kiếm bảng LOINC từ shell, hoặc tạo một bản phát hành giả lập để thử mọi thứ mà không cần tải LOINC.",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "Dữ liệu giả lập dạng LOINC® có hạt giống và tất định: mã, bảng Loinc.csv và các tệp phụ trợ cho kiểm thử, trình diễn và đo hiệu năng.",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "Dòng lệnh loinc: kiểm tra mã, tính chữ số kiểm tra, tìm kiếm và lọc Loinc.csv, và tạo các bản phát hành giả lập."
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "Dòng lệnh loinc: kiểm tra mã, tính chữ số kiểm tra, tìm kiếm và lọc Loinc.csv, và tạo các bản phát hành giả lập.",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "LOINC® cho Rust trong một phụ thuộc duy nhất: mọi thứ trong loinc-core, kèm loinc-fake và loinc-cli qua các tính năng tùy chọn."
 }

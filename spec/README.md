@@ -1,6 +1,6 @@
 # spec
 
-Project-local rules for the `loinc-rust`, `loinc-random`, and `loinc-cli` crates. Code and doc comments cite them as
+Project-local rules for the `loinc-rust`, `loinc-fake`, and `loinc-cli` crates. Code and doc comments cite them as
 `spec/NN rule M`. When behavior changes, change the spec first.
 
 Sources: the LOINC Users' Guide and the LOINC table file format, both from
@@ -15,11 +15,14 @@ Sources: the LOINC Users' Guide and the LOINC table file format, both from
 7. [`07-part-file.md`](07-part-file.md): reading `Part.csv` and `LoincPartLink_Primary.csv`
 8. [`08-part-index.md`](08-part-index.md): finding terms by Part code
 9. [`09-answer-file.md`](09-answer-file.md): answer lists and their term bindings
-10. [`10-random.md`](10-random.md): fictional LOINC-shaped data (`loinc-random`)
+10. [`10-fake.md`](10-fake.md): fictional LOINC-shaped data (`loinc-fake`)
 11. [`11-cli.md`](11-cli.md): the `loinc` command line (`loinc-cli`)
+12. [`12-crates.md`](12-crates.md): the crates and the `loinc-rust` wrapper's features
 
 Process and tooling specs:
 
 - [`tests/optimizations/index.md`](tests/optimizations/index.md): testing and local CI optimizations
 - [`locales-for-global-sharing-with-svelte/index.md`](locales-for-global-sharing-with-svelte/index.md): site localization rules
+- [`apt/index.md`](apt/index.md): installing `loinc` with apt
+- [`homebrew/index.md`](homebrew/index.md): installing `loinc` with Homebrew
 - [`monorepo-github-pages/index.md`](monorepo-github-pages/index.md): publishing `loinc-rust.github.io/`

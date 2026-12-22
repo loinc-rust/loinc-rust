@@ -1,0 +1,29 @@
+[package]
+name = "loinc-core"
+description = "LOINC® for Rust: LOINC codes with mod-10 check digits, the six-axis term model, a Loinc.csv reader, and an in-memory term store with search."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+authors.workspace = true
+# One integration-test binary: tests/main.rs declares the other test files
+# as modules, so there is one link step instead of one per file.
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+[[example]]
+name = "check_release"
+test = true
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,65 @@
+#!/bin/sh
+# Turn .deb files into a signed apt repository (spec/apt rules 4-5).
+# Needs gpg, and apt-ftparchive (package apt-utils) or else podman or docker
+# to run it in. Signing always happens here, never in that container.
+#
+# APT_SIGNING_KEY names the secret key in your gpg keyring. It never leaves
+# the keyring; only the public half is written to the repository.
+#
+#   APT_SIGNING_KEY=<key id> bin/make-apt-repo DEB_DIR REPO_DIR
+
+set -eu
+
+# Write the Packages and Release files of the repository in this directory.
+index() {
+    if ! command -v apt-ftparchive >/dev/null; then
+        engine=${CONTAINER_ENGINE:-$(command -v podman || command -v docker)} ||
+            { echo "error: apt-ftparchive, podman, or docker is required" >&2; exit 1; }
+        "$engine" run --rm -v "$script:/make-apt-repo:ro" -v "$PWD:/repo" -w /repo \
+            docker.io/library/debian:stable-slim sh -c \
+            'apt-get -qq update && apt-get -qq install -y apt-utils >/dev/null 2>&1 && /make-apt-repo --index'
+        return
+    fi
+    for arch in amd64 arm64; do
+        dir=dists/stable/main/binary-$arch
+        mkdir -p "$dir"
+        apt-ftparchive --arch "$arch" packages pool/main >"$dir/Packages"
+        gzip -9nc "$dir/Packages" >"$dir/Packages.gz"
+    done
+    rm -f dists/stable/Release dists/stable/Release.gpg dists/stable/InRelease
+    release=$(mktemp)
+    apt-ftparchive \
+        -o APT::FTPArchive::Release::Origin=loinc-rust \
+        -o APT::FTPArchive::Release::Label=loinc-rust \
+        -o APT::FTPArchive::Release::Suite=stable \
+        -o APT::FTPArchive::Release::Codename=stable \
+        -o APT::FTPArchive::Release::Components=main \
+        -o "APT::FTPArchive::Release::Architectures=amd64 arm64" \
+        release dists/stable >"$release"
+    install -m 644 "$release" dists/stable/Release
+    rm -f "$release"
+}
+
+script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+if [ "${1:-}" = --index ]; then
+    index
+    exit
+fi
+
+[ $# -eq 2 ] || { echo "usage: bin/make-apt-repo DEB_DIR REPO_DIR" >&2; exit 2; }
+debs=$1
+repo=$2
+: "${APT_SIGNING_KEY:?set APT_SIGNING_KEY to the gpg key that signs the repository}"
+
+# The pool keeps earlier versions, so republishing does not remove them.
+mkdir -p "$repo/pool/main"
+cp "$debs"/*.deb "$repo/pool/main/"
+cd "$repo"
+index
+gpg --batch --yes --local-user "$APT_SIGNING_KEY" --clearsign \
+    -o dists/stable/InRelease dists/stable/Release
+gpg --batch --yes --local-user "$APT_SIGNING_KEY" --armor --detach-sign \
+    -o dists/stable/Release.gpg dists/stable/Release
+gpg --batch --yes --export -o loinc-archive-keyring.gpg "$APT_SIGNING_KEY"
+# GitHub Pages: serve the files as they are.
+touch .nojekyll

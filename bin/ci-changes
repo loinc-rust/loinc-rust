@@ -6,7 +6,7 @@
 #
 # Outputs (env format):
 #   rust=true|false
-#   crates='loinc-rust loinc-random loinc-cli' | ''
+#   crates='loinc-rust loinc-core loinc-fake loinc-cli' | ''
 #   docs=true|false
 #   site=true|false
 #   scripts=true|false
@@ -133,7 +133,7 @@ $path"
         spec/*|skills/*|*.md|LICENSE*|NOTICE*|.gitignore|.claude/*)
             docs=true
             ;;
-        loinc-rust/*|loinc-random/*|loinc-cli/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|clippy.toml|.config/nextest.toml|.cargo/*|*.rs|*.toml)
+        loinc-rust/*|loinc-core/*|loinc-fake/*|loinc-cli/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|clippy.toml|.config/nextest.toml|.cargo/*|*.rs|*.toml)
             rust=true
             has_loinc_rust=true
             ;;
@@ -147,7 +147,7 @@ done < "$tmp_paths"
 
 crates=""
 if [ "$has_loinc_rust" = true ]; then
-    crates="loinc-rust loinc-random loinc-cli"
+    crates="loinc-rust loinc-core loinc-fake loinc-cli"
 fi
 
 if [ "$format" = "env" ]; then

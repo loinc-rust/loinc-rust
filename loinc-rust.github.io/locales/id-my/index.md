@@ -29,9 +29,10 @@ Setiap istilah LOINC menamai satu pertanyaan; hasilnya adalah jawabannya. Sebuah
 
 | Crate | Tujuan |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® untuk Rust: kode LOINC dengan digit pemeriksa mod-10, model istilah enam sumbu, pembaca Loinc.csv, dan penyimpanan istilah di memori dengan fitur pencarian. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® untuk Rust dalam satu dependensi: semua isi loinc-core, dengan loinc-fake dan loinc-cli sebagai fitur opsional. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® untuk Rust: kode LOINC dengan digit pemeriksa mod-10, model istilah enam sumbu, pembaca Loinc.csv, dan penyimpanan istilah di memori dengan fitur pencarian. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | Baris perintah loinc: validasi kode, hitung digit periksa, cari dan saring Loinc.csv, serta buat rilis fiktif. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Data fiktif berbentuk LOINC® yang deterministik dan memakai seed: kode, tabel Loinc.csv, dan berkas pelengkap untuk pengujian, demo, dan tolok ukur. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Data fiktif berbentuk LOINC® yang deterministik dan memakai seed: kode, tabel Loinc.csv, dan berkas pelengkap untuk pengujian, demo, dan tolok ukur. |
 
 ## Mulai cepat
 
@@ -69,6 +70,9 @@ Instal perintah `loinc` untuk memvalidasi kode dan mencari tabel LOINC dari shel
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

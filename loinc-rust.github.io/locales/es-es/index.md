@@ -29,9 +29,10 @@ Cada término LOINC nombra una pregunta; el resultado es su respuesta. Un térmi
 
 | Crate | Propósito |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® para Rust: códigos LOINC con dígitos verificadores mod-10, el modelo de términos de seis ejes, un lector de Loinc.csv y un almacén de términos en memoria con búsqueda. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® para Rust en una sola dependencia: todo lo de loinc-core, con loinc-fake y loinc-cli como características opcionales. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® para Rust: códigos LOINC con dígitos verificadores mod-10, el modelo de términos de seis ejes, un lector de Loinc.csv y un almacén de términos en memoria con búsqueda. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | La línea de comandos loinc: valida códigos, calcula dígitos de control, busca y filtra en Loinc.csv, y genera versiones ficticias. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Datos ficticios, deterministas y con semilla, con forma de LOINC®: códigos, tablas Loinc.csv y archivos complementarios para pruebas, demostraciones y mediciones de rendimiento. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Datos ficticios, deterministas y con semilla, con forma de LOINC®: códigos, tablas Loinc.csv y archivos complementarios para pruebas, demostraciones y mediciones de rendimiento. |
 
 ## Inicio rápido
 
@@ -69,6 +70,9 @@ Instala el comando `loinc` para validar códigos y buscar en una tabla LOINC des
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

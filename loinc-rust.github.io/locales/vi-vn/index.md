@@ -29,9 +29,10 @@ Mỗi thuật ngữ LOINC nêu một câu hỏi; kết quả là câu trả lờ
 
 | Crate | Mục đích |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® cho Rust: mã LOINC với chữ số kiểm tra mod-10, mô hình thuật ngữ sáu trục, trình đọc Loinc.csv và kho thuật ngữ trong bộ nhớ có hỗ trợ tìm kiếm. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® cho Rust trong một phụ thuộc duy nhất: mọi thứ trong loinc-core, kèm loinc-fake và loinc-cli qua các tính năng tùy chọn. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® cho Rust: mã LOINC với chữ số kiểm tra mod-10, mô hình thuật ngữ sáu trục, trình đọc Loinc.csv và kho thuật ngữ trong bộ nhớ có hỗ trợ tìm kiếm. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | Dòng lệnh loinc: kiểm tra mã, tính chữ số kiểm tra, tìm kiếm và lọc Loinc.csv, và tạo các bản phát hành giả lập. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Dữ liệu giả lập dạng LOINC® có hạt giống và tất định: mã, bảng Loinc.csv và các tệp phụ trợ cho kiểm thử, trình diễn và đo hiệu năng. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Dữ liệu giả lập dạng LOINC® có hạt giống và tất định: mã, bảng Loinc.csv và các tệp phụ trợ cho kiểm thử, trình diễn và đo hiệu năng. |
 
 ## Bắt đầu nhanh
 
@@ -69,6 +70,9 @@ Cài đặt lệnh `loinc` để kiểm tra mã và tìm kiếm bảng LOINC t�
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

@@ -29,9 +29,10 @@ Elke LOINC-term benoemt één vraag; het resultaat is het antwoord. Een term wor
 
 | Crate | Doel |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® voor Rust: LOINC-codes met mod-10-controlecijfers, het termmodel met zes assen, een Loinc.csv-lezer en een termenopslag in het geheugen met zoekfunctie. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® voor Rust in één afhankelijkheid: alles uit loinc-core, met loinc-fake en loinc-cli achter features. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® voor Rust: LOINC-codes met mod-10-controlecijfers, het termmodel met zes assen, een Loinc.csv-lezer en een termenopslag in het geheugen met zoekfunctie. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | De opdrachtregel loinc: valideer codes, bereken controlecijfers, doorzoek en filter Loinc.csv, en genereer fictieve releases. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Fictieve, deterministische LOINC®-achtige gegevens op basis van een seed: codes, Loinc.csv-tabellen en bijbehorende bestanden voor tests, demo’s en benchmarks. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Fictieve, deterministische LOINC®-achtige gegevens op basis van een seed: codes, Loinc.csv-tabellen en bijbehorende bestanden voor tests, demo’s en benchmarks. |
 
 ## Snel aan de slag
 
@@ -69,6 +70,9 @@ Installeer de opdracht `loinc` om codes te valideren en een LOINC-tabel vanuit d
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

@@ -34,7 +34,7 @@ fn main() -> Result<(), CliError> {
     let dir_text = dir.display().to_string();
     print!(
         "{}",
-        loinc(&["random", "release", &dir_text, "--terms", "500", "--force"])?
+        loinc(&["fake", "release", &dir_text, "--terms", "500", "--force"])?
     );
     print!("{}", loinc(&["stats", &dir_text])?);
     print!(

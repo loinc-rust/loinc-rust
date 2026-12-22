@@ -29,9 +29,10 @@ Mae pob term LOINC yn enwi un cwestiwn; y canlyniad yw’r ateb. Caiff term ei d
 
 | Crate | Diben |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® ar gyfer Rust: codau LOINC gyda digidau gwirio mod-10, y model termau chwe echelin, darllenydd Loinc.csv, a storfa termau yn y cof gyda chwilio. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® ar gyfer Rust mewn un ddibyniaeth: popeth yn loinc-core, gyda loinc-fake a loinc-cli y tu ôl i nodweddion dewisol. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® ar gyfer Rust: codau LOINC gyda digidau gwirio mod-10, y model termau chwe echelin, darllenydd Loinc.csv, a storfa termau yn y cof gyda chwilio. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | Llinell orchymyn loinc: dilysu codau, cyfrifo digidau gwirio, chwilio a hidlo Loinc.csv, a chynhyrchu rhyddhadau ffuglennol. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Data ffuglennol, penderfynedig, wedi’i hadu, ar ffurf LOINC®: codau, tablau Loinc.csv, a ffeiliau ategol ar gyfer profion, arddangosiadau, a meincnodau. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Data ffuglennol, penderfynedig, wedi’i hadu, ar ffurf LOINC®: codau, tablau Loinc.csv, a ffeiliau ategol ar gyfer profion, arddangosiadau, a meincnodau. |
 
 ## Dechrau cyflym
 
@@ -69,6 +70,9 @@ Gosodwch y gorchymyn `loinc` i ddilysu codau a chwilio tabl LOINC o’r gragen, 
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

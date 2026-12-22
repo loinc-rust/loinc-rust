@@ -30,7 +30,7 @@ fn err(list: &[&str]) -> CliError {
 fn release(name: &str, terms: &str) -> (PathBuf, String) {
     let dir = temp_dir(name);
     let path = dir.display().to_string();
-    ok(&["random", "release", &path, "--terms", terms, "--seed", "5"]);
+    ok(&["fake", "release", &path, "--terms", terms, "--seed", "5"]);
     (dir, path)
 }
 
@@ -105,9 +105,11 @@ fn usage_errors_help_and_version() {
         &[][..],
         &["nope"],
         &["code"],
-        &["random"],
-        &["random", "codes", "--count", "x"],
-        &["random", "release", "d", "--method-percent", "101"],
+        &["fake"],
+        // The name up to 0.3.2 (spec/11 rule 2).
+        &["random", "codes"],
+        &["fake", "codes", "--count", "x"],
+        &["fake", "release", "d", "--method-percent", "101"],
     ] {
         let e = err(bad);
         assert_eq!(e.exit_code(), EXIT_USAGE, "{bad:?}");
@@ -118,7 +120,7 @@ fn usage_errors_help_and_version() {
         );
     }
     assert!(ok(&["--help"]).contains("Examples:"));
-    assert!(ok(&["help", "random"]).contains("9000000..=9999999"));
+    assert!(ok(&["help", "fake"]).contains("9000000..=9999999"));
     assert!(ok(&["filter", "--help"]).contains("--component <VALUE>"));
     assert_eq!(
         ok(&["--version"]),
@@ -127,25 +129,25 @@ fn usage_errors_help_and_version() {
 }
 
 #[test]
-fn random_codes_are_deterministic_and_fictional() {
-    let a = ok(&["random", "codes", "--count", "5", "--seed", "3"]);
-    assert_eq!(a, ok(&["random", "codes", "-n", "5", "--seed", "3"]));
-    assert_ne!(a, ok(&["random", "codes", "--count", "5", "--seed", "4"]));
+fn fake_codes_are_deterministic_and_fictional() {
+    let a = ok(&["fake", "codes", "--count", "5", "--seed", "3"]);
+    assert_eq!(a, ok(&["fake", "codes", "-n", "5", "--seed", "3"]));
+    assert_ne!(a, ok(&["fake", "codes", "--count", "5", "--seed", "4"]));
     assert_eq!(a.lines().count(), 5);
     let checked = ok(&["code"].into_iter().chain(a.lines()).collect::<Vec<_>>());
     assert!(checked.lines().all(|l| l.ends_with("\tvalid")));
-    let parts = ok(&["random", "codes", "--count", "3", "--prefix", "LP"]);
+    let parts = ok(&["fake", "codes", "--count", "3", "--prefix", "LP"]);
     assert!(parts.lines().all(|l| l.starts_with("LP9")));
-    assert_eq!(ok(&["random", "codes", "--count", "0"]), "");
+    assert_eq!(ok(&["fake", "codes", "--count", "0"]), "");
     assert!(matches!(
-        err(&["random", "codes", "--count", "1000001"]),
-        CliError::Random(_)
+        err(&["fake", "codes", "--count", "1000001"]),
+        CliError::Fake(_)
     ));
 }
 
 #[test]
-fn random_table_to_stdout_and_file() {
-    let csv = ok(&["random", "table", "--terms", "7", "--seed", "2"]);
+fn fake_table_to_stdout_and_file() {
+    let csv = ok(&["fake", "table", "--terms", "7", "--seed", "2"]);
     let store = LoincStore::from_reader(csv.as_bytes()).unwrap();
     assert_eq!(store.len(), 7);
     let dir = temp_dir("table");
@@ -153,7 +155,7 @@ fn random_table_to_stdout_and_file() {
     let file = dir.join("Loinc.csv");
     let file_text = file.display().to_string();
     let out = ok(&[
-        "random", "table", "--terms", "7", "--seed", "2", "--output", &file_text,
+        "fake", "table", "--terms", "7", "--seed", "2", "--output", &file_text,
     ]);
     assert!(out.starts_with("wrote 7 fictional terms to "));
     assert_eq!(fs::read_to_string(&file).unwrap(), csv);
@@ -164,17 +166,17 @@ fn random_table_to_stdout_and_file() {
 }
 
 #[test]
-fn random_release_refuses_a_non_empty_directory() {
+fn fake_release_refuses_a_non_empty_directory() {
     let (dir, path) = release("refuse", "20");
-    let e = err(&["random", "release", &path]);
+    let e = err(&["fake", "release", &path]);
     assert!(matches!(e, CliError::NotEmpty { .. }));
     assert!(
         e.to_string()
             .ends_with("is not empty; pass --force to write into it anyway")
     );
-    let out = ok(&["random", "release", &path, "--force", "--terms", "30"]);
+    let out = ok(&["fake", "release", &path, "--force", "--terms", "30"]);
     assert!(out.contains(": 30 terms, "), "{out}");
-    for relative in loinc_random::RELEASE_FILES {
+    for relative in loinc_fake::RELEASE_FILES {
         assert!(out.contains(relative), "{relative}");
         assert!(dir.join(relative).is_file());
     }

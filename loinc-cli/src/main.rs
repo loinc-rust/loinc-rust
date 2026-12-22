@@ -5,7 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::Write as _;
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -23,10 +23,53 @@ fn main() -> ExitCode {
         Ok(output) => (output, String::new(), loinc_cli::EXIT_OK),
         Err(error) => error.into_parts(),
     };
-    // A closed pipe (`loinc ... | head`) is not worth a panic or a message.
-    let _ = std::io::stdout().lock().write_all(stdout.as_bytes());
-    if !stderr.is_empty() {
-        let _ = std::io::stderr().lock().write_all(stderr.as_bytes());
+    let written = emit(&mut io::stdout().lock(), &stdout);
+    // Nothing is left to report a failed write to stderr on.
+    let _ = io::stderr().lock().write_all(stderr.as_bytes());
+    match written {
+        Ok(()) => ExitCode::from(code),
+        Err(e) => {
+            let _ = writeln!(io::stderr(), "error: cannot write the output: {e}");
+            ExitCode::from(loinc_cli::EXIT_FAILURE)
+        }
     }
-    ExitCode::from(code)
+}
+
+/// Write all of `text` and flush it. A closed pipe (`loinc ... | head`)
+/// counts as success; any other failure is returned (spec/11 rule 4).
+fn emit(out: &mut impl Write, text: &str) -> io::Result<()> {
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(e),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A writer whose every operation fails with one kind of error.
+    struct Failing(io::ErrorKind);
+
+    impl Write for Failing {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(self.0.into())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(self.0.into())
+        }
+    }
+
+    #[test]
+    fn only_a_closed_pipe_is_forgiven() {
+        // spec/11 rule 4.
+        let mut out = Vec::new();
+        assert!(emit(&mut out, "x\n").is_ok());
+        assert_eq!(out, b"x\n");
+        assert!(emit(&mut Failing(io::ErrorKind::BrokenPipe), "x").is_ok());
+        assert!(emit(&mut Failing(io::ErrorKind::StorageFull), "x").is_err());
+        // A failure that only shows at flush time counts too.
+        assert!(emit(&mut Failing(io::ErrorKind::StorageFull), "").is_err());
+    }
 }

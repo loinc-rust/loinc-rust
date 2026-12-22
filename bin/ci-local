@@ -192,9 +192,9 @@ run_rust_smoke_tests() {
 
 run_rust_all_tests() {
     if has_nextest; then
-        cargo nextest run --profile ci --workspace --all-targets
+        cargo nextest run --profile ci --workspace --all-targets --all-features
     else
-        cargo test --workspace --all-targets
+        cargo test --workspace --all-targets --all-features
     fi
 }
 
@@ -302,9 +302,9 @@ case "$mode" in
     fast)
         smoke_steps
         if has_nextest; then
-            run_step "cargo nextest run --profile ci --workspace --all-targets" run_rust_all_tests
+            run_step "cargo nextest run --profile ci --workspace --all-targets --all-features" run_rust_all_tests
         else
-            run_step "cargo test --workspace --all-targets" run_rust_all_tests
+            run_step "cargo test --workspace --all-targets --all-features" run_rust_all_tests
         fi
         run_step "cargo test --workspace --doc" cargo test --workspace --doc
         run_step "cargo doc --no-deps --workspace" run_rustdoc
@@ -314,9 +314,9 @@ case "$mode" in
         smoke_steps
         run_step "cargo clippy --workspace --all-targets --all-features -- -D warnings" cargo clippy --workspace --all-targets --all-features -- -D warnings
         if has_nextest; then
-            run_step "cargo nextest run --profile ci --workspace --all-targets" run_rust_all_tests
+            run_step "cargo nextest run --profile ci --workspace --all-targets --all-features" run_rust_all_tests
         else
-            run_step "cargo test --workspace --all-targets" run_rust_all_tests
+            run_step "cargo test --workspace --all-targets --all-features" run_rust_all_tests
         fi
         run_step "cargo test --workspace --doc" cargo test --workspace --doc
         run_step "cargo doc --no-deps --workspace" run_rustdoc

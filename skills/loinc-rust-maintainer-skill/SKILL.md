@@ -12,13 +12,13 @@ workflow.
 
 1. Behavior changes start in `spec/NN-*.md`. Every new rule gets a test that
    cites it (`spec/NN rule M`).
-2. Implement in the crate that owns the behavior: `loinc-rust/src/` (codes,
-   terms, readers, store), `loinc-random/src/` (fictional data, spec/10), or
+2. Implement in the crate that owns the behavior: `loinc-core/src/` (codes,
+   terms, readers, store), `loinc-fake/src/` (fictional data, spec/10), or
    `loinc-cli/src/` (the `loinc` binary, spec/11; presentation only). No
    dependencies (dev-dependencies too) except `loinc-cli` → `clap`, no
    `unsafe`, no panics, checked arithmetic, no `as`, no saturating or
    wrapping shortcuts (workspace lints and `clippy.toml`).
-3. Integration tests live in `loinc-rust/tests/` as modules of
+3. Integration tests live in `loinc-core/tests/` as modules of
    `tests/main.rs` (one test binary). Add `mod new_file;` there.
    Hand-typed LOINC rows carry the LOINC copyright notice.
 4. Check: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`,
@@ -37,7 +37,7 @@ workflow.
 | `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`) |
 | `make test-benchmarks` | release search benchmark; record in `BENCHMARKS.md` |
 | `cargo mutants --profile mutants` | mutation testing |
-| `cargo run -p loinc-cli -- random release ./fake` | fictional test release (spec/10) to exercise the readers and CLI |
+| `cargo run -p loinc-cli -- fake release ./fake` | fictional test release (spec/10) to exercise the readers and CLI |
 
 ## Toolchain
 
@@ -49,8 +49,8 @@ workflow.
 
 1. Bump `version` in the workspace `Cargo.toml` (semver; additions are minor
    before 1.0 only when they break callers).
-2. Publish in dependency order, dry run first: `loinc-rust`, then
-   `loinc-random`, then `loinc-cli` (`make publish-crate`). A crate's dry
+2. Publish in dependency order, dry run first: `loinc-core`, then
+   `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate`). A crate's dry
    run cannot resolve a workspace dependency whose new version is not on
    crates.io yet, so dry-run each one just before publishing it. Under a
    `registry.global-min-publish-age` policy, publish the dependent crates
@@ -61,6 +61,9 @@ workflow.
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the
    `pages` remote), then `git -C ~/git/loinc-rust/loinc-rust.github.io pull --ff-only`.
    See `spec/monorepo-github-pages/`.
+5. Homebrew: point `homebrew-tap/Formula/loinc.rb` at the new tag, commit,
+   `make publish-tap` (`spec/homebrew`).
+6. apt: `bin/make-deb`, `bin/make-apt-repo`, push `loinc-rust/apt` (`spec/apt`).
 
 If a publish login is missing or fails, stop and report; do not work around it.
 

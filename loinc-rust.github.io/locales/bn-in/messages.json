@@ -79,5 +79,6 @@
 	"Command-line example": "কমান্ড লাইনের উদাহরণ",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "শেল থেকে কোড যাচাই ও LOINC টেবিল অনুসন্ধানের জন্য `loinc` কমান্ড ইনস্টল করুন, অথবা LOINC ডাউনলোড ছাড়াই সবকিছু চেষ্টা করতে একটি কাল্পনিক রিলিজ তৈরি করুন।",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "সিডযুক্ত, নির্ধারিত, কাল্পনিক LOINC®-আকৃতির ডেটা: পরীক্ষা, ডেমো ও বেঞ্চমার্কের জন্য কোড, Loinc.csv টেবিল এবং আনুষঙ্গিক ফাইল।",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc কমান্ড লাইন: কোড যাচাই করুন, চেক ডিজিট গণনা করুন, Loinc.csv অনুসন্ধান ও ফিল্টার করুন, এবং কাল্পনিক রিলিজ তৈরি করুন।"
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc কমান্ড লাইন: কোড যাচাই করুন, চেক ডিজিট গণনা করুন, Loinc.csv অনুসন্ধান ও ফিল্টার করুন, এবং কাল্পনিক রিলিজ তৈরি করুন।",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "এক নির্ভরতায় Rust-এর জন্য LOINC®: loinc-core-এর সবকিছু, আর loinc-fake ও loinc-cli ফিচারের মাধ্যমে।"
 }

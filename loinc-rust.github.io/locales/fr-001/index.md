@@ -29,9 +29,10 @@ Chaque terme LOINC désigne une question ; le résultat en est la réponse. Un 
 
 | Crate | Rôle |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® pour Rust : codes LOINC avec chiffres de contrôle mod-10, modèle de termes à six axes, lecteur de Loinc.csv et magasin de termes en mémoire avec recherche. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® pour Rust en une seule dépendance : tout loinc-core, avec loinc-fake et loinc-cli en fonctionnalités optionnelles. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® pour Rust : codes LOINC avec chiffres de contrôle mod-10, modèle de termes à six axes, lecteur de Loinc.csv et magasin de termes en mémoire avec recherche. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | La ligne de commande loinc : validez des codes, calculez des chiffres de contrôle, recherchez et filtrez dans Loinc.csv, et générez des versions fictives. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Des données fictives, déterministes et initialisées par une graine, en forme de LOINC® : codes, tables Loinc.csv et fichiers annexes pour les tests, les démonstrations et les mesures de performance. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Des données fictives, déterministes et initialisées par une graine, en forme de LOINC® : codes, tables Loinc.csv et fichiers annexes pour les tests, les démonstrations et les mesures de performance. |
 
 ## Démarrage rapide
 
@@ -69,6 +70,9 @@ Installez la commande `loinc` pour valider des codes et rechercher dans une tabl
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

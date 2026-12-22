@@ -29,9 +29,10 @@ Varje LOINC-term anger en fråga; resultatet är svaret. En term definieras av s
 
 | Crate | Syfte |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® för Rust: LOINC-koder med kontrollsiffror enligt mod-10, termmodellen med sex axlar, en läsare för Loinc.csv och ett termlager i minnet med sökning. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® för Rust i ett enda beroende: allt i loinc-core, med loinc-fake och loinc-cli bakom features. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® för Rust: LOINC-koder med kontrollsiffror enligt mod-10, termmodellen med sex axlar, en läsare för Loinc.csv och ett termlager i minnet med sökning. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | Kommandoraden loinc: validera koder, beräkna kontrollsiffror, sök och filtrera i Loinc.csv, och generera fiktiva utgåvor. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Fröade, deterministiska, fiktiva data i LOINC®-form: koder, Loinc.csv-tabeller och tillhörande filer för tester, demor och prestandamätningar. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Fröade, deterministiska, fiktiva data i LOINC®-form: koder, Loinc.csv-tabeller och tillhörande filer för tester, demor och prestandamätningar. |
 
 ## Snabbstart
 
@@ -69,6 +70,9 @@ Installera kommandot `loinc` för att validera koder och söka i en LOINC-tabell
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

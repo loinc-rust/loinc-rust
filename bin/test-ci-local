@@ -70,15 +70,15 @@ assert_eq false "$rust" "docs+site-only sets rust=false"
 assert_eq true "$docs" "docs+site sets docs=true"
 assert_eq true "$site" "docs+site sets site=true"
 
-out=$(printf 'loinc-rust/src/code.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+out=$(printf 'loinc-core/src/code.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
 assert_eq true "$rust" "crate source sets rust=true"
-assert_eq 'loinc-rust loinc-random loinc-cli' "$crates" "crate source sets crates to every workspace crate"
+assert_eq 'loinc-rust loinc-core loinc-fake loinc-cli' "$crates" "crate source sets crates to every workspace crate"
 
 out=$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
 assert_eq true "$rust" "workspace Cargo.toml sets rust=true"
-assert_eq 'loinc-rust loinc-random loinc-cli' "$crates" "workspace Cargo.toml sets crates to every workspace crate"
+assert_eq 'loinc-rust loinc-core loinc-fake loinc-cli' "$crates" "workspace Cargo.toml sets crates to every workspace crate"
 
 out=$(printf 'bin/ci-local\nMakefile\n.githooks/pre-push\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
@@ -117,7 +117,7 @@ pass "bin/ci-local --list and CARGO_NEXTEST=0"
 docs_repo="$TMP_BASE/docs-repo"
 trap_bin="$TMP_BASE/trap-bin"
 cargo_marker="$TMP_BASE/cargo-was-called"
-mkdir -p "$docs_repo/loinc-rust/src" "$trap_bin"
+mkdir -p "$docs_repo/loinc-core/src" "$trap_bin"
 
 cat > "$trap_bin/cargo" <<EOF
 #!/bin/sh
@@ -132,8 +132,8 @@ chmod +x "$trap_bin/cargo"
     git config user.name "Test User"
     git config user.email "test@example.com"
     echo "# Test" > README.md
-    echo "pub fn ok() {}" > loinc-rust/src/lib.rs
-    git add README.md loinc-rust/src/lib.rs
+    echo "pub fn ok() {}" > loinc-core/src/lib.rs
+    git add README.md loinc-core/src/lib.rs
     git commit -q -m "initial"
 
     echo "docs update" >> README.md
@@ -148,7 +148,7 @@ chmod +x "$trap_bin/cargo"
     [ ! -e "$cargo_marker" ] || fail "cargo was invoked on committed docs-only change"
 
     # Now verify a Rust change DOES invoke cargo (proving the trap works)
-    echo "// rust edit" >> loinc-rust/src/lib.rs
+    echo "// rust edit" >> loinc-core/src/lib.rs
     if PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed >/dev/null 2>&1; then
         fail "expected trap cargo to fail on rust change"
     fi

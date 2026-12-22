@@ -13,7 +13,7 @@ export type Crate = {
 
 // Crates in display order. A crate added to the workspace but not named here
 // still appears (at the end), so new crates show up without an edit here.
-const ORDER = ['loinc-rust'];
+const ORDER = ['loinc-rust', 'loinc-core'];
 
 const rank = (name: string) => {
 	const i = ORDER.indexOf(name);

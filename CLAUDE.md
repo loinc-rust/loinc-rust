@@ -14,15 +14,16 @@ Rust workspace for LOINC® tooling, plus the project website.
 - MSRV (N-2, N-1): `make ci-minimum-supported-rust-version`
 - Coverage: `make test-coverage` (cargo-llvm-cov). Benchmarks: `make test-benchmarks` (std-only `examples/search_bench`; record in `BENCHMARKS.md`)
 - Mutants: `cargo mutants --profile mutants`
-- CLI: `cargo run -p loinc-cli -- <SUBCOMMAND>` (the `loinc` binary; `random release ./fake` makes fictional test data)
-- Publish the crates, in order: `cargo publish -p loinc-rust`, `-p loinc-random`, `-p loinc-cli` (`make publish-crate`)
+- CLI: `cargo run -p loinc-cli -- <SUBCOMMAND>` (the `loinc` binary; `fake release ./fake` makes fictional test data)
+- Publish the crates, in order: `cargo publish -p loinc-core`, `-p loinc-fake`, `-p loinc-cli`, `-p loinc-rust` (`make publish-crate`)
 - Website: `cd loinc-rust.github.io && pnpm install && pnpm run dev`. Publish with `make publish` (or `make github-pages`); see `spec/monorepo-github-pages/`. The sibling `~/git/loinc-rust/loinc-rust.github.io` is a read-only export: never edit it, only `git pull --ff-only`.
 
 ## Layout
 
-- `loinc-rust/`: the `loinc-rust` crate (`use loinc_rust::...`) (codes, parts, terms, CSV/table reader, store).
-- `loinc-rust/tests/main.rs`: the one integration-test binary; other test files are its modules (`autotests = false`).
-- `loinc-random/`: the `loinc-random` crate: seeded, fictional LOINC-shaped codes, tables, and release directories (`spec/10`).
+- `loinc-rust/`: the `loinc-rust` wrapper crate: re-exports the others behind features (`spec/12`).
+- `loinc-core/`: the `loinc-core` crate (`use loinc_core::...`) (codes, parts, terms, CSV/table reader, store).
+- `loinc-core/tests/main.rs`: the one integration-test binary; other test files are its modules (`autotests = false`).
+- `loinc-fake/`: the `loinc-fake` crate: seeded, fictional LOINC-shaped codes, tables, and release directories (`spec/10`).
 - `loinc-cli/`: the `loinc-cli` crate: the `loinc` binary, a thin clap layer over the two libraries (`spec/11`).
 - `spec/`: the rules the code implements. Cite them as `spec/NN rule M`. Open tasks: `spec/lessons/ferrohealth/tasks.md`.
 - `skills/`: agent skills for crate users and for maintainers.

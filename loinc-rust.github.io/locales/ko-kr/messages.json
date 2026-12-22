@@ -79,5 +79,6 @@
 	"Command-line example": "명령줄 예제",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "`loinc` 명령을 설치하면 셸에서 코드를 검증하고 LOINC 테이블을 검색할 수 있으며, 가상 릴리스를 생성해 LOINC를 내려받지 않고도 모든 기능을 시험해 볼 수 있습니다.",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "시드 기반의 결정적인 가상 LOINC® 형식 데이터: 테스트, 데모, 벤치마크를 위한 코드, Loinc.csv 테이블, 부속 파일.",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc 명령줄: 코드 검증, 검사 숫자 계산, Loinc.csv 검색 및 필터링, 가상 릴리스 생성."
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc 명령줄: 코드 검증, 검사 숫자 계산, Loinc.csv 검색 및 필터링, 가상 릴리스 생성.",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "의존성 하나로 쓰는 Rust용 LOINC®: loinc-core의 모든 것을 담고, loinc-fake와 loinc-cli는 기능 플래그로 켭니다."
 }

@@ -29,9 +29,10 @@ Kila istilahi ya LOINC hutaja swali moja; matokeo ni jibu lake. Istilahi hufafan
 
 | Crate | Madhumuni |
 | --- | --- |
-| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® kwa Rust: misimbo ya LOINC yenye tarakimu za ukaguzi za mod-10, modeli ya istilahi ya shoka sita, kisomaji cha Loinc.csv, na hifadhi ya istilahi kwenye kumbukumbu yenye utafutaji. |
+| [`loinc-rust`](https://crates.io/crates/loinc-rust) | LOINC® kwa Rust katika tegemeo moja: kila kitu kilicho katika loinc-core, pamoja na loinc-fake na loinc-cli kama vipengele vya hiari. |
+| [`loinc-core`](https://crates.io/crates/loinc-core) | LOINC® kwa Rust: misimbo ya LOINC yenye tarakimu za ukaguzi za mod-10, modeli ya istilahi ya shoka sita, kisomaji cha Loinc.csv, na hifadhi ya istilahi kwenye kumbukumbu yenye utafutaji. |
 | [`loinc-cli`](https://crates.io/crates/loinc-cli) | Mstari wa amri wa loinc: thibitisha misimbo, kokotoa tarakimu hakiki, tafuta na chuja Loinc.csv, na tengeneza matoleo ya kubuni. |
-| [`loinc-random`](https://crates.io/crates/loinc-random) | Data ya kubuni yenye umbo la LOINC®, inayotabirika na yenye mbegu: misimbo, majedwali ya Loinc.csv, na faili saidizi kwa majaribio, maonyesho, na vipimo vya utendaji. |
+| [`loinc-fake`](https://crates.io/crates/loinc-fake) | Data ya kubuni yenye umbo la LOINC®, inayotabirika na yenye mbegu: misimbo, majedwali ya Loinc.csv, na faili saidizi kwa majaribio, maonyesho, na vipimo vya utendaji. |
 
 ## Anza haraka
 
@@ -69,6 +70,9 @@ Sakinisha amri ya `loinc` ili kuthibitisha misimbo na kutafuta jedwali la LOINC 
 
 ```sh
 cargo install loinc-cli
+
+# or with Homebrew
+brew install loinc-rust/tap/loinc
 ```
 
 ```sh
@@ -77,7 +81,7 @@ loinc code 8480-6 LP14082-9
 loinc check-digit 8480 --prefix LP
 
 # Generate a fictional release, then query it
-loinc random release ./fake --terms 2000 --seed 7
+loinc fake release ./fake --terms 2000 --seed 7
 loinc stats ./fake
 loinc search ./fake glucose serum
 loinc filter ./fake --system Urine --format tsv

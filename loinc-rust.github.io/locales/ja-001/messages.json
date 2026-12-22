@@ -79,5 +79,6 @@
 	"Command-line example": "コマンドラインの例",
 	"Install the `loinc` command to validate codes and search a LOINC table from the shell, or generate a fictional release to try everything without a LOINC download.": "`loinc` コマンドをインストールすると、シェルからコードを検証して LOINC テーブルを検索できます。また、架空のリリースを生成すれば、LOINC をダウンロードせずにすべてを試せます。",
 	"Seeded, deterministic, fictional LOINC®-shaped data: codes, Loinc.csv tables, and accessory files for tests, demos, and benchmarks.": "シード付きで決定的な、架空の LOINC® 形式のデータ：テスト、デモ、ベンチマーク用のコード、Loinc.csv テーブル、付属ファイル。",
-	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc コマンドライン：コードの検証、チェックディジットの計算、Loinc.csv の検索と絞り込み、架空のリリースの生成。"
+	"The loinc command line: validate codes, compute check digits, search and filter Loinc.csv, and generate fictional releases.": "loinc コマンドライン：コードの検証、チェックディジットの計算、Loinc.csv の検索と絞り込み、架空のリリースの生成。",
+	"LOINC® for Rust in one dependency: everything in loinc-core, with loinc-fake and loinc-cli behind features.": "依存関係ひとつで使える Rust 向け LOINC®：loinc-core のすべてに加え、loinc-fake と loinc-cli は機能フラグで有効化できます。"
 }
