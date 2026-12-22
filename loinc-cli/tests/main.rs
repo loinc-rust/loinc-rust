@@ -81,23 +81,39 @@ fn dependencies_are_clap_and_workspace_crates_only() {
     );
 }
 
+/// A file elsewhere in the repository; absent from the published crate.
+fn repository_file(path: &str) -> Option<String> {
+    std::fs::read_to_string(format!("{}/../{path}", env!("CARGO_MANIFEST_DIR"))).ok()
+}
+
 #[test]
-fn homebrew_formula_builds_this_crate_from_a_pinned_tag() {
-    // spec/homebrew rule 1. The formula is outside the published crate.
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../homebrew-tap/Formula/loinc.rb"
-    );
-    let Ok(formula) = std::fs::read_to_string(path) else {
+fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
+    // spec/homebrew rules 1-2.
+    let (Some(formula), Some(workflow)) = (
+        repository_file("homebrew-tap/Formula/loinc.rb"),
+        repository_file(".github/workflows/release.yml"),
+    ) else {
         return;
     };
-    assert!(formula.contains("/archive/refs/tags/v"), "{formula}");
-    assert!(formula.contains("std_cargo_args(path: \"loinc-cli\")"));
-    let digest = formula
+    for target in [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "aarch64-unknown-linux-musl",
+        "x86_64-unknown-linux-musl",
+    ] {
+        assert!(formula.contains(&format!("-{target}.tar.gz\"")), "{target}");
+        assert!(workflow.contains(&format!("target: {target} ")), "{target}");
+    }
+    let digests: Vec<&str> = formula
         .lines()
-        .find_map(|line| line.trim().strip_prefix("sha256 \""))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .unwrap();
-    assert_eq!(digest.len(), 64);
-    assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
+        .filter_map(|line| line.trim().strip_prefix("sha256 \""))
+        .filter_map(|rest| rest.strip_suffix('"'))
+        .collect();
+    assert_eq!(digests.len(), 4);
+    assert!(
+        digests
+            .iter()
+            .all(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+    );
+    assert!(!formula.contains("depends_on"), "{formula}");
 }

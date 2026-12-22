@@ -7,8 +7,8 @@ brew install loinc-rust/tap/loinc
 ```
 
 After `brew tap loinc-rust/tap`, plain `brew install loinc` works too.
-The formula builds from source, so Homebrew installs Rust as a build
-dependency. It ships no LOINC® content.
+The formula installs a prebuilt binary (macOS and Linux, arm64 and x86_64), so
+it needs no Rust. It ships no LOINC® content.
 
 This repository is a read-only export of `homebrew-tap/` in the main
 repository. Make changes there.

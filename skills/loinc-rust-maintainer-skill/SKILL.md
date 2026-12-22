@@ -61,8 +61,9 @@ workflow.
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the
    `pages` remote), then `git -C ~/git/loinc-rust/loinc-rust.github.io pull --ff-only`.
    See `spec/monorepo-github-pages/`.
-5. Homebrew: point `homebrew-tap/Formula/loinc.rb` at the new tag, commit,
-   `make publish-tap` (`spec/homebrew`).
+5. Homebrew: the tag push builds the binaries (`release.yml`). When it
+   finishes, `bin/update-formula X.Y.Z`, commit, `make publish-tap`
+   (`spec/homebrew`).
 6. apt: `bin/make-deb`, `bin/make-apt-repo`, push `loinc-rust/apt` (`spec/apt`).
 
 If a publish login is missing or fails, stop and report; do not work around it.

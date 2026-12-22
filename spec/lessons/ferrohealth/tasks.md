@@ -81,7 +81,7 @@ Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `P
 - Split (spec/12): the logic moved from `loinc-rust` to `loinc-core`; `loinc-rust` is now a wrapper that re-exports it, with `fake`, `cli`, and `full` features. The name `loinc` on crates.io belongs to another project.
 - Added a Homebrew formula (spec/homebrew) and Debian packaging (spec/apt).
 - Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.4.0 from tag `v0.4.0` (commit `348ff1f`). GitHub, GitLab and Codefloe accepted `main` and the tag. Published the website (`c107188`) and the new Homebrew tap `loinc-rust/homebrew-tap`.
-- `brew install loinc-rust/tap/loinc` has not been run: Homebrew on the release Mac belongs to another account. The formula's Cargo step builds from the tag.
+- `brew install loinc-rust/tap/loinc` has not been run: Homebrew on the release Mac belongs to another account. The formula now installs prebuilt binaries from the `v0.4.0` GitHub release (`release.yml`, spec/homebrew); all four ran or were checked by checksum and file type. `Cargo.lock` is now committed: it had been ignored.
 - `loinc-random` 0.3.2 stays on crates.io.
 
 ## Pending
