@@ -1,5 +1,4 @@
 /target
-Cargo.lock
 *.zip
 
 # LOINC release content is distributed by Regenstrief under its own license.

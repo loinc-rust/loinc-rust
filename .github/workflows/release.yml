@@ -38,6 +38,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       # Inside the checkout, so it applies to the rust-toolchain.toml pin.
       - run: rustup target add "${{ matrix.target }}"
+      # Tags up to v0.4.0 were made before Cargo.lock was committed.
+      - name: Take the lock file from main if the tag has none
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            git fetch --depth=1 origin main
+            git show FETCH_HEAD:Cargo.lock > Cargo.lock
+          fi
       - name: Build
         run: |
           case "${{ matrix.target }}" in
