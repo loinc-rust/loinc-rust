@@ -3,6 +3,9 @@
 `apt install loinc` installs the `loinc` command from the project's own apt
 repository. Debian's and Ubuntu's archives do not carry it.
 
+**Not yet published** (2026-12-22): it waits for a signing key, so the install
+commands below do not work yet.
+
 1. The package is named `loinc`, built for `amd64` and `arm64` by `bin/make-deb`. Its version is the workspace version with Debian revision `-1`.
 2. The binary is statically linked (musl), so the package has no dependencies and installs on any current Debian or Ubuntu.
 3. It installs `/usr/bin/loinc` and `/usr/share/doc/loinc/copyright`, and no LOINC content.
