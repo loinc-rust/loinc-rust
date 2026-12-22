@@ -80,11 +80,15 @@ Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `P
 - Fixed: `loinc` exited 0 when writing its output failed (spec/11 rule 4); `README.txt` could name a percentage the command rejects (spec/10 rule 2); generating many answer lists took quadratic time.
 - Split (spec/12): the logic moved from `loinc-rust` to `loinc-core`; `loinc-rust` is now a wrapper that re-exports it, with `fake`, `cli`, and `full` features. The name `loinc` on crates.io belongs to another project.
 - Added a Homebrew formula (spec/homebrew) and Debian packaging (spec/apt).
+- Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.4.0 from tag `v0.4.0` (commit `348ff1f`). GitHub, GitLab and Codefloe accepted `main` and the tag. Published the website (`c107188`) and the new Homebrew tap `loinc-rust/homebrew-tap`.
+- `brew install loinc-rust/tap/loinc` has not been run: Homebrew on the release Mac belongs to another account. The formula's Cargo step builds from the tag.
 - `loinc-random` 0.3.2 stays on crates.io.
 
 ## Pending
 
-- [ ] **Codeberg mirror.** The configured repository returned “Cannot find repository” on 2026-12-15. Confirm the repository path and access, then sync `main` and the tags through `v0.3.2`. Still missing on 2026-12-21; GitHub, GitLab and Codefloe match.
+- [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
+- [ ] **Run `brew install loinc-rust/tap/loinc`** from the account that owns Homebrew.
+- [ ] **Codeberg mirror.** The configured repository returned “Cannot find repository” on 2026-12-15. Confirm the repository path and access, then sync `main` and the tags through `v0.4.0`. Still missing on 2026-12-21; GitHub, GitLab and Codefloe match.
 - [x] **T4.** Run the [release audit](plan.md#verification-for-each-implementation-change) with the caller's release version and `Loinc.csv` outside the repository. Record aggregate results and the first actionable diagnostic.
 - [x] **Verify accessory-file column names** against the same release. Pass its `AccessoryFiles` directory to the audit. Compare both required and optional columns with spec/07 and spec/09 before changing readers.
 - [x] **Re-run the search benchmark on a real release.** Run `cargo run --release --example search_bench -- path/to/Loinc.csv` and record results in [BENCHMARKS.md](../../../BENCHMARKS.md).
