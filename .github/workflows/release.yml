@@ -1,0 +1,81 @@
+name: Release binaries
+
+# Builds the loinc binary for a release tag and attaches the archives to the
+# tag's GitHub release (spec/homebrew rules 1-2). Runs when a v* tag is
+# pushed; to build an existing tag, run it by hand with that tag.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v0.4.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      # Inside the checkout, so it applies to the rust-toolchain.toml pin.
+      - run: rustup target add "${{ matrix.target }}"
+      - name: Build
+        run: |
+          case "${{ matrix.target }}" in
+            *-musl) export RUSTFLAGS="-C linker=rust-lld -C strip=symbols" ;;
+            *) export RUSTFLAGS="-C strip=symbols" ;;
+          esac
+          cargo build --release --locked -p loinc-cli --target "${{ matrix.target }}"
+      - name: Package
+        run: |
+          version=${TAG#v}
+          mkdir stage dist
+          cp "target/${{ matrix.target }}/release/loinc" LICENSE-MIT LICENSE-APACHE stage/
+          tar -czf "dist/loinc-$version-${{ matrix.target }}.tar.gz" -C stage loinc LICENSE-MIT LICENSE-APACHE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Attach to the GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      # Fails if the release exists: replacing an archive would break the
+      # checksum the Homebrew formula pins.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$TAG" --notes "Prebuilt \`loinc\` binaries. LOINC content is not included." \
+            *.tar.gz SHA256SUMS

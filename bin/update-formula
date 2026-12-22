@@ -1,0 +1,63 @@
+#!/bin/sh
+# Point homebrew-tap/Formula/loinc.rb at a release's prebuilt archives
+# (spec/homebrew rule 3). Run after the release workflow has finished.
+#
+# Run from the workspace root: bin/update-formula VERSION   (such as 0.4.0)
+
+set -eu
+
+[ $# -eq 1 ] || { echo "usage: bin/update-formula VERSION" >&2; exit 2; }
+version=$1
+base=https://github.com/loinc-rust/loinc-rust/releases/download/v$version
+sums=$(curl -fsSL "$base/SHA256SUMS")
+
+sum() {
+    digest=$(printf '%s\n' "$sums" | awk -v f="loinc-$version-$1.tar.gz" '$2 == f { print $1 }')
+    [ ${#digest} -eq 64 ] || { echo "error: no checksum for $1" >&2; exit 1; }
+    printf '%s' "$digest"
+}
+
+arm_mac=$(sum aarch64-apple-darwin)
+intel_mac=$(sum x86_64-apple-darwin)
+arm_linux=$(sum aarch64-unknown-linux-musl)
+intel_linux=$(sum x86_64-unknown-linux-musl)
+
+cat >homebrew-tap/Formula/loinc.rb <<FORMULA
+class Loinc < Formula
+  desc "Validate LOINC codes, search Loinc.csv, and generate fictional test data"
+  homepage "https://loinc-rust.github.io/"
+  version "$version"
+  license any_of: ["MIT", "Apache-2.0"]
+
+  on_macos do
+    on_arm do
+      url "$base/loinc-$version-aarch64-apple-darwin.tar.gz"
+      sha256 "$arm_mac"
+    end
+    on_intel do
+      url "$base/loinc-$version-x86_64-apple-darwin.tar.gz"
+      sha256 "$intel_mac"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "$base/loinc-$version-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "$arm_linux"
+    end
+    on_intel do
+      url "$base/loinc-$version-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "$intel_linux"
+    end
+  end
+
+  def install
+    bin.install "loinc"
+  end
+
+  test do
+    assert_equal "8480-6\\n", shell_output("#{bin}/loinc check-digit 8480")
+    assert_match(/\\A9\\d{6}-\\d\\n\\z/, shell_output("#{bin}/loinc fake codes --count 1"))
+  end
+end
+FORMULA
