@@ -33,14 +33,27 @@ jobs:
       - name: Write the manifest
         shell: bash
         run: bin/make-winget-manifest "$VERSION"
-      - name: Install winget if the runner has none
+      # The x64 runner has a winget too old for the manifest schema, and the
+      # arm64 runner has none. Windows PowerShell has the Appx commands.
+      - name: Install the current winget
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-            Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser
-            Repair-WinGetPackageManager -AllUsers
-          }
-          winget --version
+          $ProgressPreference = 'SilentlyContinue'
+          $dir = Join-Path $env:RUNNER_TEMP 'winget-cli'
+          gh release download --repo microsoft/winget-cli --dir $dir --pattern '*.msixbundle' --pattern 'DesktopAppInstaller_Dependencies.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'cannot download winget' }
+          Expand-Archive "$dir\DesktopAppInstaller_Dependencies.zip" "$dir\dependencies"
+          $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
+          $dependencies = (Get-ChildItem "$dir\dependencies\$arch" -Filter *.appx).FullName
+          $bundle = (Get-ChildItem $dir -Filter *.msixbundle).FullName
+          Add-AppxPackage -Path $bundle -DependencyPath $dependencies -ForceApplicationShutdown
+          $apps = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
+          Add-Content -Path $env:GITHUB_PATH -Value $apps
+          & "$apps\winget.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'winget does not run' }
       - name: Validate, install, run, and uninstall
         run: |
           $ErrorActionPreference = 'Stop'
