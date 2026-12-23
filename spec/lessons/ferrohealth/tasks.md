@@ -35,7 +35,7 @@ From the [2026-12-22 audit](../../../docs/audits/2026-12-22.md); F numbers are i
 
 - [x] **T14. Make the pre-push hook check what is pushed (F2, F3).** Done when `bin/test-ci-local` shows that a second edit to an already modified file runs the checks again, that pushing a commit other than `HEAD` does not pass unchecked, and that four mirrors still run the checks once. [Local CI rules](../../tests/optimizations/index.md)
 - [x] **T15. Reach 99% line coverage (F8, F10).** Add `--all-features` to `bin/test-coverage` and make it use the pinned rustup toolchain, or say why it cannot. Test the CLI's error display, error sources, and failed writes, the two uncovered `main.rs` paths, and the three `vocabulary.rs` helpers. Done when `make test-coverage` reports at least 99% of lines; the audit measured 97.78%. Do not contrive tests for defensive branches. [Local CI rules](../../tests/optimizations/index.md)
-- [x] **T16. Close the CI gaps (F9).** Run `bin/test-ci-local` and the shell and Markdown checks in CI, test on macOS, and, after T15, fail below 99% line coverage.
+- [x] **T16. Close the CI gaps (F9).** Run `bin/test-ci-local` and the shell and Markdown checks in CI, test on macOS (nightly and on demand), and, after T15, fail below 99% line coverage.
 - [x] **T17. Check the release tag against the crate version (F11).** Done when `release.yml` stops before building if the tag is not `v` plus the workspace version. Decide on build provenance attestations and pinning third-party actions by commit. [Spec/homebrew](../../homebrew/index.md)
 
 ### Smaller fixes

@@ -1,0 +1,23 @@
+name: macOS
+
+# Not on every push: GitHub cancels a job that waits 15 minutes for a free
+# macOS runner, which marked main as failed with no test run.
+# On demand: gh workflow run macos.yml
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test on macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --all --all-features

@@ -28,13 +28,6 @@ jobs:
       - run: cargo test --all --all-features
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
-  macos:
-    name: Test on macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: cargo test --all --all-features
-
   scripts:
     name: Scripts, git hook, and Markdown
     runs-on: ubuntu-latest
