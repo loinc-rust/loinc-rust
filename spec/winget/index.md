@@ -28,6 +28,11 @@ it, titled `New package: loinc-rust.loinc version VERSION` the first time and
 sign its Contributor License Agreement on the first one. Its checks and
 reviewers decide when the package appears.
 
+When the package is live, remove "not yet available" from the install
+directions, set `"available": true` in `llms.json`, and run
+`pnpm run locales`. `git grep -il 'not yet available'`
+finds them. A test keeps the directions the same everywhere.
+
 ## Installing
 
 ```powershell

@@ -4,9 +4,29 @@ The `loinc` command line for LOINC®: validate codes, compute check digits,
 look up, search, filter, and summarize `Loinc.csv`, and generate fictional
 LOINC-shaped releases to try it all without a LOINC download.
 
-```sh
-cargo install loinc-cli     # installs the `loinc` binary
-```
+## Install
+
+| With | On | Command |
+|---|---|---|
+| [Homebrew](https://brew.sh) | macOS, Linux | `brew install loinc-rust/tap/loinc` |
+| [winget](https://learn.microsoft.com/windows/package-manager/winget/) | Windows | `winget install loinc` (not yet available) |
+| [Cargo](https://doc.rust-lang.org/cargo/) | any, with Rust | `cargo install loinc-cli` |
+
+Each installs the `loinc` command. Homebrew and winget install a prebuilt
+binary, for arm64 and x86_64, so they need no Rust.
+
+**winget is not yet available.** The package first needs a release with
+Windows binaries, which 0.4.0 has not, and then Microsoft's approval. Until
+then, use Cargo on Windows.
+
+| | Upgrade | Uninstall |
+|---|---|---|
+| Homebrew | `brew upgrade loinc` | `brew uninstall loinc` |
+| winget | `winget upgrade loinc` | `winget uninstall loinc` |
+| Cargo | `cargo install loinc-cli` | `cargo uninstall loinc-cli` |
+
+In scripts, use winget's full identifier, which is never ambiguous:
+`winget install --id loinc-rust.loinc --exact`.
 
 ## No data needed
 

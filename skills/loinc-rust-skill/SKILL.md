@@ -71,7 +71,9 @@ let codes = loinc_codes(7, 3)?;               // just codes, valid check digits
 Generated item numbers are in `9000000..=9999999` (never assigned by LOINC)
 and every term has the synonym `Synthetic`. Never use it for patient care.
 
-`loinc-cli` (or `brew install loinc-rust/tap/loinc`) installs the `loinc` binary (spec/11): `loinc code 8480-6`,
+`cargo install loinc-cli`, `brew install loinc-rust/tap/loinc` (macOS, Linux),
+or `winget install loinc` (Windows, not yet available) installs the `loinc`
+binary (spec/11): `loinc code 8480-6`,
 `loinc check-digit 8480 --prefix LP`, `loinc search TABLE glucose`,
 `loinc filter TABLE --system Bld --format tsv`, `loinc stats TABLE`, and
 `loinc fake release DIR --terms 5000`. Exit status 0 ok, 1 failed, 2

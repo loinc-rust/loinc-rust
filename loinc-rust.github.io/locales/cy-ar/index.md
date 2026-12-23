@@ -71,8 +71,11 @@ Gosodwch y gorchymyn `loinc` i ddilysu codau a chwilio tabl LOINC o’r gragen, 
 ```sh
 cargo install loinc-cli
 
-# or with Homebrew
+# or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc
 ```
 
 ```sh

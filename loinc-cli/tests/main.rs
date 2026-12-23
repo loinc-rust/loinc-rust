@@ -162,6 +162,39 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
 }
 
 #[test]
+fn install_directions_agree_everywhere() {
+    // spec/homebrew and spec/winget: every page gives the same commands, and
+    // until winget has the package, every page says so.
+    let pages = [
+        "README.md",
+        "loinc-cli/README.md",
+        "loinc-rust/README.md",
+        "skills/loinc-rust-skill/SKILL.md",
+        "loinc-rust.github.io/src/lib/content.ts",
+        "loinc-rust.github.io/static/llms.txt",
+        "loinc-rust.github.io/static/llms.json",
+    ];
+    let texts: Vec<String> = pages.iter().filter_map(|p| repository_file(p)).collect();
+    if texts.len() < pages.len() {
+        return;
+    }
+    let pending = |text: &str| text.to_lowercase().contains("not yet available");
+    for (page, text) in pages.iter().zip(&texts) {
+        for command in [
+            "brew install loinc-rust/tap/loinc",
+            "winget install loinc",
+            "cargo install loinc-cli",
+        ] {
+            assert!(text.contains(command), "{page}: {command}");
+        }
+        assert_eq!(pending(text), pending(&texts[0]), "{page}");
+        if page.ends_with("llms.json") {
+            assert_eq!(pending(text), text.contains("\"available\": false"));
+        }
+    }
+}
+
+#[test]
 fn the_release_builds_the_archives_the_winget_manifest_pins() {
     // spec/winget rules 1-2.
     let (Some(script), Some(workflow)) = (

@@ -7,6 +7,7 @@ brew install loinc-rust/tap/loinc
 ```
 
 After `brew tap loinc-rust/tap`, plain `brew install loinc` works too.
+Upgrade with `brew upgrade loinc`, and remove it with `brew uninstall loinc`.
 The formula installs a prebuilt binary (macOS and Linux, arm64 and x86_64), so
 it needs no Rust. It ships no LOINC® content.
 

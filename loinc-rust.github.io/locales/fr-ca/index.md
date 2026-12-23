@@ -71,8 +71,11 @@ Installez la commande `loinc` pour valider des codes et rechercher dans une tabl
 ```sh
 cargo install loinc-cli
 
-# or with Homebrew
+# or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc
 ```
 
 ```sh

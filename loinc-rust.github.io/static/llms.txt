@@ -11,13 +11,19 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 - Install: `cargo add loinc-rust` (Rust MSRV `1.98`, Edition 2024, zero dependencies). Features: `fake` (`loinc_rust::fake`), `cli` (`loinc_rust::cli`, brings in clap), `full`. The logic is in [loinc-core](https://crates.io/crates/loinc-core)
 - Fictional test data: `cargo add --dev loinc-fake` ([crates.io](https://crates.io/crates/loinc-fake), [docs.rs](https://docs.rs/loinc-fake)); zero dependencies outside the workspace
-- Command line: `cargo install loinc-cli` or `brew install loinc-rust/tap/loinc` installs `loinc` ([crates.io](https://crates.io/crates/loinc-cli), [docs.rs](https://docs.rs/loinc-cli)); its one external dependency is `clap`
+- Command line: installs `loinc`; see [Install the command line](#install-the-command-line) ([crates.io](https://crates.io/crates/loinc-cli), [docs.rs](https://docs.rs/loinc-cli)); its one external dependency is `clap`
 - [crates.io](https://crates.io/crates/loinc-rust): the published crate (`use loinc_rust::prelude::*`)
 - [docs.rs](https://docs.rs/loinc-rust): API documentation
 - [llms.json](https://loinc-rust.github.io/llms.json): structured project metadata
 - [README.md](https://github.com/loinc-rust/loinc-rust/blob/main/README.md): project overview
 - [BENCHMARKS.md](https://github.com/loinc-rust/loinc-rust/blob/main/BENCHMARKS.md): search and index measurements on LOINC 2.83
 - [spec/README.md](https://github.com/loinc-rust/loinc-rust/blob/main/spec/README.md): the rules the code implements, cited as `spec/NN rule M`
+
+## Install the command line
+
+- Homebrew (macOS and Linux, arm64 and x86_64; prebuilt, no Rust needed): `brew install loinc-rust/tap/loinc`; then `brew upgrade loinc`, `brew uninstall loinc`
+- winget (Windows, arm64 and x64; prebuilt, no Rust needed): **not yet available**. It will be `winget install loinc`, or `winget install --id loinc-rust.loinc --exact` in scripts; then `winget upgrade loinc`, `winget uninstall loinc`. Until then use Cargo on Windows
+- Cargo (any system with Rust 1.98 or later): `cargo install loinc-cli`; `cargo uninstall loinc-cli`
 
 ## Main types
 

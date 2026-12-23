@@ -61,7 +61,35 @@
 				"loinc-fake",
 				"loinc-core"
 			],
-			"brew": "brew install loinc-rust/tap/loinc"
+			"brew": "brew install loinc-rust/tap/loinc",
+			"installers": [
+				{
+					"manager": "Homebrew",
+					"platforms": ["macOS", "Linux"],
+					"available": true,
+					"install": "brew install loinc-rust/tap/loinc",
+					"upgrade": "brew upgrade loinc",
+					"uninstall": "brew uninstall loinc"
+				},
+				{
+					"manager": "winget",
+					"platforms": ["Windows"],
+					"available": false,
+					"note": "Not yet available: use Cargo on Windows until the package is published.",
+					"id": "loinc-rust.loinc",
+					"install": "winget install loinc",
+					"upgrade": "winget upgrade loinc",
+					"uninstall": "winget uninstall loinc"
+				},
+				{
+					"manager": "Cargo",
+					"platforms": ["macOS", "Linux", "Windows"],
+					"available": true,
+					"install": "cargo install loinc-cli",
+					"upgrade": "cargo install loinc-cli",
+					"uninstall": "cargo uninstall loinc-cli"
+				}
+			]
 		}
 	]
 }

@@ -26,8 +26,11 @@ export const INSTALL = 'cargo add loinc-rust';
 
 export const CLI_INSTALL = `cargo install loinc-cli
 
-# or with Homebrew
-brew install loinc-rust/tap/loinc`;
+# or with Homebrew (macOS, Linux)
+brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc`;
 
 /** Shell commands, so not translated. */
 export const CLI_EXAMPLE = `# No data needed

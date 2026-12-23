@@ -71,8 +71,11 @@ Sakinisha amri ya `loinc` ili kuthibitisha misimbo na kutafuta jedwali la LOINC 
 ```sh
 cargo install loinc-cli
 
-# or with Homebrew
+# or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc
 ```
 
 ```sh

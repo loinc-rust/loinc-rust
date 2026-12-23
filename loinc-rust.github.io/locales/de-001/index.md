@@ -71,8 +71,11 @@ Installieren Sie den Befehl `loinc`, um Codes zu validieren und eine LOINC-Tabel
 ```sh
 cargo install loinc-cli
 
-# or with Homebrew
+# or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc
 ```
 
 ```sh

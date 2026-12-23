@@ -8,5 +8,7 @@ The `loinc` command installs with Homebrew from the project's own tap,
 3. `bin/update-formula VERSION` writes the formula from the release's `SHA256SUMS`. After it, commit and run `make publish-tap`.
 4. The tap repository is a read-only git subtree export of `homebrew-tap/`, published with `make publish-tap` (as spec/monorepo-github-pages does for the site).
 
+To upgrade: `brew upgrade loinc`. To remove: `brew uninstall loinc`.
+
 The tap needs a `tap` remote:
 `git remote add tap git@github.com:loinc-rust/homebrew-tap.git`.

@@ -71,8 +71,11 @@ Installa il comando `loinc` per convalidare codici e cercare in una tabella LOIN
 ```sh
 cargo install loinc-cli
 
-# or with Homebrew
+# or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc
 ```
 
 ```sh

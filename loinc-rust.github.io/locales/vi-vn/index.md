@@ -71,8 +71,11 @@ Cài đặt lệnh `loinc` để kiểm tra mã và tìm kiếm bảng LOINC t�
 ```sh
 cargo install loinc-cli
 
-# or with Homebrew
+# or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
+
+# or with winget (Windows): not yet available
+winget install loinc
 ```
 
 ```sh

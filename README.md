@@ -16,8 +16,18 @@ laboratory tests, clinical observations, and clinical documents.
 
 ## Try it without a LOINC account
 
+Install the `loinc` command:
+
 ```sh
-cargo install loinc-cli                           # or: brew install loinc-rust/tap/loinc
+brew install loinc-rust/tap/loinc   # macOS, Linux
+winget install loinc                # Windows: not yet available, use Cargo
+cargo install loinc-cli             # any system with Rust
+```
+
+The [`loinc-cli` README](loinc-cli/README.md#install) covers upgrading and
+uninstalling. Then:
+
+```sh
 loinc fake release ./fake --terms 2000 --seed 7   # fictional data
 loinc search ./fake glucose serum
 loinc code 8480-6 LP14082-9

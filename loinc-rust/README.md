@@ -23,8 +23,11 @@ assert_eq!(code.item(), 8480);
 | `loinc_rust::fake` | [`loinc-fake`](https://crates.io/crates/loinc-fake): fictional data | `fake` |
 | `loinc_rust::cli` | [`loinc-cli`](https://crates.io/crates/loinc-cli): the command line as a library | `cli` |
 
-With no features there are no external dependencies. To install the `loinc`
-command, install `loinc-cli`.
+With no features there are no external dependencies.
+
+To install the `loinc` command: `brew install loinc-rust/tap/loinc` (macOS,
+Linux), `winget install loinc` (Windows, not yet available), or
+`cargo install loinc-cli`.
 
 Up to 0.3.2 this crate held the logic now in `loinc-core`. It re-exports all
 of it, so `use loinc_rust::...` code keeps working.
