@@ -1,0 +1,39 @@
+# winget
+
+`winget install loinc` installs the `loinc` command on Windows
+from the [Windows Package Manager community repository](https://github.com/microsoft/winget-pkgs).
+
+**Not yet published** (2026-12-23): it waits for the first release with
+Windows binaries (0.4.0 has none), so the install command does not work yet.
+
+1. The package is `loinc-rust.loinc`, with the moniker `loinc`. It is a portable program in a zip, for x64 and arm64, pinned by SHA-256. It installs no LOINC content.
+2. `.github/workflows/release.yml` builds both zips with the other archives and lists them in `SHA256SUMS`. The C runtime is linked statically, so `loinc.exe` needs no Visual C++ Redistributable; the build stops if it would.
+3. `bin/make-winget-manifest VERSION` writes the three manifest files from the release's `SHA256SUMS` to `target/winget/manifests/l/loinc-rust/loinc/VERSION/`, the layout winget-pkgs uses. They are not committed here: winget-pkgs holds the published copy.
+4. `.github/workflows/winget.yml`, run by hand for a released version, validates the manifest with winget, installs from it, runs `loinc`, and uninstalls it, on x64 and arm64.
+5. CI runs the tests on Windows on every push to `main` and pull request.
+
+## Publishing
+
+After the release workflow has finished:
+
+```sh
+gh workflow run winget.yml -f version=VERSION
+bin/make-winget-manifest VERSION
+```
+
+When the workflow passes, copy `target/winget/manifests` into a branch of a
+fork of `microsoft/winget-pkgs` and open a pull request with one version in
+it, titled `New package: loinc-rust.loinc version VERSION` the first time and
+`Update: loinc-rust.loinc to VERSION` after that. Microsoft asks the author to
+sign its Contributor License Agreement on the first one. Its checks and
+reviewers decide when the package appears.
+
+## Installing
+
+```powershell
+winget install loinc
+```
+
+That matches the package's name and moniker. If another package ever takes
+either, winget asks which one is meant; `winget install loinc-rust.loinc`
+always names this one, so use it in scripts.

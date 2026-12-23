@@ -27,4 +27,5 @@ Process and tooling specs:
 - [`locales-for-global-sharing-with-svelte/index.md`](locales-for-global-sharing-with-svelte/index.md): site localization rules
 - [`apt/index.md`](apt/index.md): installing `loinc` with apt
 - [`homebrew/index.md`](homebrew/index.md): installing `loinc` with Homebrew
+- [`winget/index.md`](winget/index.md): installing `loinc` with winget
 - [`monorepo-github-pages/index.md`](monorepo-github-pages/index.md): publishing `loinc-rust.github.io/`

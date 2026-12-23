@@ -252,15 +252,22 @@ fn every_error_displays_and_leads_to_its_cause() {
 #[test]
 fn suggested_commands_quote_the_directory() {
     // spec/11 rule 7.
-    assert_eq!(shell_quote("./fake-1"), "./fake-1");
-    assert_eq!(shell_quote("my fake"), "'my fake'");
-    assert_eq!(shell_quote("it's"), r"'it'\''s'");
-    assert_eq!(shell_quote("~"), "'~'");
-    assert_eq!(shell_quote(""), "''");
+    assert_eq!(posix_quote("./fake-1"), "./fake-1");
+    assert_eq!(posix_quote("my fake"), "'my fake'");
+    assert_eq!(posix_quote("it's"), r"'it'\''s'");
+    assert_eq!(posix_quote("~"), "'~'");
+    assert_eq!(posix_quote(""), "''");
+    assert_eq!(windows_quote(r"C:\fake-1"), r"C:\fake-1");
+    assert_eq!(windows_quote(r"C:\my fake"), r#""C:\my fake""#);
+    assert_eq!(windows_quote(r"C:\my fake\"), r#""C:\my fake\\""#);
+    assert_eq!(windows_quote("it's"), "\"it's\"");
+    assert_eq!(windows_quote(""), "\"\"");
     let dir = temp_dir("with space");
     let path = dir.display().to_string();
     let out = ok(&["fake", "release", &path, "--terms", "3"]);
-    assert!(out.contains(&format!("  loinc stats '{path}'\n")), "{out}");
+    let quoted = shell_quote(&path);
+    assert_ne!(quoted, path);
+    assert!(out.contains(&format!("  loinc stats {quoted}\n")), "{out}");
     fs::remove_dir_all(&dir).unwrap();
 }
 

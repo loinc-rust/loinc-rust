@@ -1,5 +1,6 @@
 #!/bin/sh
-# Self-tests for bin/ci-changes, bin/ci-local, and .githooks/pre-push.
+# Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push, and
+# bin/make-winget-manifest.
 
 set -eu
 
@@ -279,5 +280,49 @@ EOF
     assert_eq "" "$(cat "$seen_file")" "nothing to check"
 )
 pass ".githooks/pre-push checks the commits pushed"
+
+# 6. The winget manifest pins both Windows archives (spec/winget rules 1 and 3)
+(
+    mkdir -p "$TMP_BASE/winget"
+    cd "$TMP_BASE/winget"
+    make_manifest="$REPO_ROOT/bin/make-winget-manifest"
+    x64=$(printf 'a%.0s' $(seq 64))
+    arm64=$(printf 'b%.0s' $(seq 64))
+    other=$(printf 'c%.0s' $(seq 64))
+    {
+        echo "$other  loinc-9.8.7-x86_64-unknown-linux-musl.tar.gz"
+        echo "$arm64  loinc-9.8.7-aarch64-pc-windows-msvc.zip"
+        echo "$x64  loinc-9.8.7-x86_64-pc-windows-msvc.zip"
+    } > SHA256SUMS
+    dir=$("$make_manifest" 9.8.7 SHA256SUMS)
+    assert_eq "target/winget/manifests/l/loinc-rust/loinc/9.8.7" "$dir" "winget-pkgs directory layout"
+    assert_eq "loinc-rust.loinc.installer.yaml loinc-rust.loinc.locale.en-US.yaml loinc-rust.loinc.yaml" \
+        "$(cd "$dir" && echo *)" "manifest files"
+    for f in "$dir"/*.yaml; do
+        assert_contains "$(cat "$f")" "PackageIdentifier: loinc-rust.loinc
+PackageVersion: 9.8.7" "$f"
+    done
+    base=https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7
+    assert_contains "$(cat "$dir/loinc-rust.loinc.installer.yaml")" "Installers:
+- Architecture: x64
+  InstallerUrl: $base/loinc-9.8.7-x86_64-pc-windows-msvc.zip
+  InstallerSha256: $(printf '%s' "$x64" | tr '[:lower:]' '[:upper:]')
+- Architecture: arm64
+  InstallerUrl: $base/loinc-9.8.7-aarch64-pc-windows-msvc.zip
+  InstallerSha256: $(printf '%s' "$arm64" | tr '[:lower:]' '[:upper:]')
+" "each architecture has its own archive and checksum"
+
+    # A release without both Windows archives, and a bad version, are refused.
+    grep -v aarch64 SHA256SUMS > partial
+    if "$make_manifest" 9.8.7 partial >/dev/null 2>&1; then
+        fail "a missing checksum must stop the manifest"
+    fi
+    for bad in v9.8.7 9.8 ../9.8.7; do
+        if "$make_manifest" "$bad" SHA256SUMS >/dev/null 2>&1; then
+            fail "version '$bad' must be refused"
+        fi
+    done
+)
+pass "bin/make-winget-manifest pins the release's Windows archives"
 
 echo "PASS: $passed test groups"

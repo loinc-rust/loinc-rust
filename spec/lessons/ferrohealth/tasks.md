@@ -130,9 +130,11 @@ For the release notes, what callers and users may notice:
 - New: `LoincStore::from_reader_filtered` loads only the terms a condition accepts, still checking every row. `loinc lookup`, `filter`, and `stats` use it: `stats` on LOINC 2.83 needs 7 MB, not 328 MB.
 - `loinc fake table --output` needs `--force` to replace a file. `loinc code` reports kind `-` where it used to guess `term`, and escapes control characters. `loinc lookup` says why a code is not valid.
 - `loinc-fake` and `loinc-cli` contain their license texts. Generated data is unchanged.
+- Releases include Windows binaries for x64 and arm64. On Windows, `loinc fake release` quotes the commands it suggests for `cmd` and PowerShell.
 
 ## Pending
 
+- [ ] **winget.** Release a version with Windows binaries, run `winget.yml` for it, and submit the manifest to `microsoft/winget-pkgs` (spec/winget).
 - [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
 - [ ] **Run `brew install loinc-rust/tap/loinc`** from the account that owns Homebrew.
 - [ ] **Codeberg mirror.** The configured repository returned “Cannot find repository” on 2026-12-15. Confirm the repository path and access, then sync `main` and the tags through `v0.4.0`. Still missing on 2026-12-21; GitHub, GitLab and Codefloe match.
