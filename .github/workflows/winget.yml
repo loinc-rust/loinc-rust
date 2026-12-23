@@ -67,7 +67,10 @@ jobs:
           $digit = loinc check-digit 8480
           if ($digit -ne '8480-6') { throw "loinc printed '$digit'" }
           if ((loinc --version) -notmatch [regex]::Escape($env:VERSION)) { throw 'wrong version installed' }
-          winget uninstall --manifest $manifest --disable-interactivity
+          "installed and ran: $(loinc --version) at $((Get-Command loinc).Source)"
+          winget uninstall --manifest $manifest --accept-source-agreements --disable-interactivity
+          if (Get-Command loinc -ErrorAction SilentlyContinue) { throw 'loinc is still installed' }
+          'uninstalled'
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'windows-latest'
         with:
