@@ -114,8 +114,7 @@ fn check_digit_for_terms_and_prefixes() {
 #[test]
 fn usage_errors_help_and_version() {
     for bad in [
-        &[][..],
-        &["nope"],
+        &["nope"][..],
         &["code"],
         &["fake"],
         // The name up to 0.3.2 (spec/11 rule 2).
@@ -132,6 +131,8 @@ fn usage_errors_help_and_version() {
         );
     }
     assert!(ok(&["--help"]).contains("Examples:"));
+    // spec/11 rule 3: no arguments at all is not a usage error.
+    assert!(ok(&[]).contains("Examples:"));
     assert!(ok(&["help", "fake"]).contains("9000000..=9999999"));
     assert!(ok(&["filter", "--help"]).contains("--component <VALUE>"));
     assert_eq!(
