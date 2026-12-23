@@ -137,7 +137,7 @@ For the release notes, what callers and users may notice:
 
 ## Pending
 
-- [ ] **winget.** Release a version with Windows binaries, run `winget.yml` for it, and submit the manifest to `microsoft/winget-pkgs` (spec/winget).
+- [ ] **winget.** Submit the 0.5.0 manifest to `microsoft/winget-pkgs` (spec/winget). `winget.yml` passed for it on x64 and arm64 on 2026-12-23.
 - [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
 - [ ] **Run `brew install loinc-rust/tap/loinc` on macOS** from the account that owns Homebrew. On Linux arm64 (Homebrew 7.0.22 in a container), install, `loinc`, `brew test`, and uninstall worked on 2026-12-23.
 - [ ] **Codeberg mirror.** The configured repository returned “Cannot find repository” on 2026-12-15. Confirm the repository path and access, then sync `main` and the tags through `v0.4.0`. Still missing on 2026-12-21; GitHub, GitLab and Codefloe match.
