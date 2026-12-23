@@ -212,7 +212,7 @@ impl From<FakeError> for CliError {
 
 /// Run the command line on `args` (without the program name) and return
 /// what it prints on success. `--help` and `--version` succeed with their
-/// text.
+/// text, and no arguments at all succeed with the help.
 ///
 /// ```
 /// let out = loinc_cli::run(&["check-digit".into(), "8480".into()])?;
@@ -237,6 +237,8 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         Err(e) => {
             return match e.kind() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => Ok(e.to_string()),
+                // `loinc` alone asks for nothing wrong (spec/11 rule 3).
+                _ if args.is_empty() => Ok(e.to_string()),
                 _ => Err(CliError::Usage(e.to_string())),
             };
         }

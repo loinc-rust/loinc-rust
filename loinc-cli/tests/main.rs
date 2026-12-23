@@ -43,8 +43,17 @@ fn usage_errors_exit_two() {
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
     assert!(text(&out.stderr).contains("Usage:"));
-    let bare = loinc(&[]);
-    assert_eq!(bare.status.code(), Some(2));
+    // spec/11 rule 3: a command without the arguments it needs.
+    assert_eq!(loinc(&["fake"]).status.code(), Some(2));
+}
+
+#[test]
+fn no_arguments_print_the_help() {
+    // spec/11 rule 3. winget's installation check runs the program this way.
+    let out = loinc(&[]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out.stdout).contains("Usage: loinc"));
+    assert!(out.stderr.is_empty());
 }
 
 #[cfg(unix)]
