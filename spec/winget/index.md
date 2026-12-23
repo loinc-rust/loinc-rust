@@ -1,6 +1,6 @@
 # winget
 
-`winget install loinc-rust.loinc` installs the `loinc` command on Windows
+`winget install loinc` installs the `loinc` command on Windows
 from the [Windows Package Manager community repository](https://github.com/microsoft/winget-pkgs).
 
 **Not yet published** (2026-12-23): it waits for the first release with
@@ -31,5 +31,9 @@ reviewers decide when the package appears.
 ## Installing
 
 ```powershell
-winget install loinc-rust.loinc
+winget install loinc
 ```
+
+That matches the package's name and moniker. If another package ever takes
+either, winget asks which one is meant; `winget install loinc-rust.loinc`
+always names this one, so use it in scripts.
