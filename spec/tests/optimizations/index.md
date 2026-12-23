@@ -58,7 +58,7 @@ To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following 
   - Full website generator and production Vite build (`pnpm run gen:crates ..`, `pnpm run check:locales`, `pnpm run check`, `pnpm run build`).
   - Multi-toolchain MSRV check (`bin/make-ci-minimum-supported-rust-version`, checking Rust `N-2` and `N-1`).
 - **Deferred to manual scripts / hosted GitHub Actions CI (`.github/workflows/`)**:
-  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `bin/ci-local --scripts`, line coverage of at least 99% (`bin/test-coverage --fail-under-lines 99`, every feature, pinned toolchain), `MSRV (1.98)`, and `Website (check + build)` on every push to `main` and pull request (`ci.yml`).
+  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `bin/ci-local --scripts`, line coverage of at least 99% (`bin/test-coverage --fail-under-lines 99`, every feature, pinned toolchain), `MSRV (1.98)`, and `Website (check + build)` on every push to `main` and pull request (`ci.yml`), and the tests on Windows (`windows-latest`).
   - The tests on macOS, nightly and on demand (`macos.yml`, `gh workflow run macos.yml`). They do not run on every push because GitHub cancels a job that waits 15 minutes for a free macOS runner, which marked `main` as failed with no test run.
   - Release-mode search benchmarks (`make test-benchmarks`).
   - Full LOINC release validation (`cargo run --release --example check_release -- VERSION path/to/Loinc.csv [AccessoryFiles]`).

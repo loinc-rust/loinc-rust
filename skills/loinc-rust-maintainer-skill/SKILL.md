@@ -66,6 +66,9 @@ workflow.
    finishes, `bin/update-formula X.Y.Z`, commit, `make publish-tap`
    (`spec/homebrew`).
 6. apt: `bin/make-deb`, `bin/make-apt-repo`, push `loinc-rust/apt` (`spec/apt`).
+7. winget: `gh workflow run winget.yml -f version=X.Y.Z`. When it passes,
+   `bin/make-winget-manifest X.Y.Z` and open the pull request to
+   `microsoft/winget-pkgs` (`spec/winget`).
 
 If a publish login is missing or fails, stop and report; do not work around it.
 

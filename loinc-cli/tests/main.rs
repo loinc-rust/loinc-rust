@@ -160,3 +160,20 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
     );
     assert!(!formula.contains("depends_on"), "{formula}");
 }
+
+#[test]
+fn the_release_builds_the_archives_the_winget_manifest_pins() {
+    // spec/winget rules 1-2.
+    let (Some(script), Some(workflow)) = (
+        repository_file("bin/make-winget-manifest"),
+        repository_file(".github/workflows/release.yml"),
+    ) else {
+        return;
+    };
+    for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
+        assert!(script.contains(&format!("-{target}.zip")), "{target}");
+        assert!(workflow.contains(&format!("target: {target} ")), "{target}");
+    }
+    assert!(workflow.contains("target-feature=+crt-static"));
+    assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
+}

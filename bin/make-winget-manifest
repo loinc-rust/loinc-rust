@@ -1,0 +1,115 @@
+#!/bin/sh
+# Write the winget manifest for a release's Windows archives (spec/winget
+# rule 3). Run after the release workflow has finished.
+#
+# Run from the workspace root:
+#   bin/make-winget-manifest VERSION [SHA256SUMS]   (such as 0.5.0)
+#
+# SHA256SUMS is a local copy of the release's checksum file; without it, the
+# script downloads the file from the release.
+
+set -eu
+
+usage() {
+    echo "usage: bin/make-winget-manifest VERSION [SHA256SUMS]" >&2
+    exit 2
+}
+
+[ $# -eq 1 ] || [ $# -eq 2 ] || usage
+version=$1
+printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || usage
+
+id=loinc-rust.loinc
+repo=https://github.com/loinc-rust/loinc-rust
+base=$repo/releases/download/v$version
+schema=1.28.0
+
+if [ $# -eq 2 ]; then
+    sums=$(cat "$2")
+else
+    sums=$(curl -fsSL "$base/SHA256SUMS")
+fi
+
+# winget-pkgs writes digests in upper case.
+sum() {
+    digest=$(printf '%s\n' "$sums" | awk -v f="loinc-$version-$1.zip" '$2 == f { print toupper($1) }')
+    [ ${#digest} -eq 64 ] || { echo "error: no checksum for $1 in release $version" >&2; exit 1; }
+    printf '%s' "$digest"
+}
+
+x64=$(sum x86_64-pc-windows-msvc)
+arm64=$(sum aarch64-pc-windows-msvc)
+
+dir=target/winget/manifests/l/loinc-rust/loinc/$version
+mkdir -p "$dir"
+
+cat >"$dir/$id.yaml" <<MANIFEST
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.$schema.schema.json
+
+PackageIdentifier: $id
+PackageVersion: $version
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: $schema
+MANIFEST
+
+cat >"$dir/$id.installer.yaml" <<MANIFEST
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.$schema.schema.json
+
+PackageIdentifier: $id
+PackageVersion: $version
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: loinc.exe
+  PortableCommandAlias: loinc
+Commands:
+- loinc
+Installers:
+- Architecture: x64
+  InstallerUrl: $base/loinc-$version-x86_64-pc-windows-msvc.zip
+  InstallerSha256: $x64
+- Architecture: arm64
+  InstallerUrl: $base/loinc-$version-aarch64-pc-windows-msvc.zip
+  InstallerSha256: $arm64
+ManifestType: installer
+ManifestVersion: $schema
+MANIFEST
+
+cat >"$dir/$id.locale.en-US.yaml" <<MANIFEST
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.$schema.schema.json
+
+PackageIdentifier: $id
+PackageVersion: $version
+PackageLocale: en-US
+Publisher: loinc-rust
+PublisherUrl: https://github.com/loinc-rust
+PublisherSupportUrl: $repo/issues
+PackageName: loinc
+PackageUrl: https://loinc-rust.github.io/
+License: MIT OR Apache-2.0
+LicenseUrl: $repo/blob/v$version/LICENSE-MIT
+ShortDescription: Validate LOINC codes, search Loinc.csv, and generate fictional test data
+Description: |-
+  The loinc command validates LOINC codes, computes check digits, looks up,
+  searches, filters, and summarizes a Loinc.csv file that you supply, and
+  generates fictional LOINC-shaped releases for testing. It includes no LOINC
+  content.
+
+  LOINC is a registered United States trademark of Regenstrief Institute, Inc.
+  This project is independent of Regenstrief Institute.
+Moniker: loinc
+Tags:
+- cli
+- command-line
+- healthcare
+- laboratory
+- loinc
+- rust
+- terminology
+ReleaseNotesUrl: $repo/releases/tag/v$version
+ManifestType: defaultLocale
+ManifestVersion: $schema
+MANIFEST
+
+echo "$dir"
