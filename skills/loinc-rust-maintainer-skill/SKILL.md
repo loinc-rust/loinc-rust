@@ -50,20 +50,21 @@ workflow.
 
 1. Bump `version` in the workspace `Cargo.toml` (semver; additions are minor
    before 1.0 only when they break callers).
-2. Publish in dependency order, dry run first: `loinc-core`, then
+2. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
+   Codeberg, Codefloe push URLs).
+   Wait for the release workflow to build every binary before publishing:
+   a failed build can be fixed and run again, a published crate cannot.
+3. Publish in dependency order, dry run first: `loinc-core`, then
    `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate` does all four). A crate's dry
    run cannot resolve a workspace dependency whose new version is not on
    crates.io yet, so dry-run each one just before publishing it. Under a
    `registry.global-min-publish-age` policy, publish the dependent crates
    with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo publish --locked`,
    as `make publish-crate` does, so only the workspace crate bypasses the age gate.
-3. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
-   Codeberg, Codefloe push URLs).
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the
    `pages` remote), then `git -C ~/git/loinc-rust/loinc-rust.github.io pull --ff-only`.
    See `spec/monorepo-github-pages/`.
-5. Homebrew: the tag push builds the binaries (`release.yml`). When it
-   finishes, `bin/update-formula X.Y.Z`, commit, `make publish-tap`
+5. Homebrew: `bin/update-formula X.Y.Z`, commit, `make publish-tap`
    (`spec/homebrew`).
 6. apt: `bin/make-deb`, `bin/make-apt-repo`, push `loinc-rust/apt` (`spec/apt`).
 7. winget: `gh workflow run winget.yml -f version=X.Y.Z`. When it passes,

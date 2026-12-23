@@ -119,7 +119,9 @@ Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `P
 
 ## Status (0.5.0)
 
-Prepared on 2026-12-23, not yet published. Did T9 to T22, and T24. T23 (GitHub settings) is open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
+Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.5.0 on 2026-12-23 from the signed tag `v0.5.0` (commit `fd05a75`). GitHub, GitLab and Codefloe accepted `main` and the tag; Codeberg still returns “Cannot find repository”. The GitHub release has archives for macOS, Linux, and, for the first time, Windows. The Homebrew formula and the website are at 0.5.0.
+
+Did T9 to T22, and T24. T23 (GitHub settings) is open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
 
 For the release notes, what callers and users may notice:
 
