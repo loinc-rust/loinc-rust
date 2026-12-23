@@ -4,8 +4,9 @@
 from the [Windows Package Manager community repository](https://github.com/microsoft/winget-pkgs).
 
 **Not yet published** (2026-12-23): 0.5.0 installs, runs, and uninstalls from
-its manifest on x64 and arm64 (rule 4), but the manifest is not yet submitted
-to Microsoft, so the install command does not work yet.
+its manifest on x64 and arm64 (rule 4), and the manifest is submitted to
+Microsoft as [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331).
+The install command does not work until they accept it.
 
 1. The package is `loinc-rust.loinc`, with the moniker `loinc`. It is a portable program in a zip, for x64 and arm64, pinned by SHA-256. It installs no LOINC content.
 2. `.github/workflows/release.yml` builds both zips with the other archives and lists them in `SHA256SUMS`. The C runtime is linked statically, so `loinc.exe` needs no Visual C++ Redistributable; the build stops if it would.
