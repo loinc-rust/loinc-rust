@@ -15,9 +15,8 @@ LOINC-shaped releases to try it all without a LOINC download.
 Each installs the `loinc` command. Homebrew and winget install a prebuilt
 binary, for arm64 and x86_64, so they need no Rust.
 
-**winget is not yet available.** The package first needs a release with
-Windows binaries, which 0.4.0 has not, and then Microsoft's approval. Until
-then, use Cargo on Windows.
+**winget is not yet available.** The package needs Microsoft's approval
+first. Until then, use Cargo on Windows.
 
 | | Upgrade | Uninstall |
 |---|---|---|

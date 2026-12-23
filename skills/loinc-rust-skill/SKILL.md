@@ -81,7 +81,7 @@ usage. `loinc_cli::run(&args)` returns the output as a string.
 
 ## Rules of thumb
 
-- Errors are `#[non_exhaustive]` enums; match with a wildcard arm.
+- Errors and `Scale` are `#[non_exhaustive]` enums; match with a wildcard arm.
 - Public APIs never panic.
 - Never commit LOINC release files. Keep LOINC's copyright notice with any
   hand-typed LOINC rows (see <https://loinc.org/license>).
