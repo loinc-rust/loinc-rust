@@ -51,7 +51,7 @@ workflow.
 1. Bump `version` in the workspace `Cargo.toml` (semver; additions are minor
    before 1.0 only when they break callers).
 2. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
-   Codeberg, Codefloe push URLs).
+   and Codefloe push URLs).
    Wait for the release workflow to build every binary before publishing:
    a failed build can be fixed and run again, a published crate cannot.
 3. Publish in dependency order, dry run first: `loinc-core`, then
