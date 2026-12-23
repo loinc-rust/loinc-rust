@@ -182,6 +182,6 @@ fn row_errors_say_which_file() {
     ));
     assert_eq!(
         err.to_string(),
-        "Part link file: the LOINC table header has no PartTypeName column"
+        "Part link file: the header has no PartTypeName column"
     );
 }

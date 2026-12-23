@@ -116,7 +116,14 @@ impl fmt::Display for PartsError {
     }
 }
 
-impl Error for PartsError {}
+impl Error for PartsError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Scale(e) => Some(e),
+            Self::PartCount { .. } | Self::EmptyPart { .. } => None,
+        }
+    }
+}
 
 impl Parts {
     /// The value on one axis: the scale as its code, and `None` only for
@@ -141,7 +148,8 @@ impl Parts {
         self.to_string()
     }
 
-    /// Split a fully specified name into its parts (spec/03 rule 5).
+    /// Split a fully specified name into its parts, trimming each one
+    /// (spec/03 rule 5).
     ///
     /// A part that itself contains `:` makes the name ambiguous; read the
     /// six table columns instead when they are available.
@@ -150,7 +158,7 @@ impl Parts {
     ///
     /// See [`PartsError`].
     pub fn parse_fully_specified_name(name: &str) -> Result<Self, PartsError> {
-        let pieces: Vec<&str> = name.split(':').collect();
+        let pieces: Vec<&str> = name.split(':').map(str::trim).collect();
         let (required, method) = match pieces.as_slice() {
             [c, p, t, s, sc] => ([*c, *p, *t, *s, *sc], None),
             [c, p, t, s, sc, m] => ([*c, *p, *t, *s, *sc], Some(*m)),
@@ -256,6 +264,23 @@ mod tests {
         let err =
             Parts::parse_fully_specified_name("Glucose:MCnc:Pt:Ser/Plas:Quantity").unwrap_err();
         assert_eq!(err.to_string(), "unknown scale \"Quantity\"");
+        assert!(err.source().is_some());
+        assert!(empty_err.source().is_none());
+    }
+
+    #[test]
+    fn fsn_parts_are_trimmed() {
+        // spec/03 rule 5.
+        assert_eq!(
+            Parts::parse_fully_specified_name(" Glucose : MCnc:Pt :Ser/Plas: Qn : "),
+            Ok(glucose())
+        );
+        assert_eq!(
+            Parts::parse_fully_specified_name("Glucose: :Pt:Ser/Plas:Qn"),
+            Err(PartsError::EmptyPart {
+                axis: Axis::Property
+            })
+        );
     }
 
     #[test]

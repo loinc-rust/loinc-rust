@@ -438,6 +438,15 @@ mod tests {
     }
 
     #[test]
+    fn part_types_are_spelled_as_loinc_spells_them() {
+        // spec/07 rule 3, spec/10 rule 9.
+        assert_eq!(
+            Axis::ALL.map(part_type),
+            ["COMPONENT", "PROPERTY", "TIME", "SYSTEM", "SCALE", "METHOD"]
+        );
+    }
+
+    #[test]
     fn readme_marks_the_data_as_synthetic() {
         let release = generate(&FakeOptions::new().with_terms(3).with_seed(77)).unwrap();
         let readme = release.readme();

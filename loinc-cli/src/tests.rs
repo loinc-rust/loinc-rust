@@ -79,6 +79,18 @@ fn code_reports_invalid_codes_and_fails() {
 }
 
 #[test]
+fn code_prints_one_line_per_input_and_no_kind_it_cannot_read() {
+    // spec/11 rule 5.
+    let (stdout, _, _) = err(&["code", "--", "84\t80\n-6", "", "?", "-6", "9"]).into_parts();
+    let lines: Vec<Vec<&str>> = stdout.lines().map(|l| l.split('\t').collect()).collect();
+    assert_eq!(lines.len(), 5);
+    assert!(lines.iter().all(|fields| fields.len() == 3));
+    let columns = |i: usize| -> Vec<&str> { lines.iter().map(|fields| fields[i]).collect() };
+    assert_eq!(columns(0), [r"84\t80\n-6", "", "?", "-6", "9"]);
+    assert_eq!(columns(1), ["term", "-", "-", "-", "term"]);
+}
+
+#[test]
 fn check_digit_for_terms_and_prefixes() {
     assert_eq!(
         ok(&["check-digit", "8480", "2345", "12345"]),
@@ -159,6 +171,21 @@ fn fake_table_to_stdout_and_file() {
     ]);
     assert!(out.starts_with("wrote 7 fictional terms to "));
     assert_eq!(fs::read_to_string(&file).unwrap(), csv);
+    // spec/11 rule 7: a file is replaced only when told to.
+    let again = ["fake", "table", "--terms", "9", "--output", &file_text];
+    let e = err(&again);
+    assert!(matches!(e, CliError::FileExists { .. }));
+    assert!(
+        e.to_string()
+            .ends_with("Loinc.csv exists; pass --force to replace it")
+    );
+    assert_eq!(e.exit_code(), EXIT_FAILURE);
+    assert_eq!(fs::read_to_string(&file).unwrap(), csv, "left unchanged");
+    ok(&[&again[..], &["--force"]].concat());
+    assert!(ok(&["stats", &file_text]).starts_with("terms: 9\n"));
+    ok(&[
+        "fake", "table", "--terms", "7", "--seed", "2", "--output", &file_text, "--force",
+    ]);
     // A file path works as TABLE, as does the directory holding Loinc.csv.
     assert!(ok(&["stats", &file_text]).starts_with("terms: 7\n"));
     assert!(ok(&["stats", &dir.display().to_string()]).starts_with("terms: 7\n"));
@@ -184,6 +211,60 @@ fn fake_release_refuses_a_non_empty_directory() {
 }
 
 #[test]
+fn failed_writes_name_the_path() {
+    let dir = temp_dir("unwritable");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.display().to_string();
+    // A directory cannot be written as a file.
+    let e = err(&["fake", "table", "--output", &path]);
+    assert!(matches!(e, CliError::Io { .. }) && e.source().is_some());
+    assert!(e.to_string().starts_with(&path), "{e}");
+    // Nor can a file be used as a directory, with or without --force.
+    let file = dir.join("file");
+    fs::write(&file, "x").unwrap();
+    let file = file.display().to_string();
+    for args in [
+        &["fake", "release", &file][..],
+        &["fake", "release", &file, "--force"],
+    ] {
+        let e = err(args);
+        assert!(matches!(e, CliError::Io { .. }), "{e:?}");
+        assert!(e.to_string().starts_with(&file), "{e}");
+    }
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn every_error_displays_and_leads_to_its_cause() {
+    let usage = err(&["nope"]);
+    assert!(usage.source().is_none());
+    assert!(!usage.to_string().ends_with('\n'));
+    let failed = err(&["code", "x"]);
+    assert!(failed.source().is_none());
+    let fake = err(&["fake", "codes", "--count", "1000001"]);
+    let cause = fake.source().expect("the generator's error");
+    assert_eq!(cause.to_string(), fake.to_string());
+    let (stdout, stderr, status) = fake.into_parts();
+    assert_eq!((stdout.as_str(), status), ("", EXIT_FAILURE));
+    assert!(stderr.starts_with("error: ") && stderr.ends_with('\n'));
+}
+
+#[test]
+fn suggested_commands_quote_the_directory() {
+    // spec/11 rule 7.
+    assert_eq!(shell_quote("./fake-1"), "./fake-1");
+    assert_eq!(shell_quote("my fake"), "'my fake'");
+    assert_eq!(shell_quote("it's"), r"'it'\''s'");
+    assert_eq!(shell_quote("~"), "'~'");
+    assert_eq!(shell_quote(""), "''");
+    let dir = temp_dir("with space");
+    let path = dir.display().to_string();
+    let out = ok(&["fake", "release", &path, "--terms", "3"]);
+    assert!(out.contains(&format!("  loinc stats '{path}'\n")), "{out}");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn stats_counts_add_up() {
     let (dir, path) = release("stats", "300");
     let out = ok(&["stats", &path]);
@@ -201,6 +282,8 @@ fn stats_counts_add_up() {
     assert_eq!(section("class type"), 300);
     assert_eq!(section("scale"), 300);
     assert!(out.contains("classes: "));
+    assert!(out.contains("\n  1 laboratory "), "{out}");
+    assert!(out.contains("\n  2 clinical "), "{out}");
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -226,6 +309,25 @@ fn lookup_search_and_filter() {
             EXIT_FAILURE
         )
     );
+
+    // spec/11 rule 9: a malformed code is not just an absent one.
+    let (_, stderr, _) = err(&["lookup", &path, "8480-5", "8480-6", "x\ny"]).into_parts();
+    assert_eq!(
+        stderr,
+        "error: not valid: \"8480-5\": LOINC check digit is 5, expected 6; \
+         \"x\\ny\": LOINC code has no '-' before its check digit; \
+         not in the table: 8480-6\n"
+    );
+    // spec/11 rule 6: terms come back as asked for, repeats included.
+    let second = store.iter().nth(1).unwrap().code.to_string();
+    let asked = [&second, &code, &second].map(String::as_str);
+    let tsv = ok(&[&["lookup", &path, "--format", "tsv"][..], &asked].concat());
+    let got: Vec<&str> = tsv
+        .lines()
+        .skip(1)
+        .filter_map(|l| l.split('\t').next())
+        .collect();
+    assert_eq!(got, asked);
 
     let all = ok(&["search", &path, "SYNTHETIC"]);
     assert_eq!(all.lines().count(), 300, "every term is marked");
@@ -286,8 +388,7 @@ fn table_errors_name_the_path() {
     fs::write(&bad, "LOINC_NUM\n").unwrap();
     let e = err(&["stats", &bad.display().to_string()]);
     assert!(
-        e.to_string()
-            .contains("the LOINC table header has no COMPONENT column"),
+        e.to_string().contains("the header has no COMPONENT column"),
         "{e}"
     );
     assert!(e.source().is_some());

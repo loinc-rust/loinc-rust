@@ -19,6 +19,39 @@ The priorities follow the [assessment](index.md). Each checkbox describes a sepa
 - [x] **T7. Measure search when a workload warrants it.** Compare load time, peak resident memory and repeated query latency for code lookup, substring search and exact Part or class filters. Record release, row count, machine, build profile, query mix and result counts. Compare any candidate optimization to the current scan on mid-word matches, mixed case, synonyms, multiword queries, empty input and replacement via `insert`. Ship an index only if it meets the consumer's stated budget and returns identical ordered results. [Store implementation](../../../loinc-core/src/store.rs)
 - [x] **T8. Add answer lists when a caller needs questionnaire bindings.** Specify and test ordered enumerated answers, an externally defined list, and one term with a panel-specific binding. Preserve list ID, answer ID, sequence, link type and context. Test the distinction between a missing input, a valid external list and a dangling link. Reuse T5's reader conventions. [LOINC Answer File](https://loinc.org/kb/accessory-files/answer-file)
 
+## Audit work (2026-12-22)
+
+From the [2026-12-22 audit](../../../docs/audits/2026-12-22.md); F numbers are its findings. The [plan](plan.md#audit-work-2026-12-22) gives the order. A linked "Planned" section holds each rule until its task ships: then move the rule into the numbered list, with a test.
+
+### Before the next release
+
+- [x] **T9. Recover from a CSV syntax error at the end of the record (F1).** Done when a row with a syntax error followed by a multi-line quoted field gives exactly one error, the next real row is read, and text inside the quoted field never comes back as a row. Cover a stray quote, text after a closing quote, and a quote that never closes, through the table reader and one accessory reader. [Spec/05](../../05-loinc-table.md)
+- [x] **T10. Make invalid UTF-8 a row error (F6).** Done when a row with a Latin-1 byte gives an error naming its line and the rows after it are read. Compare load time with [BENCHMARKS.md](../../../BENCHMARKS.md) before and after. [Spec/05](../../05-loinc-table.md)
+- [x] **T11. Reject a repeated header column (F7).** Done when a repeat of any column a reader uses is a header error naming the column, in all five readers, and a repeated unused column is still accepted. Consider moving `table.rs` onto the shared `rows.rs` first, so T10 and T11 are written once. [Spec/05](../../05-loinc-table.md)
+- [x] **T12. Ship the license texts in every crate (F4).** Done when `cargo package --list` shows `LICENSE-MIT` and `LICENSE-APACHE` for all four crates, a test checks it, and a release carries them. [Spec/12](../../12-crates.md)
+- [x] **T13. Do not overwrite a file with `fake table --output` (F5).** Done when an existing file is refused with exit status 1 and left unchanged, and `--force` replaces it. [Spec/11](../../11-cli.md)
+
+### Tooling
+
+- [x] **T14. Make the pre-push hook check what is pushed (F2, F3).** Done when `bin/test-ci-local` shows that a second edit to an already modified file runs the checks again, that pushing a commit other than `HEAD` does not pass unchecked, and that four mirrors still run the checks once. [Local CI rules](../../tests/optimizations/index.md)
+- [x] **T15. Reach 99% line coverage (F8, F10).** Add `--all-features` to `bin/test-coverage` and make it use the pinned rustup toolchain, or say why it cannot. Test the CLI's error display, error sources, and failed writes, the two uncovered `main.rs` paths, and the three `vocabulary.rs` helpers. Done when `make test-coverage` reports at least 99% of lines; the audit measured 97.78%. Do not contrive tests for defensive branches. [Local CI rules](../../tests/optimizations/index.md)
+- [x] **T16. Close the CI gaps (F9).** Run `bin/test-ci-local` and the shell and Markdown checks in CI, test on macOS, and, after T15, fail below 99% line coverage.
+- [x] **T17. Check the release tag against the crate version (F11).** Done when `release.yml` stops before building if the tag is not `v` plus the workspace version. Decide on build provenance attestations and pinning third-party actions by commit. [Spec/homebrew](../../homebrew/index.md)
+
+### Smaller fixes
+
+- [x] **T18. Tidy the CLI's messages (F12-F15).** Escape control characters that `code` echoes, report kind `-` when none can be read, say why `lookup` rejects a malformed code, and quote the path in the commands `fake release` suggests. [Spec/11](../../11-cli.md)
+- [x] **T19. Trim fully specified names and expose error sources (F16, F17).** Done when a part made only of spaces is an `EmptyPart` error, surrounding spaces are trimmed, and `PartsError` and `TableError::Field` return their inner error from `source()`. [Spec/03](../../03-parts.md)
+- [x] **T20. Correct documentation and the publish target (F18, F20-F22).** State the Greek final sigma limit and the fake-code seed limit, or remove them. Fix the crate names and test count in `spec/README.md` and `spec/tests/optimizations/index.md`. Make `make publish-crate` match the maintainer skill. Check the version in `llms.json`. [Spec/06](../../06-store.md) [Spec/10](../../10-fake.md)
+
+- [x] **T24. Second-pass findings (F23-F26).** Every reader has `last_line`, which shows how far a bad row ran; `lookup` order is specified; checksums pin the generated data; and header errors no longer blame the LOINC table. [Spec/05 rule 9](../../05-loinc-table.md) · [Spec/11 rule 6](../../11-cli.md)
+
+### Decisions and measurements
+
+- [ ] **T21. Decide whether `Scale` becomes `#[non_exhaustive]` (F19).** It is a breaking change, so decide before the next breaking release, and consider `Status` and `ClassType` at the same time. [Spec/03 planned](../../03-parts.md#planned)
+- [ ] **T22. Measure a streaming path for one-off CLI queries.** `lookup`, `filter`, and `stats` build search text they never use. Record time and peak memory before and after in [BENCHMARKS.md](../../../BENCHMARKS.md). Keep code order and the duplicate-code error (spec/06 rules 1-2). Ship only if the gain is clear.
+- [ ] **T23. GitHub settings (owner).** Turn on Dependabot alerts and protect `main`.
+
 ## Status (2026-12-08)
 
 Released as loinc-rust 0.2.0 on crates.io (tag `v0.2.0`).
@@ -83,6 +116,19 @@ Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `P
 - Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.4.0 from tag `v0.4.0` (commit `348ff1f`). GitHub, GitLab and Codefloe accepted `main` and the tag. Published the website (`c107188`) and the new Homebrew tap `loinc-rust/homebrew-tap`.
 - `brew install loinc-rust/tap/loinc` has not been run: Homebrew on the release Mac belongs to another account. The formula now installs prebuilt binaries from the `v0.4.0` GitHub release (`release.yml`, spec/homebrew); all four ran or were checked by checksum and file type. `Cargo.lock` is now committed: it had been ignored.
 - `loinc-random` 0.3.2 stays on crates.io.
+
+## Status (2026-12-23, unreleased)
+
+Did T9 to T20 and T24. T21 (`Scale` and `#[non_exhaustive]`), T22 (streaming one-off queries), and T23 (GitHub settings) are open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
+
+For the release notes, what callers and users may notice:
+
+- Readers: a bad record is skipped to its end, not to the end of its line. Bytes that are not UTF-8 are a row error (`CsvError::InvalidUtf8`), not the end of reading. A header that repeats a column the reader uses is an error (`TableError::DuplicateColumn`). Header errors say "the header has no X column", without naming the LOINC table.
+- `Parts::parse_fully_specified_name` trims each part.
+- Search matches every form of the Greek sigma.
+- `source()` now returns the inner error for `TableError::Field`, `FieldError`, and `PartsError`.
+- `loinc fake table --output` needs `--force` to replace a file. `loinc code` reports kind `-` where it used to guess `term`, and escapes control characters. `loinc lookup` says why a code is not valid.
+- `loinc-fake` and `loinc-cli` contain their license texts. Generated data is unchanged.
 
 ## Pending
 

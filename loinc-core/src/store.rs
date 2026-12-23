@@ -14,6 +14,17 @@ struct Entry {
     haystack: String,
 }
 
+/// Lower-case `text` for search. A final sigma becomes a plain one, so that
+/// a match does not depend on where in a word the letter stood (spec/06
+/// rule 3).
+fn fold_case(text: &str) -> String {
+    if text.is_ascii() {
+        text.to_ascii_lowercase()
+    } else {
+        text.to_lowercase().replace('ς', "σ")
+    }
+}
+
 impl Entry {
     fn new(term: LoincTerm) -> Self {
         let mut haystack = term.code.to_string();
@@ -30,7 +41,7 @@ impl Entry {
             .chain(term.related_names.iter().map(String::as_str))
         {
             haystack.push('\n');
-            haystack.push_str(&name.to_lowercase());
+            haystack.push_str(&fold_case(name));
         }
         Self { term, haystack }
     }
@@ -126,7 +137,7 @@ impl LoincStore {
     /// An empty query matches nothing.
     #[must_use]
     pub fn search(&self, query: &str) -> Vec<&LoincTerm> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let words: Vec<String> = query.split_whitespace().map(fold_case).collect();
         if words.is_empty() {
             return Vec::new();
         }
@@ -210,7 +221,7 @@ impl<'a> SearchIndex<'a> {
     /// (code) order (spec/06 rules 3 and 6).
     #[must_use]
     pub fn search(&self, query: &str) -> Vec<&'a LoincTerm> {
-        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        let words: Vec<String> = query.split_whitespace().map(fold_case).collect();
         if words.is_empty() {
             return Vec::new();
         }

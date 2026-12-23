@@ -40,6 +40,7 @@ fn cause(error: &TableError) -> String {
         TableError::Csv(CsvError::StrayQuote { .. }) => "stray quote".into(),
         TableError::Csv(CsvError::TextAfterQuote { .. }) => "text after quote".into(),
         TableError::Csv(CsvError::UnterminatedQuote { .. }) => "unterminated quote".into(),
+        TableError::Csv(CsvError::InvalidUtf8 { .. }) => "invalid UTF-8".into(),
         _ => error.to_string(),
     }
 }
@@ -49,7 +50,11 @@ fn check_table(mut input: impl BufRead + Seek, mut out: impl Write) -> Result<()
     let mut errors = BTreeMap::<String, usize>::new();
     let mut successes = 0_usize;
     let mut failures = 0_usize;
-    for row in LoincTableReader::new(&mut input)? {
+    // Lines after the first of each bad row: more than a few suggest a quote
+    // that was never closed and took good rows with it (spec/05 rule 9).
+    let mut taken_in = 0_usize;
+    let mut reader = LoincTableReader::new(&mut input)?;
+    while let Some(row) = reader.next() {
         match row {
             Ok(term) => {
                 successes = successes.checked_add(1).ok_or("row count overflow")?;
@@ -60,6 +65,11 @@ fn check_table(mut input: impl BufRead + Seek, mut out: impl Write) -> Result<()
                     writeln!(out, "first error: {error}")?;
                 }
                 failures = failures.checked_add(1).ok_or("error count overflow")?;
+                let extra = reader
+                    .last_line()
+                    .checked_sub(reader.line())
+                    .ok_or("a row ended before it started")?;
+                taken_in = taken_in.checked_add(extra).ok_or("line count overflow")?;
                 let count = errors.entry(cause(&error)).or_default();
                 *count = count.checked_add(1).ok_or("error count overflow")?;
             }
@@ -75,6 +85,9 @@ fn check_table(mut input: impl BufRead + Seek, mut out: impl Write) -> Result<()
     )?;
     for (reason, count) in errors {
         writeln!(out, "{reason}: {count}")?;
+    }
+    if taken_in != 0 {
+        writeln!(out, "further lines inside bad rows: {taken_in}")?;
     }
 
     // The store stops at the first bad row or duplicate (spec/06 rule 2).
@@ -261,6 +274,17 @@ mod tests {
     }
 
     #[test]
+    fn counts_the_lines_an_unclosed_quote_took_in() {
+        // spec/05 rule 9
+        let table = format!("{HEADER}8480-6,\"A\n8462-4{ROW}718-7{ROW}");
+        let mut report = Vec::new();
+        check_table(Cursor::new(table), &mut report).unwrap_err();
+        let text = String::from_utf8(report).unwrap();
+        assert!(text.contains("rows=1 successful=0 errors=1"));
+        assert!(text.contains("further lines inside bad rows: 2"));
+    }
+
+    #[test]
     fn missing_optional_columns_are_reported_but_allowed() {
         // spec/07 rule 3
         let mut report = Vec::new();
@@ -326,9 +350,10 @@ mod tests {
         assert_eq!(cause(&parse_err("8480-6,A\"B\n")), "stray quote");
         assert_eq!(cause(&parse_err("\"8480-6\"x\n")), "text after quote");
         assert_eq!(cause(&parse_err("\"8480-6\n")), "unterminated quote");
+        assert_eq!(cause(&TableError::MissingHeader), "there is no header row");
         assert_eq!(
-            cause(&TableError::MissingHeader),
-            "the LOINC table has no header row"
+            cause(&TableError::Csv(CsvError::InvalidUtf8 { line: 2 })),
+            "invalid UTF-8"
         );
     }
 

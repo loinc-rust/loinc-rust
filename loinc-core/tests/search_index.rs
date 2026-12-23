@@ -104,3 +104,15 @@ fn an_index_built_after_a_replacement_sees_it() {
     assert_eq!(same(&store, "fasting"), ["2345-7"]);
     assert!(same(&store, "plasma mass").is_empty());
 }
+
+#[test]
+fn a_final_sigma_matches_any_sigma() {
+    // spec/06 rule 3. Greek writes a sigma at the end of a word as `ς`.
+    let table = format!(
+        "{TABLE}8867-4,Placeholder,Prid,Pt,XXX,Nom,,CHEM,1,ACTIVE,\u{39f}\u{3a1}\u{39f}\u{3a3} Placeholder,,\n"
+    );
+    let store = LoincStore::from_reader(table.as_bytes()).unwrap();
+    for query in ["\u{3a3}", "\u{3c3}", "\u{3c2}", "ορος", "ΟΡΟΣ", "οροσ"] {
+        assert_eq!(same(&store, query), ["8867-4"], "{query}");
+    }
+}

@@ -218,19 +218,101 @@ fn blank_lines_before_header_and_quoted_empty_record() {
 fn header_errors() {
     let missing_header = LoincTableReader::new(&b""[..]).unwrap_err();
     assert!(matches!(missing_header, TableError::MissingHeader));
-    assert_eq!(
-        missing_header.to_string(),
-        "the LOINC table has no header row"
-    );
+    assert_eq!(missing_header.to_string(), "there is no header row");
     assert!(std::error::Error::source(&missing_header).is_none());
     match LoincTableReader::new(&b"LOINC_NUM,COMPONENT\n"[..]) {
         Err(e @ TableError::MissingColumn { name: "PROPERTY" }) => {
-            assert_eq!(
-                e.to_string(),
-                "the LOINC table header has no PROPERTY column"
-            );
+            assert_eq!(e.to_string(), "the header has no PROPERTY column");
         }
         other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_repeated_header_column_is_an_error_only_if_it_is_used() {
+    // spec/05 rule 4.
+    for (column, extra) in [
+        ("COMPONENT", " COMPONENT "),
+        ("SHORTNAME", "SHORTNAME,SHORTNAME"),
+    ] {
+        let text = HEADER.replace('\n', &format!(",{extra}\n"));
+        let err = LoincTableReader::new(text.as_bytes()).unwrap_err();
+        assert!(matches!(err, TableError::DuplicateColumn { name } if name == column));
+        assert_eq!(
+            err.to_string(),
+            format!("the header has more than one {column} column")
+        );
+    }
+    let text = HEADER.replace('\n', ",Other,Other\n");
+    assert!(LoincTableReader::new(text.as_bytes()).is_ok());
+}
+
+#[test]
+fn a_bad_row_never_yields_text_from_inside_a_field_as_a_term() {
+    // spec/05 rule 8.
+    let good = "8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n";
+    let text = format!("{HEADER}718-7,a\"b,\"x\n2345-7,a,b,c,d,Qn,,X,2,ACTIVE,n\n\",z\n{good}");
+    let results: Vec<_> = LoincTableReader::new(text.as_bytes()).unwrap().collect();
+    assert_eq!(results.len(), 2, "one error, then the next row");
+    assert_eq!(
+        results[0].as_ref().unwrap_err().to_string(),
+        "line 2: '\"' inside an unquoted field"
+    );
+    assert_eq!(results[1].as_ref().unwrap().code.to_string(), "8480-6");
+}
+
+#[test]
+fn invalid_utf8_is_a_row_error_with_a_line() {
+    // spec/05 rule 8.
+    let mut bytes = format!("{HEADER}718-7,caf").into_bytes();
+    bytes.extend_from_slice(b"\xe9,b,c,d,Qn,,X,2,ACTIVE,n\n");
+    bytes.extend_from_slice(b"8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n");
+    let mut reader = LoincTableReader::new(bytes.as_slice()).unwrap();
+    let err = reader.next().unwrap().unwrap_err();
+    assert_eq!(err.to_string(), "line 2: not valid UTF-8");
+    assert_eq!(reader.line(), 2);
+    assert_eq!(reader.next().unwrap().unwrap().code.to_string(), "8480-6");
+    assert!(reader.next().is_none());
+}
+
+#[test]
+fn last_line_shows_the_rows_an_unclosed_quote_took_in() {
+    // spec/05 rule 9.
+    let good = "8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n";
+    let text = format!("{HEADER}718-7,\"a,b,c,d,Qn,,X,2,ACTIVE,n\n{good}{good}");
+    let mut reader = LoincTableReader::new(text.as_bytes()).unwrap();
+    assert_eq!((reader.line(), reader.last_line()), (1, 1));
+    let err = reader.next().unwrap().unwrap_err();
+    assert_eq!(err.to_string(), "line 2: quoted field is never closed");
+    assert_eq!((reader.line(), reader.last_line()), (2, 4));
+    assert!(reader.next().is_none());
+}
+
+#[test]
+fn field_errors_lead_to_their_cause() {
+    use std::error::Error;
+    let cause = |row: &str| {
+        let err = first_error(row);
+        let field = err.source().expect("a field error");
+        field.source().map(ToString::to_string)
+    };
+    assert_eq!(
+        cause("8480-5,a,b,c,d,Qn,,X,2,ACTIVE,n\n").as_deref(),
+        Some("LOINC check digit is 5, expected 6")
+    );
+    assert_eq!(
+        cause("8480-6,a,b,c,d,Quantity,,X,2,ACTIVE,n\n").as_deref(),
+        Some("unknown scale \"Quantity\"")
+    );
+    assert_eq!(cause("8480-6,,b,c,d,Qn,,X,2,ACTIVE,n\n"), None);
+}
+
+#[test]
+fn the_license_texts_are_in_the_crate() {
+    // spec/12 rule 5.
+    for file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+        assert!(path.is_file(), "{file}");
     }
 }
 

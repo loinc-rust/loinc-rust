@@ -702,6 +702,44 @@ mod tests {
     }
 
     #[test]
+    fn method_percent_100_gives_every_term_a_method() {
+        let all = release(&FakeOptions::new().with_terms(300).with_method_percent(100));
+        assert!(all.terms.iter().all(|t| t.parts.method.is_some()));
+        assert!(
+            all.terms
+                .iter()
+                .all(|t| t.related_names.contains(t.parts.method.as_ref().unwrap())),
+            "the method is a synonym"
+        );
+    }
+
+    #[test]
+    fn a_bound_list_has_the_kind_of_answer_its_term_needs() {
+        // spec/10 rule 7.
+        let r = release(&FakeOptions::new().with_terms(1_000).with_answer_lists(12));
+        let mut kinds = Vec::new();
+        for link in &r.answer_links {
+            let term = r.terms.iter().find(|t| t.code == link.term).unwrap();
+            let list = r.answer_lists.iter().find(|l| l.code == link.list).unwrap();
+            let set = ANSWER_SETS
+                .iter()
+                .find(|s| s.answers.iter().eq(list.answers.iter().map(|a| &a.text)))
+                .unwrap();
+            let fits = GROUPS
+                .iter()
+                .filter(|g| g.class == term.class)
+                .filter(|g| g.components.contains(&term.parts.component.as_str()))
+                .flat_map(|g| g.measures)
+                .any(|m| m.property == term.parts.property && m.answers == set.kind);
+            assert!(fits, "{} is bound to {}", term.long_common_name, list.name);
+            if !kinds.contains(&set.kind) {
+                kinds.push(set.kind);
+            }
+        }
+        assert_eq!(kinds.len(), 3, "presence, severity, and frequency");
+    }
+
+    #[test]
     fn answer_lists_fit_ordinal_terms_only() {
         // spec/10 rule 7.
         let r = release(&FakeOptions::new().with_terms(400).with_answer_lists(13));

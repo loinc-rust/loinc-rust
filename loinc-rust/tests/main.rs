@@ -51,3 +51,12 @@ fn features_add_workspace_crates_only() {
     assert_eq!(dependencies, ["loinc-cli", "loinc-core", "loinc-fake"]);
     assert!(table("\n[features]\n").contains(&"default = []"));
 }
+
+#[test]
+fn the_license_texts_are_in_the_crate() {
+    // spec/12 rule 5.
+    for file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+        assert!(path.is_file(), "{file}");
+    }
+}

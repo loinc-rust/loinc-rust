@@ -87,3 +87,61 @@ fn dependencies_are_workspace_crates_only() {
     assert_eq!(dependencies, ["loinc-core.workspace = true"]);
     assert!(!manifest.contains("[dev-dependencies]"));
 }
+
+#[test]
+fn the_license_texts_are_in_the_crate() {
+    // spec/12 rule 5.
+    for file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+        assert!(path.is_file(), "{file}");
+    }
+}
+
+/// 64-bit FNV-1a: enough to notice a change, with no dependency.
+fn checksum(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+#[test]
+fn generated_output_never_changes() {
+    // spec/10 rule 1: the same options give the same output in every
+    // release. If this fails, either undo the change or make it a
+    // deliberate one: record it in the release notes, then update these.
+    let options = FakeOptions::new()
+        .with_seed(7)
+        .with_terms(500)
+        .with_answer_lists(12);
+    let release = generate(&options).unwrap();
+    let codes: Vec<String> = loinc_fake::prefixed_codes(7, CodePrefix::Group, 100)
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let sums = [
+        ("Loinc.csv", checksum(&release.loinc_table_csv())),
+        ("Part.csv", checksum(&release.part_csv())),
+        (
+            "LoincPartLink_Primary.csv",
+            checksum(&release.part_link_csv()),
+        ),
+        ("AnswerList.csv", checksum(&release.answer_list_csv())),
+        (
+            "LoincAnswerListLink.csv",
+            checksum(&release.answer_link_csv()),
+        ),
+        ("LG codes", checksum(&codes.join("\n"))),
+    ];
+    assert_eq!(
+        sums,
+        [
+            ("Loinc.csv", 4_238_015_726_689_120_491),
+            ("Part.csv", 14_561_214_247_974_511_048),
+            ("LoincPartLink_Primary.csv", 2_571_669_654_961_586_152),
+            ("AnswerList.csv", 2_366_244_381_298_415_399),
+            ("LoincAnswerListLink.csv", 8_457_112_844_360_269_186),
+            ("LG codes", 17_108_400_145_576_935_172),
+        ]
+    );
+}

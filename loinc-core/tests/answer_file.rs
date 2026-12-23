@@ -401,3 +401,16 @@ fn lists_lookup_by_str_and_numeric_order() {
     let codes: Vec<String> = index.lists().map(|l| l.code.to_string()).collect();
     assert_eq!(codes, ["LL360-9", "LL1000-0", "LL2000-8"]);
 }
+
+#[test]
+fn last_line_is_the_end_of_a_row() {
+    // spec/05 rule 9, through spec/09 rule 1.
+    let lists = "AnswerListId,AnswerListName,ExtDefinedYN\nLL360-9,\"two\nlines\",N\n";
+    let mut reader = AnswerListReader::new(lists.as_bytes()).unwrap();
+    assert_eq!(reader.next().unwrap().unwrap().list_name, "two\nlines");
+    assert_eq!((reader.line(), reader.last_line()), (2, 3));
+    let links = "LoincNumber,AnswerListId,AnswerListLinkType\n8480-6,LL360-9,\"two\nlines\"\n";
+    let mut reader = AnswerListLinkReader::new(links.as_bytes()).unwrap();
+    assert!(reader.next().unwrap().is_ok());
+    assert_eq!((reader.line(), reader.last_line()), (2, 3));
+}

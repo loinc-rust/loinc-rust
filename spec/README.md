@@ -1,7 +1,9 @@
 # spec
 
-Project-local rules for the `loinc-rust`, `loinc-fake`, and `loinc-cli` crates. Code and doc comments cite them as
-`spec/NN rule M`. When behavior changes, change the spec first.
+Project-local rules for the `loinc-rust`, `loinc-core`, `loinc-fake`, and `loinc-cli` crates. Code and doc comments cite them as
+`spec/NN rule M`. When behavior changes, change the spec first. Numbered rules
+describe what the code does now; a "Planned" section holds rules that are not
+implemented yet, each with its task.
 
 Sources: the LOINC Users' Guide and the LOINC table file format, both from
 <https://loinc.org>.

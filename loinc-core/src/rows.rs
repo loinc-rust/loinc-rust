@@ -1,4 +1,4 @@
-//! Row reading shared by the accessory-file readers (spec/07, spec/09):
+//! Row reading shared by every table reader (spec/05, spec/07, spec/09):
 //! columns found by header name, blank lines skipped, values trimmed, and
 //! each bad row its own error naming its line and column.
 
@@ -7,7 +7,7 @@ use crate::prefixed::{CodePrefix, PrefixedCode};
 use crate::table::{FieldError, TableError};
 use std::io::BufRead;
 
-/// Header positions and row decoding shared by the accessory-file readers.
+/// Header positions and row decoding shared by every table reader.
 #[derive(Debug)]
 pub(crate) struct Rows<R> {
     csv: CsvReader<R>,
@@ -20,7 +20,8 @@ pub(crate) struct Rows<R> {
 }
 
 impl<R: BufRead> Rows<R> {
-    /// Read the header and find each column by name (spec/07 rule 2).
+    /// Read the header and find each column by name (spec/05 rule 4, spec/07
+    /// rule 2).
     pub(crate) fn new(
         reader: R,
         required_names: &'static [&'static str],
@@ -28,12 +29,26 @@ impl<R: BufRead> Rows<R> {
     ) -> Result<Self, TableError> {
         let mut csv = CsvReader::new(reader);
         let header = csv.next().ok_or(TableError::MissingHeader)??;
-        let position = |name: &str| header.fields.iter().position(|h| h.trim() == name);
+        let position = |name: &'static str| {
+            let mut found = header
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, h)| h.trim() == name)
+                .map(|(i, _)| i);
+            match (found.next(), found.next()) {
+                (_, Some(_)) => Err(TableError::DuplicateColumn { name }),
+                (first, None) => Ok(first),
+            }
+        };
         let required = required_names
             .iter()
-            .map(|&name| position(name).ok_or(TableError::MissingColumn { name }))
+            .map(|&name| position(name)?.ok_or(TableError::MissingColumn { name }))
             .collect::<Result<Vec<usize>, TableError>>()?;
-        let optional = optional_names.iter().map(|name| position(name)).collect();
+        let optional = optional_names
+            .iter()
+            .map(|&name| position(name))
+            .collect::<Result<Vec<Option<usize>>, TableError>>()?;
         Ok(Self {
             csv,
             required_names,
@@ -75,17 +90,21 @@ impl<R: BufRead> Rows<R> {
         }
     }
 
+    /// A required column's trimmed value, possibly empty (spec/05 rule 6).
+    pub(crate) fn raw<'a>(&self, record: &'a CsvRecord, index: usize) -> &'a str {
+        self.required
+            .get(index)
+            .and_then(|&i| record.fields.get(i))
+            .map_or("", |s| s.trim())
+    }
+
     /// A required column's trimmed value; empty is an error.
     pub(crate) fn required<'a>(
         &self,
         record: &'a CsvRecord,
         index: usize,
     ) -> Result<&'a str, TableError> {
-        let value = self
-            .required
-            .get(index)
-            .and_then(|&i| record.fields.get(i))
-            .map_or("", |s| s.trim());
+        let value = self.raw(record, index);
         if value.is_empty() {
             Err(self.error(record, index, FieldError::Empty))
         } else {
@@ -108,6 +127,11 @@ impl<R: BufRead> Rows<R> {
     /// The line on which the most recently read row started.
     pub(crate) const fn line(&self) -> usize {
         self.line
+    }
+
+    /// The last physical line read (spec/05 rule 9).
+    pub(crate) const fn last_line(&self) -> usize {
+        self.csv.last_line()
     }
 
     /// An optional column's error, naming that column.

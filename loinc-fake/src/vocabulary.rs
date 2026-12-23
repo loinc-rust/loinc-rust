@@ -441,6 +441,25 @@ mod tests {
     }
 
     #[test]
+    fn measure_shorthands() {
+        let mass = qn("MCnc", "Mass/volume", "Pt", "mg/dL");
+        assert_eq!(
+            (mass.phrase, mass.units),
+            (Some("Mass/volume"), Some("mg/dL"))
+        );
+        assert_eq!(
+            (mass.scale, mass.answers),
+            (Scale::Quantitative, AnswerKind::None)
+        );
+        let weight = vital("Mass", "kg");
+        assert_eq!((weight.phrase, weight.time), (None, "Pt"));
+        assert_eq!(weight.answers, AnswerKind::None);
+        let pain = finding(AnswerKind::Severity);
+        assert_eq!((pain.property, pain.scale), ("Find", Scale::Ordinal));
+        assert_eq!((pain.units, pain.answers), (None, AnswerKind::Severity));
+    }
+
+    #[test]
     fn phrases() {
         assert_eq!(system_short("Ser/Plas"), "SerPl");
         assert_eq!(system_short("Bld"), "Bld");

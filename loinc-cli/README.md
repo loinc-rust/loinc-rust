@@ -54,7 +54,7 @@ loinc filter ./fake --class CHEM --status active
 | `filter <TABLE> [--component V] [--property V] [--time V] [--system V] [--scale V] [--method V] [--class V] [--status S]` | terms by value, ignoring case |
 | `stats <TABLE>` | counts by status, class type, scale, and class |
 | `fake codes [--count N] [--prefix LP] [--seed S]` | fictional codes, one per line |
-| `fake table [--terms N] [--output FILE]` | a fictional `Loinc.csv` |
+| `fake table [--terms N] [--output FILE] [--force]` | a fictional `Loinc.csv` |
 | `fake release <DIR> [--terms N] [--answer-lists N] [--force]` | a fictional release directory |
 
 `lookup`, `search`, and `filter` take `--format text|tsv|json` and

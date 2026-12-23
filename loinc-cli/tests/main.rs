@@ -47,6 +47,37 @@ fn usage_errors_exit_two() {
     assert_eq!(bare.status.code(), Some(2));
 }
 
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_utf8_is_a_usage_error() {
+    use std::os::unix::ffi::OsStrExt;
+    let out = Command::new(env!("CARGO_BIN_EXE_loinc"))
+        .arg("code")
+        .arg(std::ffi::OsStr::from_bytes(b"8480-\xff"))
+        .output()
+        .expect("the loinc binary runs");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert_eq!(text(&out.stderr), "error: argument 2 is not valid UTF-8\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_write_exits_one() {
+    // spec/11 rule 4: every write to /dev/full fails as a full disk does.
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("/dev/full");
+    let out = Command::new(env!("CARGO_BIN_EXE_loinc"))
+        .args(["check-digit", "8480"])
+        .stdout(full)
+        .output()
+        .expect("the loinc binary runs");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).starts_with("error: cannot write the output: "));
+}
+
 #[test]
 fn help_exits_zero() {
     let out = loinc(&["--help"]);
@@ -81,6 +112,15 @@ fn dependencies_are_clap_and_workspace_crates_only() {
     );
 }
 
+#[test]
+fn the_license_texts_are_in_the_crate() {
+    // spec/12 rule 5.
+    for file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+        assert!(path.is_file(), "{file}");
+    }
+}
+
 /// A file elsewhere in the repository; absent from the published crate.
 fn repository_file(path: &str) -> Option<String> {
     std::fs::read_to_string(format!("{}/../{path}", env!("CARGO_MANIFEST_DIR"))).ok()
@@ -104,6 +144,9 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
         assert!(formula.contains(&format!("-{target}.tar.gz\"")), "{target}");
         assert!(workflow.contains(&format!("target: {target} ")), "{target}");
     }
+    // Rule 2: a wrong tag stops the release before anything is built.
+    assert!(workflow.contains("needs: version"));
+    assert!(workflow.contains(r#"if [ "$TAG" != "v$version" ]"#));
     let digests: Vec<&str> = formula
         .lines()
         .filter_map(|line| line.trim().strip_prefix("sha256 \""))

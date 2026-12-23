@@ -12,7 +12,7 @@
 //! | `filter <TABLE> [--component V] [--system V] ...` | terms by axis, class, status | yes |
 //! | `stats <TABLE>` | counts by status, class type, scale, class | yes |
 //! | `fake codes [--count N] [--prefix LP]` | fictional codes | no |
-//! | `fake table [--terms N] [--output FILE]` | a fictional `Loinc.csv` | no |
+//! | `fake table [--terms N] [--output FILE] [--force]` | a fictional `Loinc.csv` | no |
 //! | `fake release <DIR> [--terms N]` | a fictional release directory | no |
 //!
 //! `TABLE` is a `Loinc.csv` file, or a release directory holding
@@ -128,6 +128,11 @@ pub enum CliError {
         /// The directory.
         path: PathBuf,
     },
+    /// `fake table --output` refused to replace a file.
+    FileExists {
+        /// The file.
+        path: PathBuf,
+    },
     /// Fictional data could not be generated (spec/10 rule 3).
     Fake(FakeError),
 }
@@ -180,6 +185,9 @@ impl fmt::Display for CliError {
                 "{} is not empty; pass --force to write into it anyway",
                 path.display()
             ),
+            Self::FileExists { path } => {
+                write!(f, "{} exists; pass --force to replace it", path.display())
+            }
             Self::Fake(e) => e.fmt(f),
         }
     }
@@ -242,7 +250,9 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         Some(("stats", m)) => cmd_stats(&table(m)),
         Some(("fake", m)) => match m.subcommand() {
             Some(("codes", r)) => cmd_fake_codes(count(r), prefix(r), seed(r)),
-            Some(("table", r)) => cmd_fake_table(&fake_options(r), output(r).as_deref()),
+            Some(("table", r)) => {
+                cmd_fake_table(&fake_options(r), output(r).as_deref(), r.get_flag("force"))
+            }
             Some(("release", r)) => cmd_fake_release(
                 &fake_options(r),
                 &PathBuf::from(text(r, "dir")),
@@ -421,7 +431,8 @@ fn fake_command() -> Command {
                         .short('o')
                         .value_name("FILE")
                         .help("Write to FILE instead of stdout"),
-                ),
+                )
+                .arg(force_arg().help("Replace FILE if it exists")),
         )
         .subcommand(
             Command::new("release")
@@ -441,12 +452,7 @@ fn fake_command() -> Command {
                         .default_value("8")
                         .help("How many answer lists to make and bind to ordinal terms"),
                 )
-                .arg(
-                    Arg::new("force")
-                        .long("force")
-                        .action(ArgAction::SetTrue)
-                        .help("Write even if DIR is not empty, replacing release files"),
-                ),
+                .arg(force_arg().help("Write even if DIR is not empty, replacing release files")),
         )
 }
 
@@ -482,6 +488,10 @@ fn prefix_arg() -> Arg {
         .value_name("PREFIX")
         .value_parser(CodePrefix::ALL.map(CodePrefix::as_str))
         .ignore_case(true)
+}
+
+fn force_arg() -> Arg {
+    Arg::new("force").long("force").action(ArgAction::SetTrue)
 }
 
 fn seed_arg() -> Arg {
@@ -612,7 +622,7 @@ fn cmd_code(codes: &[String]) -> Result<String, CliError> {
     let mut invalid = 0_usize;
     for code in codes {
         let (kind, result, ok) = check_code(code);
-        let _ = writeln!(report, "{code}\t{kind}\t{result}");
+        let _ = writeln!(report, "{}\t{kind}\t{result}", escape_control(code));
         if !ok {
             invalid = invalid.checked_add(1).unwrap_or(invalid);
         }
@@ -635,6 +645,20 @@ fn cmd_code(codes: &[String]) -> Result<String, CliError> {
             ),
         })
     }
+}
+
+/// `text` with tabs, line breaks, and other control characters escaped, so
+/// that it cannot break a line of output (spec/11 rule 5).
+fn escape_control(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// The kind of a code and whether it is valid, as `(kind, result, ok)`.
@@ -665,7 +689,12 @@ fn check_code(code: &str) -> (&'static str, String, bool) {
             true,
         ),
         Ok(_) => ("term", "valid".to_owned(), true),
-        Err(e) => ("term", format!("invalid: {e}"), false),
+        Err(e) => {
+            // Only a digit shows that a term code was meant (spec/11 rule 5).
+            let term = code.starts_with(|c: char| c.is_ascii_digit());
+            let kind = if term { "term" } else { "-" };
+            (kind, format!("invalid: {e}"), false)
+        }
     }
 }
 
@@ -733,24 +762,37 @@ fn load(path: &Path) -> Result<LoincStore, CliError> {
     LoincStore::from_reader(BufReader::new(file)).map_err(|source| CliError::Table { path, source })
 }
 
-/// `loinc lookup`: the terms found, then an error naming any that were not.
+/// `loinc lookup`: the terms found, in the order asked for, then an error
+/// naming the codes that are not valid and those not in the table (spec/11
+/// rules 6 and 9).
 fn cmd_lookup(path: &Path, codes: &[String], format: Format) -> Result<String, CliError> {
     let store = load(path)?;
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    for code in codes {
-        match store.get_str(code) {
-            Some(term) => found.push(term),
-            None => missing.push(code.as_str()),
+    let mut invalid = Vec::new();
+    for text in codes {
+        match LoincCode::parse_published(text) {
+            Ok(code) => match store.get(code) {
+                Some(term) => found.push(term),
+                None => missing.push(text.as_str()),
+            },
+            Err(e) => invalid.push(format!("{text:?}: {e}")),
         }
     }
     let report = render(&found, format, true);
-    if missing.is_empty() {
+    let mut problems = Vec::new();
+    if !invalid.is_empty() {
+        problems.push(format!("not valid: {}", invalid.join("; ")));
+    }
+    if !missing.is_empty() {
+        problems.push(format!("not in the table: {}", missing.join(", ")));
+    }
+    if problems.is_empty() {
         Ok(report)
     } else {
         Err(CliError::Failed {
             report,
-            message: format!("not in the table: {}", missing.join(", ")),
+            message: problems.join("; "),
         })
     }
 }
@@ -899,7 +941,18 @@ fn cmd_fake_codes(count: usize, prefix: Option<CodePrefix>, seed: u64) -> Result
 }
 
 /// `loinc fake table`: the CSV itself, or a summary when it went to a file.
-fn cmd_fake_table(options: &FakeOptions, output: Option<&Path>) -> Result<String, CliError> {
+/// It refuses to replace a file without `--force` (spec/11 rule 7).
+fn cmd_fake_table(
+    options: &FakeOptions,
+    output: Option<&Path>,
+    force: bool,
+) -> Result<String, CliError> {
+    // A device such as /dev/stdout is not a file to protect.
+    if let Some(path) = output.filter(|path| !force && path.is_file()) {
+        return Err(CliError::FileExists {
+            path: path.to_path_buf(),
+        });
+    }
     let csv = generate(options)?.loinc_table_csv();
     let Some(path) = output else {
         return Ok(csv);
@@ -947,9 +1000,19 @@ fn cmd_fake_release(options: &FakeOptions, dir: &Path, force: bool) -> Result<St
     let _ = writeln!(
         out,
         "try:\n  loinc stats {0}\n  loinc search {0} glucose",
-        dir.display()
+        shell_quote(&dir.display().to_string())
     );
     Ok(out)
+}
+
+/// `text` as one POSIX shell word, quoted only when it needs to be.
+fn shell_quote(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+,:@%=".contains(c);
+    if !text.is_empty() && text.chars().all(plain) {
+        text.to_owned()
+    } else {
+        format!("'{}'", text.replace('\'', r"'\''"))
+    }
 }
 
 // ---------------------------------------------------------------------------

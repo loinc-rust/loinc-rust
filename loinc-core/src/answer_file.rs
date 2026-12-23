@@ -95,7 +95,8 @@ impl<R: BufRead> AnswerListReader<R> {
     ///
     /// [`TableError::MissingHeader`] for empty input,
     /// [`TableError::MissingColumn`] for a header without a required
-    /// column, or a CSV error in the header itself.
+    /// column, [`TableError::DuplicateColumn`] for one that repeats a column
+    /// this reader uses, or a CSV error in the header itself.
     pub fn new(reader: R) -> Result<Self, TableError> {
         Ok(Self {
             rows: Rows::new(
@@ -110,6 +111,12 @@ impl<R: BufRead> AnswerListReader<R> {
     #[must_use]
     pub const fn line(&self) -> usize {
         self.rows.line()
+    }
+
+    /// The line on which the most recently read row ended (spec/05 rule 9).
+    #[must_use]
+    pub const fn last_line(&self) -> usize {
+        self.rows.last_line()
     }
 }
 
@@ -190,6 +197,12 @@ impl<R: BufRead> AnswerListLinkReader<R> {
     #[must_use]
     pub const fn line(&self) -> usize {
         self.rows.line()
+    }
+
+    /// The line on which the most recently read row ended (spec/05 rule 9).
+    #[must_use]
+    pub const fn last_line(&self) -> usize {
+        self.rows.last_line()
     }
 }
 

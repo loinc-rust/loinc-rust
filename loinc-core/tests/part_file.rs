@@ -243,3 +243,37 @@ fn missing_link_column_is_an_error() {
         Err(TableError::MissingHeader)
     ));
 }
+
+#[test]
+fn accessory_files_follow_the_table_rules_for_bad_input() {
+    // spec/07 rule 1: spec/05 rules 4, 8, and 9 hold here too.
+    let repeated = "PartNumber,PartTypeName,PartName,Status,PartName\n";
+    assert!(matches!(
+        PartReader::new(repeated.as_bytes()),
+        Err(TableError::DuplicateColumn { name: "PartName" })
+    ));
+    let mut text = b"PartNumber,PartTypeName,PartName,Status\nLP14635-4,a\"b,\"x\n\
+        LP14635-4,COMPONENT,Fake,ACTIVE\n\",z\n"
+        .to_vec();
+    text.extend_from_slice(b"LP14635-4,COMPONENT,\xe9,ACTIVE\n");
+    text.extend_from_slice(b"LP14635-4,COMPONENT,Glucose,ACTIVE\n");
+    let mut reader = PartReader::new(text.as_slice()).unwrap();
+    let mut seen = Vec::new();
+    while let Some(row) = reader.next() {
+        let row = row.map_or_else(|e| e.to_string(), |p| p.name);
+        seen.push((row, reader.line(), reader.last_line()));
+    }
+    assert_eq!(
+        seen,
+        [
+            ("line 2: '\"' inside an unquoted field".to_owned(), 2, 4),
+            ("line 5: not valid UTF-8".to_owned(), 5, 5),
+            ("Glucose".to_owned(), 6, 6),
+        ]
+    );
+    let links = "LoincNumber,PartNumber,PartTypeName,LinkTypeName,Property\n\
+                 8480-6,LP14635-4,COMPONENT,Primary,\"two\nlines\"\n";
+    let mut reader = PartLinkReader::new(links.as_bytes()).unwrap();
+    assert!(reader.next().unwrap().is_ok());
+    assert_eq!((reader.line(), reader.last_line()), (2, 3));
+}
