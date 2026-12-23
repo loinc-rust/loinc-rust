@@ -36,5 +36,5 @@ Rust workspace for LOINC® tooling, plus the project website.
 3. No `unsafe`: `#![forbid(unsafe_code)]` at every crate root.
 4. Strict clippy lints (workspace `Cargo.toml`): checked arithmetic, no `as`, no panics or unwraps outside tests.
 5. Never commit LOINC release files (`Loinc.csv` and the rest). Tests use a few hand-typed rows carrying the LOINC copyright notice.
-6. Public error enums are `#[non_exhaustive]`. Public APIs never panic.
+6. Public error enums and `Scale` are `#[non_exhaustive]`. Public APIs never panic.
 7. MSRV is the current stable release minus two (`rust-version` in `Cargo.toml`).

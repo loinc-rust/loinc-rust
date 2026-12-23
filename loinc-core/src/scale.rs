@@ -5,7 +5,23 @@ use std::fmt;
 use std::str::FromStr;
 
 /// The scale axis (`SCALE_TYP`) (spec/03 rule 3).
+///
+/// A later LOINC release may add a scale, so a `match` needs a wildcard arm:
+///
+/// ```
+/// use loinc_core::Scale;
+///
+/// fn is_number(scale: Scale) -> bool {
+///     match scale {
+///         Scale::Quantitative | Scale::SemiQuantitative => true,
+///         _ => false,
+///     }
+/// }
+/// assert!(is_number("Qn".parse()?));
+/// # Ok::<(), loinc_core::UnknownValue>(())
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Scale {
     /// `Qn`: a number, usually with units.
     Quantitative,
@@ -32,8 +48,9 @@ pub enum Scale {
 }
 
 impl Scale {
-    /// Every value, in declaration order.
-    pub const ALL: [Self; 11] = [
+    /// Every value, in declaration order. A slice, so that its type stays the
+    /// same when a scale is added.
+    pub const ALL: &'static [Self] = &[
         Self::Quantitative,
         Self::Ordinal,
         Self::QuantitativeOrOrdinal,
@@ -72,7 +89,8 @@ impl FromStr for Scale {
     /// Parse the exact, case-sensitive code (spec/04 rule 5).
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::ALL
-            .into_iter()
+            .iter()
+            .copied()
             .find(|v| v.code() == s)
             .ok_or_else(|| UnknownValue::new("scale", s))
     }
@@ -84,19 +102,45 @@ impl fmt::Display for Scale {
     }
 }
 
+/// spec/03 rule 3: outside this crate, a `match` on every scale does not
+/// compile without a wildcard arm.
+///
+/// ```compile_fail,E0004
+/// use loinc_core::Scale;
+///
+/// fn code(scale: Scale) -> &'static str {
+///     match scale {
+///         Scale::Quantitative => "Qn",
+///         Scale::Ordinal => "Ord",
+///         Scale::QuantitativeOrOrdinal => "OrdQn",
+///         Scale::SemiQuantitative => "SemiQn",
+///         Scale::Nominal => "Nom",
+///         Scale::Narrative => "Nar",
+///         Scale::Multi => "Multi",
+///         Scale::Document => "Doc",
+///         Scale::Set => "Set",
+///         Scale::Unspecified => "-",
+///         Scale::Variable => "*",
+///     }
+/// }
+/// ```
+#[cfg(doctest)]
+struct MatchNeedsWildcard;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn round_trips() {
+        let codes: Vec<&str> = Scale::ALL.iter().map(|v| v.code()).collect();
         assert_eq!(
-            Scale::ALL.map(Scale::code),
+            codes,
             [
                 "Qn", "Ord", "OrdQn", "SemiQn", "Nom", "Nar", "Multi", "Doc", "Set", "-", "*",
             ]
         );
-        for v in Scale::ALL {
+        for &v in Scale::ALL {
             assert_eq!(v.code().parse::<Scale>(), Ok(v));
             assert_eq!(v.to_string(), v.code());
         }

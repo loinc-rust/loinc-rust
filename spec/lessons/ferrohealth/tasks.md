@@ -48,7 +48,7 @@ From the [2026-12-22 audit](../../../docs/audits/2026-12-22.md); F numbers are i
 
 ### Decisions and measurements
 
-- [ ] **T21. Decide whether `Scale` becomes `#[non_exhaustive]` (F19).** It is a breaking change, so decide before the next breaking release, and consider `Status` and `ClassType` at the same time. [Spec/03 planned](../../03-parts.md#planned)
+- [x] **T21. Decide whether `Scale` becomes `#[non_exhaustive]` (F19).** It is a breaking change, so decide before the next breaking release, and consider `Status` and `ClassType` at the same time. Decided on 2026-12-23: `Scale` is, from 0.5.0, and `Scale::ALL` is a slice. `Status` and `ClassType` are unchanged. [Spec/03 rule 3](../../03-parts.md)
 - [x] **T22. Measure a streaming path for one-off CLI queries.** `lookup`, `filter`, and `stats` build search text they never use. Record time and peak memory before and after in [BENCHMARKS.md](../../../BENCHMARKS.md). Keep code order and the duplicate-code error (spec/06 rules 1-2). Ship only if the gain is clear.
 - [ ] **T23. GitHub settings (owner).** Turn on Dependabot alerts and protect `main`.
 
@@ -117,12 +117,13 @@ Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `P
 - `brew install loinc-rust/tap/loinc` has not been run: Homebrew on the release Mac belongs to another account. The formula now installs prebuilt binaries from the `v0.4.0` GitHub release (`release.yml`, spec/homebrew); all four ran or were checked by checksum and file type. `Cargo.lock` is now committed: it had been ignored.
 - `loinc-random` 0.3.2 stays on crates.io.
 
-## Status (2026-12-23, unreleased)
+## Status (0.5.0)
 
-Did T9 to T20, T22, and T24. T21 (`Scale` and `#[non_exhaustive]`) and T23 (GitHub settings) are open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
+Prepared on 2026-12-23, not yet published. Did T9 to T22, and T24. T23 (GitHub settings) is open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
 
 For the release notes, what callers and users may notice:
 
+- Breaking: `Scale` is `#[non_exhaustive]`, so a `match` on it needs a wildcard arm. `Scale::ALL` is a slice, not an array, so `for v in Scale::ALL` gives `&Scale`.
 - Readers: a bad record is skipped to its end, not to the end of its line. Bytes that are not UTF-8 are a row error (`CsvError::InvalidUtf8`), not the end of reading. A header that repeats a column the reader uses is an error (`TableError::DuplicateColumn`). Header errors say "the header has no X column", without naming the LOINC table.
 - `Parts::parse_fully_specified_name` trims each part.
 - Search matches every form of the Greek sigma.
