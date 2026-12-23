@@ -73,9 +73,13 @@ test-deb:
 github-pages:
 	bin/make-github-pages
 
-# In dependency order (spec/12 rule 4).
+# In dependency order (spec/12 rule 4). Each crate depends on the ones before
+# it, published minutes earlier, so the rest bypass a minimum-publish-age
+# policy; --locked keeps every other dependency at the version in Cargo.lock.
+PUBLISH_DEPENDENT := CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo publish --locked
+
 publish-crate:
-	cargo publish -p loinc-core
-	cargo publish -p loinc-fake
-	cargo publish -p loinc-cli
-	cargo publish -p loinc-rust
+	cargo publish --locked -p loinc-core
+	$(PUBLISH_DEPENDENT) -p loinc-fake
+	$(PUBLISH_DEPENDENT) -p loinc-cli
+	$(PUBLISH_DEPENDENT) -p loinc-rust

@@ -31,10 +31,11 @@ workflow.
 | `make install-hooks` | install `.githooks/` (`core.hooksPath`) once per clone |
 | `make smoke` | fast local CI smoke gate (`bin/ci-local --smoke`) |
 | `make test-changed` | changed-scope local CI (`bin/ci-local --changed`) |
+| `bin/ci-local --scripts` | shell, Markdown, and git hook checks, no Cargo |
 | `make ci-fast` | full tests, doctests, rustdoc, and site checks (`bin/ci-local --fast`) |
 | `bin/ci-local --full` | adds `--all-features` clippy, site build, and MSRV |
 | `make ci-minimum-supported-rust-version` | `cargo check` on Rust N-2 (MSRV) and N-1 |
-| `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`) |
+| `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`); CI fails below 99% of lines |
 | `make test-benchmarks` | release search benchmark; record in `BENCHMARKS.md` |
 | `cargo mutants --profile mutants` | mutation testing |
 | `cargo run -p loinc-cli -- fake release ./fake` | fictional test release (spec/10) to exercise the readers and CLI |
@@ -50,12 +51,12 @@ workflow.
 1. Bump `version` in the workspace `Cargo.toml` (semver; additions are minor
    before 1.0 only when they break callers).
 2. Publish in dependency order, dry run first: `loinc-core`, then
-   `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate`). A crate's dry
+   `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate` does all four). A crate's dry
    run cannot resolve a workspace dependency whose new version is not on
    crates.io yet, so dry-run each one just before publishing it. Under a
    `registry.global-min-publish-age` policy, publish the dependent crates
-   with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo publish --locked`
-   so only the workspace crate bypasses the age gate.
+   with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo publish --locked`,
+   as `make publish-crate` does, so only the workspace crate bypasses the age gate.
 3. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
    Codeberg, Codefloe push URLs).
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the

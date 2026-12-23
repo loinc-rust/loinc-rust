@@ -111,6 +111,12 @@ assert_contains "$list_fast" "cargo doc --no-deps --workspace" "fast list includ
 list_full=$("$SCRIPT_DIR/ci-local" --full --list)
 assert_contains "$list_full" "--all-features" "full list includes --all-features"
 assert_contains "$list_full" "MSRV check" "full list includes MSRV"
+
+list_scripts=$("$SCRIPT_DIR/ci-local" --scripts --list)
+assert_contains "$list_scripts" "shell syntax check" "scripts list includes shell syntax"
+assert_contains "$list_scripts" "markdown hygiene check" "scripts list includes Markdown"
+assert_contains "$list_scripts" "ci-local self-tests" "scripts list includes the self-tests"
+assert_not_contains "$list_scripts" "cargo" "scripts list runs no cargo"
 pass "bin/ci-local --list and CARGO_NEXTEST=0"
 
 # 3. Docs-only zero-Cargo skip test (in isolated temp repo with trap cargo)
@@ -223,5 +229,55 @@ chmod +x "$work_repo/bin/ci-local"
     assert_eq 2 "$(cat "$count_file")" "CI_PRE_PUSH_NO_CACHE=1 must bypass stamp"
 )
 pass "4-mirror .githooks/pre-push stamp deduplication"
+
+# 5. The pre-push hook checks the commits pushed, not the working tree
+(
+    cd "$work_repo"
+    # Replace the stub with one that records the README.md it was run on.
+    seen_file="$TMP_BASE/hook-seen"
+    cat > bin/ci-local <<EOF
+#!/bin/sh
+cat README.md >> "$seen_file"
+grep -q broken README.md && exit 1
+exit 0
+EOF
+    git commit -q -am "record what is checked"
+    : > "$seen_file"
+    m1="$mirror_root/m1.git"
+
+    # An uncommitted edit is neither checked nor a reason to check again.
+    echo "uncommitted" >> README.md
+    git push -q "$m1" main >/dev/null 2>&1
+    assert_eq "# Mirror test" "$(cat "$seen_file")" "a dirty tree must not stand in for the commit"
+    echo "uncommitted again" >> README.md
+    git push -q "$m1" main:refs/heads/same >/dev/null 2>&1
+    assert_eq "# Mirror test" "$(cat "$seen_file")" "a checked commit is not checked again"
+    assert_eq 1 "$(git worktree list | wc -l | tr -d ' ')" "the temporary worktree is removed"
+
+    # Each new commit is checked, and an edit cannot hide that it is broken.
+    echo "broken" > README.md
+    git commit -q -am "broken"
+    echo "fixed, not committed" > README.md
+    if git push -q "$m1" main >/dev/null 2>&1; then
+        fail "a broken commit was pushed because the working tree was fixed"
+    fi
+    assert_eq 1 "$(git worktree list | wc -l | tr -d ' ')" "the worktree is removed after a failure"
+    git checkout -q -- README.md
+
+    # Another branch is checked on its own content, and a failure is not stamped.
+    git branch good HEAD~1
+    git push -q "$m1" good >/dev/null 2>&1 || fail "a good branch was blocked by the branch checked out"
+    if git push -q "$m1" main >/dev/null 2>&1; then
+        fail "a failed commit must be checked again"
+    fi
+
+    # Deleting a ref checks nothing. A commit without bin/ci-local passes.
+    : > "$seen_file"
+    git push -q "$m1" :same >/dev/null 2>&1 || fail "deleting a branch was blocked"
+    export_oid=$(git commit-tree -m "export" "$(git mktree </dev/null)")
+    git push -q "$m1" "$export_oid:refs/heads/export" >/dev/null 2>&1 || fail "a subtree export was blocked"
+    assert_eq "" "$(cat "$seen_file")" "nothing to check"
+)
+pass ".githooks/pre-push checks the commits pushed"
 
 echo "PASS: $passed test groups"

@@ -1,11 +1,26 @@
 #!/bin/sh
 # Measure test coverage with cargo-llvm-cov (a cargo subcommand, not a
 # crate dependency): `cargo install cargo-llvm-cov`. Needs the llvm-tools
-# component, which rust-toolchain.toml lists.
+# component, which rust-toolchain.toml lists, so this runs through rustup even
+# when another cargo comes first on PATH.
 #
-#   bin/test-coverage         # summary
-#   bin/test-coverage --html  # target/llvm-cov/html/index.html
+#   bin/test-coverage                         # summary
+#   bin/test-coverage --html                  # target/llvm-cov/html/index.html
+#   bin/test-coverage --fail-under-lines 99   # the floor hosted CI applies
 
 set -eu
 
-cargo llvm-cov --workspace --all-targets "$@"
+cd "$(dirname -- "$0")/.."
+
+if ! command -v rustup >/dev/null 2>&1; then
+    echo "error: bin/test-coverage needs rustup, for the llvm-tools of the toolchain in rust-toolchain.toml" >&2
+    exit 1
+fi
+toolchain=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+
+# Another cargo, such as Homebrew's, may come before rustup's on PATH.
+cargo=$(rustup which --toolchain "$toolchain" cargo)
+PATH="$(dirname -- "$cargo"):$PATH"
+export PATH
+
+exec "$cargo" llvm-cov --workspace --all-targets --all-features "$@"

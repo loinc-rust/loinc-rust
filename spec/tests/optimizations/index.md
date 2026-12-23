@@ -4,20 +4,20 @@ Local developer feedback and pre-push verification for `loinc-rust` without weak
 
 ## Overview
 
-The repository hosts a zero-dependency Rust workspace (`loinc/`, `loinc-core/`, `loinc-fake/`, `loinc-cli/`) and a SvelteKit static website (`loinc-rust.github.io/`). All 86 unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the four `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the full suite four times.
+The repository hosts a zero-dependency Rust workspace (`loinc-rust/`, `loinc-core/`, `loinc-fake/`, `loinc-cli/`) and a SvelteKit static website (`loinc-rust.github.io/`). The unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the four `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the full suite four times.
 
 The local CI layer separates cheap fail-fast smoke checks from deeper local suites and hosted CI:
 
 1. **Change classification (`bin/ci-changes`)**: classifies working-tree, staged, untracked, `--base REF`, or `--stdin` paths into `rust`, `crates` (the workspace crates), `docs`, `site`, `scripts`, and `ci`. Docs-only and site-only changes set `rust=false`.
-2. **Tiered runner (`bin/ci-local`)**: provides `--smoke` (default), `--changed [BASE]`, `--fast`, and `--full`, plus `--list` and `--keep-going`.
+2. **Tiered runner (`bin/ci-local`)**: provides `--smoke` (default), `--scripts` (shell, Markdown, and self-test checks with no Cargo), `--changed [BASE]`, `--fast`, and `--full`, plus `--list` and `--keep-going`.
 3. **Nextest profiles (`.config/nextest.toml`)**:
    - `[profile.default]`: `fail-fast = false`, `retries = 0`, `slow-timeout = { period = "60s" }`.
    - `[profile.ci]`: `retries = 0`, `fail-fast = false`, `slow-timeout = { period = "60s" }`.
    - `[profile.smoke]`: `fail-fast = true`, `retries = 0`, `status-level = "fail"`, `final-status-level = "slow"`.
    - Fallback to `cargo test` when `cargo-nextest` is absent or `CARGO_NEXTEST=0` is set.
 4. **Clean-room environment sanitization**: unless `CI_KEEP_CACHE=1` is set, `bin/ci-local` clears `kache`/`sccache` compiler wrappers, `rustdoc` shims, `HOST_CC`/`HOST_CXX` wrappers, and `CARGO_TARGET_*_RUNNER` variables so local runs match a clean environment and avoid wrapper/shim overhead.
-5. **Four-mirror pre-push deduplication (`.githooks/pre-push`, `bin/install-hooks`)**: keys a stamp at `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` by `HEAD` OID, `CI_PRE_PUSH_MODE` (`smoke|changed|fast|full|off`), and working-tree status checksum. Mirror 1 runs the check and writes the stamp; mirrors 2–4 reuse the stamp unless `CI_PRE_PUSH_NO_CACHE=1` is set. Supports `CI_PRE_PUSH_DRY_RUN=1`.
-6. **Self-tests (`bin/test-ci-local`)**: verifies `bin/ci-changes`, `bin/ci-local --list` and `CARGO_NEXTEST=0`, docs-only zero-Cargo skip via an isolated temp repo with a failing `cargo` trap, and 4-mirror `.githooks/pre-push` stamp deduplication.
+5. **Four-mirror pre-push deduplication (`.githooks/pre-push`, `bin/install-hooks`)**: checks each distinct commit being pushed. A commit that is `HEAD` of a clean working tree is checked in place; any other is checked in a temporary worktree, so uncommitted edits and the branch checked out never stand in for what is pushed. A commit without `bin/ci-local`, such as a subtree export of the website or tap, has nothing to check. The stamp at `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` holds the last 20 commits that passed, each with its `CI_PRE_PUSH_MODE` (`smoke|changed|fast|full|off`). Mirror 1 runs the check and writes the stamp; mirrors 2–4 reuse it unless `CI_PRE_PUSH_NO_CACHE=1` is set. Supports `CI_PRE_PUSH_DRY_RUN=1`.
+6. **Self-tests (`bin/test-ci-local`)**: verifies `bin/ci-changes`, `bin/ci-local --list` and `CARGO_NEXTEST=0`, docs-only zero-Cargo skip via an isolated temp repo with a failing `cargo` trap, 4-mirror `.githooks/pre-push` stamp deduplication, and that the hook checks the commits pushed.
 
 ## Measured timings
 
@@ -58,6 +58,6 @@ To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following 
   - Full website generator and production Vite build (`pnpm run gen:crates ..`, `pnpm run check:locales`, `pnpm run check`, `pnpm run build`).
   - Multi-toolchain MSRV check (`bin/make-ci-minimum-supported-rust-version`, checking Rust `N-2` and `N-1`).
 - **Deferred to manual scripts / hosted GitHub Actions CI (`.github/workflows/ci.yml`)**:
-  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `MSRV (1.98)`, and `Website (check + build)` on every push to `main` and pull request.
-  - Coverage (`make test-coverage` via `cargo-llvm-cov`) and release-mode search benchmarks (`make test-benchmarks`).
+  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `bin/ci-local --scripts`, line coverage of at least 99% (`bin/test-coverage --fail-under-lines 99`, every feature, pinned toolchain), `MSRV (1.98)`, and `Website (check + build)` on every push to `main` and pull request, and the tests on macOS.
+  - Release-mode search benchmarks (`make test-benchmarks`).
   - Full LOINC release validation (`cargo run --release --example check_release -- VERSION path/to/Loinc.csv [AccessoryFiles]`).

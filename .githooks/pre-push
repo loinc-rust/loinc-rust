@@ -1,5 +1,10 @@
 #!/bin/sh
-# Pre-push git hook with 4-mirror stamp deduplication.
+# Pre-push git hook: checks the commits being pushed, once for all mirrors
+# (spec/tests/optimizations, overview item 5).
+#
+# A commit that is HEAD of a clean working tree is checked in place. Any other
+# commit is checked in a temporary worktree, so uncommitted edits and the
+# branch checked out never stand in for what is pushed.
 #
 # Environment:
 #   CI_PRE_PUSH_MODE=smoke|changed|fast|full|off  (default: smoke)
@@ -20,13 +25,26 @@ case "$mode" in
         ;;
 esac
 
-# Drain stdin so git does not see SIGPIPE, and capture a non-zero remote OID if present.
-zero_oid="0000000000000000000000000000000000000000"
+# Read every ref git is about to push (this also drains stdin, so git does not
+# see SIGPIPE): the distinct commits, and a remote commit to compare with.
+pushed=""
 remote_oid=""
-while IFS= read -r _local_ref _local_oid _remote_ref r_oid; do
-    if [ -z "$remote_oid" ] && [ -n "${r_oid:-}" ] && [ "$r_oid" != "$zero_oid" ]; then
-        remote_oid="$r_oid"
-    fi
+refs=0
+while IFS=' ' read -r _local_ref local_oid _remote_ref r_oid; do
+    [ -n "${local_oid:-}" ] || continue
+    refs=$((refs + 1))
+    case "$local_oid" in
+        *[!0]*) ;;
+        *) continue ;; # all zeros: the ref is being deleted
+    esac
+    commit=$(git rev-parse --verify --quiet "${local_oid}^{commit}") || continue
+    case " $pushed " in
+        *" $commit "*) ;;
+        *) pushed="$pushed $commit" ;;
+    esac
+    case "${r_oid:-0}" in
+        *[!0]*) remote_oid="${remote_oid:-$r_oid}" ;;
+    esac
 done
 
 if [ "$mode" = "off" ]; then
@@ -35,43 +53,89 @@ if [ "$mode" = "off" ]; then
 fi
 
 repo_root=$(git rev-parse --show-toplevel)
-git_dir=$(git rev-parse --git-dir)
+git_dir=$(git rev-parse --absolute-git-dir)
 stamp_file="$git_dir/ci-local-pre-push.stamp"
-head_oid=$(git rev-parse HEAD 2>/dev/null || printf 'none')
-dirty_sig=$(git status --porcelain 2>/dev/null | cksum | awk '{print $1 "-" $2}')
-stamp_key="${head_oid}:${mode}:${dirty_sig}"
+head_oid=$(git rev-parse --verify --quiet HEAD || printf 'none')
+
+# Run by hand, with no refs on stdin: check HEAD.
+if [ "$refs" -eq 0 ] && [ "$head_oid" != "none" ]; then
+    pushed="$head_oid"
+fi
 
 if [ "${CI_PRE_PUSH_DRY_RUN:-0}" = "1" ]; then
-    echo "[pre-push dry-run] mode=$mode remote=${remote_name:-unknown} url=${remote_url:-unknown} stamp=$stamp_file"
+    echo "[pre-push dry-run] mode=$mode remote=${remote_name:-unknown} url=${remote_url:-unknown} stamp=$stamp_file commits=${pushed# }"
     exit 0
 fi
 
-if [ "${CI_PRE_PUSH_NO_CACHE:-0}" != "1" ] && [ -f "$stamp_file" ]; then
-    cached_key=$(sed -n '1p' "$stamp_file" 2>/dev/null || true)
-    if [ "$cached_key" = "$stamp_key" ]; then
-        echo "[pre-push] already verified ($mode, $head_oid) for ${remote_url:-$remote_name}; skipping"
-        exit 0
+# git sets these for hooks; they would point the checks at the wrong tree.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX 2>/dev/null || true
+cd "$repo_root"
+
+worktree_base=""
+remove_worktree() {
+    if [ -n "$worktree_base" ]; then
+        git worktree remove --force "$worktree_base/tree" >/dev/null 2>&1 || true
+        rm -rf "$worktree_base"
+        git worktree prune
+        worktree_base=""
     fi
-fi
+}
+trap remove_worktree EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-ci_local="$repo_root/bin/ci-local"
-if [ ! -x "$ci_local" ]; then
-    echo "error: missing executable $ci_local" >&2
-    exit 1
-fi
-
-if [ "$mode" = "changed" ]; then
-    if [ -n "$remote_oid" ] && git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
-        "$ci_local" --changed "$remote_oid"
+# Run bin/ci-local from the current directory, which holds the pushed commit.
+run_checks() {
+    if [ "$mode" != "changed" ]; then
+        bin/ci-local "--$mode"
+    elif [ -n "$remote_oid" ] && git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
+        bin/ci-local --changed "$remote_oid"
     elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-        "$ci_local" --changed origin/main
+        bin/ci-local --changed origin/main
     else
-        "$ci_local" --changed
+        bin/ci-local --changed
     fi
-else
-    "$ci_local" "--$mode"
-fi
+}
 
-tmp_stamp="$stamp_file.tmp.$$"
-printf '%s\n' "$stamp_key" > "$tmp_stamp"
-mv "$tmp_stamp" "$stamp_file"
+for commit in $pushed; do
+    # A commit never changes, so its id and the mode say what was checked.
+    stamp_key="$commit:$mode"
+    if [ "${CI_PRE_PUSH_NO_CACHE:-0}" != "1" ] && [ -f "$stamp_file" ] \
+        && grep -qxF "$stamp_key" "$stamp_file"; then
+        echo "[pre-push] already verified ($mode, $commit) for ${remote_url:-$remote_name}; skipping"
+        continue
+    fi
+
+    # The website and Homebrew tap are pushed as subtree exports, whose
+    # commits hold none of this workspace's checks.
+    if ! git cat-file -e "$commit:bin/ci-local" 2>/dev/null; then
+        echo "[pre-push] $commit has no bin/ci-local (a subtree export?); nothing to check"
+        continue
+    fi
+
+    if [ "$commit" = "$head_oid" ] && [ -z "$(git status --porcelain)" ]; then
+        run_checks
+    else
+        echo "[pre-push] $commit is not a clean HEAD; checking it in a temporary worktree"
+        worktree_base=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX")
+        git worktree add --quiet --detach "$worktree_base/tree" "$commit"
+        (
+            cd "$worktree_base/tree"
+            # Reuse compiled dependencies.
+            CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo_root/target}"
+            export CARGO_TARGET_DIR
+            run_checks
+        )
+        remove_worktree
+    fi
+
+    # Keep the latest few, so that a push of several refs is checked once.
+    tmp_stamp="$stamp_file.tmp.$$"
+    {
+        printf '%s\n' "$stamp_key"
+        if [ -f "$stamp_file" ]; then
+            grep -vxF "$stamp_key" "$stamp_file" | head -n 19 || true
+        fi
+    } > "$tmp_stamp"
+    mv "$tmp_stamp" "$stamp_file"
+done

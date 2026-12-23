@@ -3,6 +3,7 @@
 #
 # Modes:
 #   --smoke           Cheap-first fail-fast subset (default)
+#   --scripts         Shell, Markdown, and script self-tests only; no Cargo
 #   --changed [BASE]  Run checks only for changed scopes (via bin/ci-changes)
 #   --fast            Full workspace tests, doctests, rustdoc, and local site checks
 #   --full            Everything in --fast plus --all-features clippy, site build, and MSRV
@@ -28,7 +29,7 @@ keep_going=0
 
 usage() {
     cat <<'EOF'
-Usage: bin/ci-local [--smoke | --changed [BASE] | --fast | --full] [--list] [--keep-going]
+Usage: bin/ci-local [--smoke | --scripts | --changed [BASE] | --fast | --full] [--list] [--keep-going]
 EOF
 }
 
@@ -36,6 +37,9 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --smoke)
             mode="smoke"
+            ;;
+        --scripts)
+            mode="scripts"
             ;;
         --changed)
             mode="changed"
@@ -250,10 +254,14 @@ run_msrv() {
     fi
 }
 
-smoke_steps() {
+script_steps() {
     run_step "shell syntax check" check_shell_syntax
     run_step "markdown hygiene check" check_markdown_hygiene
     run_step "ci-local self-tests (bin/test-ci-local)" run_self_tests
+}
+
+smoke_steps() {
+    script_steps
     run_step "cargo fmt --all -- --check" cargo fmt --all -- --check
     run_step "cargo clippy --workspace --all-targets -- -D warnings" cargo clippy --workspace --all-targets -- -D warnings
     if has_nextest; then
@@ -266,6 +274,9 @@ smoke_steps() {
 case "$mode" in
     smoke)
         smoke_steps
+        ;;
+    scripts)
+        script_steps
         ;;
     changed)
         if [ -n "$base_ref" ]; then

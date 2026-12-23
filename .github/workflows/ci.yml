@@ -28,6 +28,28 @@ jobs:
       - run: cargo test --all --all-features
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
+  macos:
+    name: Test on macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --all --all-features
+
+  scripts:
+    name: Scripts, git hook, and Markdown
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bin/ci-local --scripts
+
+  coverage:
+    name: Line coverage of at least 99%
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo install cargo-llvm-cov --locked
+      - run: bin/test-coverage --fail-under-lines 99
+
   msrv:
     name: MSRV (current stable minus 2)
     runs-on: ubuntu-latest

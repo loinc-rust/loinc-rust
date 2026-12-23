@@ -15,7 +15,10 @@ minor=${current#*.}
 previous="$major.$((minor - 1))"
 
 for toolchain in "$msrv" "$previous"; do
-    echo "== cargo +$toolchain check --all-targets"
+    echo "== Rust $toolchain: cargo check --all-targets"
     rustup toolchain install --profile minimal --no-self-update --no-update "$toolchain" >/dev/null
-    cargo "+$toolchain" check --all-targets --all-features --workspace
+    # Not `cargo +TOOLCHAIN`: another cargo, such as Homebrew's, may come
+    # before rustup's on PATH.
+    bin_dir=$(dirname -- "$(rustup which --toolchain "$toolchain" cargo)")
+    PATH="$bin_dir:$PATH" cargo check --all-targets --all-features --workspace
 done

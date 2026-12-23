@@ -1,4 +1,5 @@
-// Regenerate src/lib/generated/crates.json from the loinc-rust workspace.
+// Regenerate src/lib/generated/crates.json from the loinc-rust workspace, and
+// set the version in static/llms.json.
 //
 // The site used to carry a hand-written copy of this table, which drifted
 // silently whenever a crate was added or renamed. The monorepo is public, so
@@ -72,3 +73,11 @@ const crates = published.map((path) => {
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(crates, null, '\t') + '\n');
 console.log(`wrote ${crates.length} crates to ${out}`);
+
+// static/llms.json is written by hand except for the version it states.
+const llms = join(siteRoot, 'static/llms.json');
+const text = readFileSync(llms, 'utf8');
+const versionLine = /^(\t"version": )"[^"]*"/m;
+if (!version || !versionLine.test(text)) throw new Error(`cannot set the version in ${llms}`);
+writeFileSync(llms, text.replace(versionLine, `$1"${version}"`));
+console.log(`set version ${version} in ${llms}`);
