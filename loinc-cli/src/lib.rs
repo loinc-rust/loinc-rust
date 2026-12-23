@@ -71,7 +71,7 @@ use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use loinc_core::prelude::*;
 use loinc_fake::{FakeError, FakeOptions, LOINC_TABLE_PATH, generate};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::fs::{self, File};
@@ -754,24 +754,35 @@ fn table_file(path: &Path) -> Result<PathBuf, CliError> {
 
 /// Load a whole table into a store.
 fn load(path: &Path) -> Result<LoincStore, CliError> {
+    load_only(path, |_| true)
+}
+
+/// Load the terms `keep` accepts, checking every row (spec/06 rule 7).
+fn load_only(path: &Path, keep: impl FnMut(&LoincTerm) -> bool) -> Result<LoincStore, CliError> {
     let path = table_file(path)?;
     let file = File::open(&path).map_err(|source| CliError::Io {
         path: path.clone(),
         source,
     })?;
-    LoincStore::from_reader(BufReader::new(file)).map_err(|source| CliError::Table { path, source })
+    LoincStore::from_reader_filtered(BufReader::new(file), keep)
+        .map_err(|source| CliError::Table { path, source })
 }
 
 /// `loinc lookup`: the terms found, in the order asked for, then an error
 /// naming the codes that are not valid and those not in the table (spec/11
 /// rules 6 and 9).
 fn cmd_lookup(path: &Path, codes: &[String], format: Format) -> Result<String, CliError> {
-    let store = load(path)?;
+    let parsed: Vec<Result<LoincCode, CodeError>> = codes
+        .iter()
+        .map(|text| LoincCode::parse_published(text))
+        .collect();
+    let wanted: BTreeSet<LoincCode> = parsed.iter().flatten().copied().collect();
+    let store = load_only(path, |t| wanted.contains(&t.code))?;
     let mut found = Vec::new();
     let mut missing = Vec::new();
     let mut invalid = Vec::new();
-    for text in codes {
-        match LoincCode::parse_published(text) {
+    for (text, code) in codes.iter().zip(parsed) {
+        match code {
             Ok(code) => match store.get(code) {
                 Some(term) => found.push(term),
                 None => missing.push(text.as_str()),
@@ -853,9 +864,12 @@ fn cmd_filter(
     limit: usize,
     format: Format,
 ) -> Result<String, CliError> {
-    let store = load(path)?;
-    let terms: Vec<&LoincTerm> = store.iter().filter(|t| filter.matches(t)).collect();
-    Ok(render(&limited(terms, limit), format, false))
+    let store = load_only(path, |t| filter.matches(t))?;
+    Ok(render(
+        &limited(store.iter().collect(), limit),
+        format,
+        false,
+    ))
 }
 
 fn limited(mut terms: Vec<&LoincTerm>, limit: usize) -> Vec<&LoincTerm> {
@@ -867,24 +881,32 @@ fn limited(mut terms: Vec<&LoincTerm>, limit: usize) -> Vec<&LoincTerm> {
 
 /// `loinc stats`: counts, in a fixed order so output is stable.
 fn cmd_stats(path: &Path) -> Result<String, CliError> {
-    let store = load(path)?;
+    let mut terms = 0_usize;
     let mut status: BTreeMap<Status, usize> = BTreeMap::new();
     let mut class_type: BTreeMap<ClassType, usize> = BTreeMap::new();
     let mut scale: BTreeMap<Scale, usize> = BTreeMap::new();
-    let mut class: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut class: BTreeMap<String, usize> = BTreeMap::new();
     let mut with_method = 0_usize;
     let bump = |n: &mut usize| *n = n.checked_add(1).unwrap_or(*n);
-    for t in store.iter() {
+    // Count each term as it is read, and keep none.
+    load_only(path, |t| {
+        bump(&mut terms);
         bump(status.entry(t.status).or_insert(0));
         bump(class_type.entry(t.class_type).or_insert(0));
         bump(scale.entry(t.parts.scale).or_insert(0));
-        bump(class.entry(t.class.as_str()).or_insert(0));
+        match class.get_mut(&t.class) {
+            Some(n) => bump(n),
+            None => {
+                class.insert(t.class.clone(), 1);
+            }
+        }
         if t.parts.method.is_some() {
             bump(&mut with_method);
         }
-    }
+        false
+    })?;
     let mut out = String::new();
-    let _ = writeln!(out, "terms: {}", store.len());
+    let _ = writeln!(out, "terms: {terms}");
     let _ = writeln!(out, "with a method: {with_method}");
     out.push_str("status:\n");
     for (k, n) in &status {
@@ -899,8 +921,8 @@ fn cmd_stats(path: &Path) -> Result<String, CliError> {
         let _ = writeln!(out, "  {:<12} {n}", k.code());
     }
     // Most common classes first; ties alphabetically.
-    let mut classes: Vec<(&str, usize)> = class.into_iter().collect();
-    classes.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    let mut classes: Vec<(String, usize)> = class.into_iter().collect();
+    classes.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let shown = classes.len().min(TOP_CLASSES);
     let _ = writeln!(out, "classes: {} (top {shown})", classes.len());
     for (k, n) in classes.into_iter().take(TOP_CLASSES) {

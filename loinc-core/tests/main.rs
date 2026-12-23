@@ -95,6 +95,36 @@ fn search_matches_all_words_case_insensitively() {
 }
 
 #[test]
+fn a_filtered_load_keeps_some_terms_and_checks_every_row() {
+    // spec/06 rule 7.
+    let all = store();
+    let load = |keep: fn(&LoincTerm) -> bool| {
+        LoincStore::from_reader_filtered(TABLE.as_bytes(), keep).expect("fixture loads")
+    };
+    assert_eq!(load(|_| true), all);
+    assert!(load(|_| false).is_empty());
+    let glucose = load(|t| t.parts.component == "Glucose");
+    let expected: Vec<&LoincTerm> = all.with_part(Axis::Component, "Glucose");
+    assert_eq!(glucose.iter().collect::<Vec<_>>(), expected);
+
+    // Bad rows and duplicates count whether or not either row is kept.
+    let row = |class: &str| format!("8480-6,a,b,c,d,Qn,,{class},2,ACTIVE,n\n");
+    let keep = |t: &LoincTerm| t.class == "KEEP";
+    for (first, second) in [
+        ("KEEP", "KEEP"),
+        ("KEEP", "DROP"),
+        ("DROP", "KEEP"),
+        ("DROP", "DROP"),
+    ] {
+        let text = format!("{HEADER}{}{}", row(first), row(second));
+        let err = LoincStore::from_reader_filtered(text.as_bytes(), keep).unwrap_err();
+        assert_eq!(err.to_string(), "line 3: duplicate code 8480-6");
+    }
+    let text = format!("{HEADER}bad,a,b,c,d,Qn,,DROP,2,ACTIVE,n\n");
+    assert!(LoincStore::from_reader_filtered(text.as_bytes(), keep).is_err());
+}
+
+#[test]
 fn filters_by_axis_and_class() {
     let store = store();
     let codes = |terms: Vec<&LoincTerm>| -> Vec<String> {

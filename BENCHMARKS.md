@@ -6,6 +6,25 @@ search cost, and whether a search index is worth it. Re-run with
 `cargo run --release --example search_bench -- path/to/Loinc.csv` (a real
 release). Prefix `/usr/bin/time -l` for peak memory on macOS.
 
+## 2026-12-23: one-off `loinc` queries, LOINC 2.83
+
+Task T22: `lookup`, `filter`, and `stats` now keep only the terms they need
+(`LoincStore::from_reader_filtered`, spec/06 rule 7). Output is byte for byte
+the same.
+
+- Source: `LoincTable/Loinc.csv` from LOINC 2.83 (112,405 terms, kept outside git).
+- Machine: Apple M4 Max, 128 GB; release profile. One run each with
+  `/usr/bin/time -l`. The machine was busy, so this compares instructions
+  retired, which load does not affect, and not elapsed time.
+
+| Command | Peak memory before | after | Instructions before | after |
+| --- | ---: | ---: | ---: | ---: |
+| `stats` | 328 MB | 7 MB | 9.52 billion | 7.25 billion |
+| `lookup` (three codes) | 328 MB | 7 MB | 9.44 billion | 7.19 billion |
+| `filter --class CHEM --format tsv` | 329 MB | 37 MB | 9.50 billion | 7.52 billion |
+| `filter --format json` (every term) | 715 MB | 714 MB | 18.05 billion | 18.05 billion |
+| `search glucose` (unchanged) | 328 MB | 328 MB | 9.47 billion | 9.44 billion |
+
 ## 2026-12-15: LOINC 2.83 release, 112,405 terms
 
 - Source: `LoincTable/Loinc.csv` from LOINC 2.83 (84,205,426 bytes, 112,405 terms, kept outside git).

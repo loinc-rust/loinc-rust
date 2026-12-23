@@ -49,7 +49,7 @@ From the [2026-12-22 audit](../../../docs/audits/2026-12-22.md); F numbers are i
 ### Decisions and measurements
 
 - [ ] **T21. Decide whether `Scale` becomes `#[non_exhaustive]` (F19).** It is a breaking change, so decide before the next breaking release, and consider `Status` and `ClassType` at the same time. [Spec/03 planned](../../03-parts.md#planned)
-- [ ] **T22. Measure a streaming path for one-off CLI queries.** `lookup`, `filter`, and `stats` build search text they never use. Record time and peak memory before and after in [BENCHMARKS.md](../../../BENCHMARKS.md). Keep code order and the duplicate-code error (spec/06 rules 1-2). Ship only if the gain is clear.
+- [x] **T22. Measure a streaming path for one-off CLI queries.** `lookup`, `filter`, and `stats` build search text they never use. Record time and peak memory before and after in [BENCHMARKS.md](../../../BENCHMARKS.md). Keep code order and the duplicate-code error (spec/06 rules 1-2). Ship only if the gain is clear.
 - [ ] **T23. GitHub settings (owner).** Turn on Dependabot alerts and protect `main`.
 
 ## Status (2026-12-08)
@@ -119,7 +119,7 @@ Published [loinc-rust 0.3.2](https://crates.io/crates/loinc-rust/0.3.2) (adds `P
 
 ## Status (2026-12-23, unreleased)
 
-Did T9 to T20 and T24. T21 (`Scale` and `#[non_exhaustive]`), T22 (streaming one-off queries), and T23 (GitHub settings) are open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
+Did T9 to T20, T22, and T24. T21 (`Scale` and `#[non_exhaustive]`) and T23 (GitHub settings) are open, and so are two choices from T17: build provenance attestations, and pinning third-party actions by commit.
 
 For the release notes, what callers and users may notice:
 
@@ -127,6 +127,7 @@ For the release notes, what callers and users may notice:
 - `Parts::parse_fully_specified_name` trims each part.
 - Search matches every form of the Greek sigma.
 - `source()` now returns the inner error for `TableError::Field`, `FieldError`, and `PartsError`.
+- New: `LoincStore::from_reader_filtered` loads only the terms a condition accepts, still checking every row. `loinc lookup`, `filter`, and `stats` use it: `stats` on LOINC 2.83 needs 7 MB, not 328 MB.
 - `loinc fake table --output` needs `--force` to replace a file. `loinc code` reports kind `-` where it used to guess `term`, and escapes control characters. `loinc lookup` says why a code is not valid.
 - `loinc-fake` and `loinc-cli` contain their license texts. Generated data is unchanged.
 

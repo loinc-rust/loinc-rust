@@ -4,7 +4,7 @@ use crate::code::LoincCode;
 use crate::parts::Axis;
 use crate::table::{LoincTableReader, TableError};
 use crate::term::LoincTerm;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::BufRead;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,12 +70,46 @@ impl LoincStore {
     /// The first [`TableError`] the reader yields, or
     /// [`TableError::DuplicateCode`] when two rows share a code.
     pub fn from_reader<R: BufRead>(reader: R) -> Result<Self, TableError> {
+        Self::from_reader_filtered(reader, |_| true)
+    }
+
+    /// Load only the terms `keep` returns true for (spec/06 rule 7). Every
+    /// row is still checked, so the errors are those of
+    /// [`Self::from_reader`], but far less memory is used when few terms are
+    /// kept.
+    ///
+    /// ```
+    /// use loinc_core::LoincStore;
+    ///
+    /// let table = "LOINC_NUM,COMPONENT,PROPERTY,TIME_ASPCT,SYSTEM,SCALE_TYP,\
+    ///              METHOD_TYP,CLASS,CLASSTYPE,STATUS,LONG_COMMON_NAME\n\
+    ///              1-8,A,Prid,Pt,XXX,Nom,,CHEM,1,ACTIVE,Placeholder A\n\
+    ///              2-6,B,Prid,Pt,XXX,Nom,,MICRO,1,ACTIVE,Placeholder B\n";
+    /// let store = LoincStore::from_reader_filtered(table.as_bytes(), |t| t.class == "MICRO")?;
+    /// assert_eq!(store.len(), 1);
+    /// # Ok::<(), loinc_core::TableError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As for [`Self::from_reader`], for rows not kept as well.
+    pub fn from_reader_filtered<R: BufRead>(
+        reader: R,
+        mut keep: impl FnMut(&LoincTerm) -> bool,
+    ) -> Result<Self, TableError> {
         let mut rows = LoincTableReader::new(reader)?;
         let mut store = Self::new();
+        // The codes of the terms not kept, to find a repeat of one.
+        let mut others = BTreeSet::new();
         while let Some(term) = rows.next() {
             let term = term?;
             let code = term.code;
-            if store.insert(term).is_some() {
+            let duplicate = if keep(&term) {
+                store.insert(term).is_some() || others.contains(&code)
+            } else {
+                !others.insert(code) || store.get(code).is_some()
+            };
+            if duplicate {
                 return Err(TableError::DuplicateCode {
                     line: rows.line(),
                     code,
