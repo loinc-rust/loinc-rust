@@ -1027,14 +1027,36 @@ fn cmd_fake_release(options: &FakeOptions, dir: &Path, force: bool) -> Result<St
     Ok(out)
 }
 
-/// `text` as one POSIX shell word, quoted only when it needs to be.
+/// `text` as one word for this system's shell, quoted only when it needs to
+/// be (spec/11 rule 7).
 fn shell_quote(text: &str) -> String {
+    if cfg!(windows) {
+        windows_quote(text)
+    } else {
+        posix_quote(text)
+    }
+}
+
+/// `text` as one POSIX shell word.
+fn posix_quote(text: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+,:@%=".contains(c);
     if !text.is_empty() && text.chars().all(plain) {
         text.to_owned()
     } else {
         format!("'{}'", text.replace('\'', r"'\''"))
     }
+}
+
+/// `text`, a Windows path, as one word for `cmd` and PowerShell. A path
+/// cannot contain a double quote.
+fn windows_quote(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || r"\/._-+:".contains(c);
+    if !text.is_empty() && text.chars().all(plain) {
+        return text.to_owned();
+    }
+    // A backslash before the closing quote would escape it.
+    let end = if text.ends_with('\\') { r"\" } else { "" };
+    format!("\"{text}{end}\"")
 }
 
 // ---------------------------------------------------------------------------
