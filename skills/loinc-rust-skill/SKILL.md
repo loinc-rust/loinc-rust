@@ -76,8 +76,9 @@ or `winget install loinc` (Windows, not yet available) installs the `loinc`
 binary (spec/11): `loinc code 8480-6`,
 `loinc check-digit 8480 --prefix LP`, `loinc search TABLE glucose`,
 `loinc filter TABLE --system Bld --format tsv`, `loinc stats TABLE`, and
-`loinc fake release DIR --terms 5000`. Exit status 0 ok, 1 failed, 2
-usage. `loinc_cli::run(&args)` returns the output as a string.
+`loinc fake release DIR --terms 5000`. Each `fake` run picks a random seed
+and says which; add `--seed N` when a test or script needs the same data
+each time. Exit status 0 ok, 1 failed, 2 usage. `loinc_cli::run(&args)` returns the output as a string.
 
 ## Rules of thumb
 

@@ -250,6 +250,74 @@ fn every_error_displays_and_leads_to_its_cause() {
     assert!(stderr.starts_with("error: ") && stderr.ends_with('\n'));
 }
 
+/// The seed in a text such as `(seed 7)` or `random seed 7;`.
+fn seed_in(text: &str) -> &str {
+    let (_, rest) = text.split_once("seed ").expect("a seed");
+    rest.split(|c: char| !c.is_ascii_digit()).next().unwrap()
+}
+
+#[test]
+fn a_fake_run_without_a_seed_is_random_and_can_be_repeated() {
+    // spec/11 rule 10. Output that is only data says its seed in a note.
+    for command in [
+        &["fake", "codes"][..],
+        &["fake", "codes", "--prefix", "LP", "--count", "20"],
+        &["fake", "table", "--terms", "20"],
+    ] {
+        let mut notes = String::new();
+        let first = run_with_notes(&args(command), &mut notes).unwrap();
+        assert_ne!(first, ok(command), "two runs differ");
+        let seed = seed_in(&notes);
+        assert!(u32::try_from(seed.parse::<u64>().unwrap()).is_ok());
+        assert_eq!(
+            notes,
+            format!("note: random seed {seed}; repeat this run with --seed {seed}\n")
+        );
+        let mut again = args(command);
+        again.extend(args(&["--seed", seed]));
+        let mut no_notes = String::new();
+        assert_eq!(run_with_notes(&again, &mut no_notes).unwrap(), first);
+        assert_eq!(no_notes, "", "the seed was given");
+    }
+}
+
+#[test]
+fn a_random_table_file_or_release_says_its_seed() {
+    // spec/11 rule 10: in the summary, so there is no note.
+    let dir = temp_dir("random-seed");
+    let path = dir.display().to_string();
+    let release = ["fake", "release", &path, "--terms", "20", "--force"];
+    let mut notes = String::new();
+    let out = run_with_notes(&args(&release), &mut notes).unwrap();
+    let read = || {
+        loinc_fake::RELEASE_FILES.map(|relative| fs::read_to_string(dir.join(relative)).unwrap())
+    };
+    let first = read();
+    ok(&release);
+    assert_ne!(read(), first, "two runs differ");
+    let mut again = args(&release);
+    again.extend(args(&["--seed", seed_in(&out)]));
+    run(&again).unwrap();
+    assert_eq!(read(), first);
+
+    let file = dir.join("table.csv");
+    let file_text = file.display().to_string();
+    let table = ["fake", "table", "--output", &file_text, "--force"];
+    let out = run_with_notes(&args(&table), &mut notes).unwrap();
+    let first = fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        ok(&[
+            "fake",
+            "table",
+            "--seed",
+            seed_in(&out.replace(&file_text, ""))
+        ]),
+        first
+    );
+    assert_eq!(notes, "");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn suggested_commands_quote_the_directory() {
     // spec/11 rule 7.

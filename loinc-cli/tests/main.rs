@@ -30,6 +30,22 @@ fn success_prints_to_stdout_and_exits_zero() {
 }
 
 #[test]
+fn a_random_seed_is_a_note_on_stderr() {
+    // spec/11 rules 4 and 10: stdout stays only the codes.
+    let out = loinc(&["fake", "codes", "--count", "3"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(text(&out.stdout).lines().count(), 3);
+    let note = text(&out.stderr);
+    let seed = note
+        .strip_prefix("note: random seed ")
+        .and_then(|rest| rest.split(';').next())
+        .expect("the seed");
+    let again = loinc(&["fake", "codes", "--count", "3", "--seed", seed]);
+    assert_eq!(again.stdout, out.stdout);
+    assert!(again.stderr.is_empty());
+}
+
+#[test]
 fn failure_keeps_the_report_on_stdout_and_exits_one() {
     let out = loinc(&["code", "8480-6", "8480-5"]);
     assert_eq!(out.status.code(), Some(1));

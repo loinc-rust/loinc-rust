@@ -23,4 +23,8 @@ cargo=$(rustup which --toolchain "$toolchain" cargo)
 PATH="$(dirname -- "$cargo"):$PATH"
 export PATH
 
+# A compiler cache can return objects built in another checkout. Their paths
+# put examples and tests in the total, which then misses the floor.
+export RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER=""
+
 exec "$cargo" llvm-cov --workspace --all-targets --all-features "$@"

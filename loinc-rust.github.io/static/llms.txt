@@ -46,7 +46,7 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 - `loinc code CODE...`, `loinc check-digit ITEM... [--prefix LP]`: no data needed
 - `loinc lookup|search|filter|stats TABLE ...` with `--format text|tsv|json`; TABLE is `Loinc.csv` or a release directory
-- `loinc fake codes|table|release`: fictional data; exit status 0 ok, 1 failed, 2 usage (spec/11)
+- `loinc fake codes|table|release`: fictional data, from a random seed that each run reports; `--seed N` with the same options repeats a run exactly. Exit status 0 ok, 1 failed, 2 usage (spec/11)
 
 ## Agent skills
 

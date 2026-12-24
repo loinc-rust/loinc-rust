@@ -1,5 +1,5 @@
-//! The `loinc` binary: collects the arguments, calls [`loinc_cli::run`],
-//! prints the output or the error, and sets the exit status (spec/11
+//! The `loinc` binary: collects the arguments, calls
+//! [`loinc_cli::run_with_notes`], prints the output or the error, and sets the exit status (spec/11
 //! rule 3). All logic lives in the library, so it is tested without
 //! spawning this binary.
 
@@ -19,8 +19,9 @@ fn main() -> ExitCode {
             }
         }
     }
-    let (stdout, stderr, code) = match loinc_cli::run(&args) {
-        Ok(output) => (output, String::new(), loinc_cli::EXIT_OK),
+    let mut notes = String::new();
+    let (stdout, stderr, code) = match loinc_cli::run_with_notes(&args, &mut notes) {
+        Ok(output) => (output, notes, loinc_cli::EXIT_OK),
         Err(error) => error.into_parts(),
     };
     let written = emit(&mut io::stdout().lock(), &stdout);

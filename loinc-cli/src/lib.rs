@@ -19,10 +19,13 @@
 //! `LoincTable/Loinc.csv` (or `Loinc.csv`). `loinc help <SUBCOMMAND>` (or
 //! `loinc <SUBCOMMAND> --help`) describes each one's arguments and defaults.
 //!
+//! Each `fake` run picks a random seed and says which. `--seed` with the same
+//! options repeats a run exactly (spec/11 rule 10).
+//!
 //! # Try it without a LOINC account
 //!
 //! ```sh
-//! loinc fake release ./fake --terms 2000 --seed 7   # fictional, deterministic
+//! loinc fake release ./fake --terms 2000 --seed 7   # fictional; the same every time
 //! loinc stats ./fake
 //! loinc search ./fake glucose serum
 //! loinc filter ./fake --system Urine --scale Ord --format tsv
@@ -75,6 +78,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::fs::{self, File};
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 
@@ -230,6 +234,26 @@ impl From<FakeError> for CliError {
 ///
 /// See [`CliError`].
 pub fn run(args: &[String]) -> Result<String, CliError> {
+    run_with_notes(args, &mut String::new())
+}
+
+/// [`run`], also adding to `notes` what the `loinc` binary prints on stderr
+/// when a command succeeds: the seed that `fake codes` or `fake table` picked
+/// (spec/11 rule 10).
+///
+/// ```
+/// let mut notes = String::new();
+/// let args = ["fake".into(), "codes".into()];
+/// let codes = loinc_cli::run_with_notes(&args, &mut notes)?;
+/// assert_eq!(codes.lines().count(), 10);
+/// assert!(notes.starts_with("note: random seed "));
+/// # Ok::<(), loinc_cli::CliError>(())
+/// ```
+///
+/// # Errors
+///
+/// See [`CliError`].
+pub fn run_with_notes(args: &[String], notes: &mut String) -> Result<String, CliError> {
     let matches = match command()
         .try_get_matches_from(std::iter::once("loinc").chain(args.iter().map(String::as_str)))
     {
@@ -250,20 +274,44 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         Some(("search", m)) => cmd_search(&table(m), &strings(m, "words"), limit(m), format(m)),
         Some(("filter", m)) => cmd_filter(&table(m), &Filter::from_matches(m), limit(m), format(m)),
         Some(("stats", m)) => cmd_stats(&table(m)),
-        Some(("fake", m)) => match m.subcommand() {
-            Some(("codes", r)) => cmd_fake_codes(count(r), prefix(r), seed(r)),
-            Some(("table", r)) => {
-                cmd_fake_table(&fake_options(r), output(r).as_deref(), r.get_flag("force"))
-            }
-            Some(("release", r)) => cmd_fake_release(
-                &fake_options(r),
-                &PathBuf::from(text(r, "dir")),
-                r.get_flag("force"),
-            ),
-            _ => Err(CliError::Usage(fake_command().render_help().to_string())),
-        },
+        Some(("fake", m)) => run_fake(m, notes),
         _ => Err(CliError::Usage(command().render_help().to_string())),
     }
+}
+
+/// `loinc fake`, with a random seed unless `--seed` gives one (spec/11
+/// rule 10).
+fn run_fake(m: &ArgMatches, notes: &mut String) -> Result<String, CliError> {
+    let Some((name, r)) = m.subcommand() else {
+        return Err(CliError::Usage(fake_command().render_help().to_string()));
+    };
+    let given = r.get_one::<u64>("seed").copied();
+    let seed = given.unwrap_or_else(random_seed);
+    // Whether the output is only data, so that it cannot say the seed.
+    let (out, only_data) = match name {
+        "codes" => (cmd_fake_codes(count(r), prefix(r), seed)?, true),
+        "table" => {
+            let path = output(r);
+            let options = fake_options(r, seed);
+            let out = cmd_fake_table(&options, path.as_deref(), r.get_flag("force"))?;
+            (out, path.is_none())
+        }
+        _ => {
+            let dir = PathBuf::from(text(r, "dir"));
+            let options = fake_options(r, seed);
+            (
+                cmd_fake_release(&options, &dir, r.get_flag("force"))?,
+                false,
+            )
+        }
+    };
+    if given.is_none() && only_data {
+        let _ = writeln!(
+            notes,
+            "note: random seed {seed}; repeat this run with --seed {seed}"
+        );
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -401,10 +449,11 @@ fn fake_command() -> Command {
     Command::new("fake")
         .about("Generate fictional, LOINC-shaped codes, tables, and releases")
         .long_about(
-            "Generate fictional, LOINC-shaped data (spec/10). Output is deterministic: the \
-             same options and seed give the same output everywhere. Every item number is in \
-             9000000..=9999999, which LOINC has never assigned, and every term carries the \
-             synonym 'Synthetic'. Never use it for patient care.",
+            "Generate fictional, LOINC-shaped data (spec/10). Each run picks a random seed and \
+             says which; --seed with the same options repeats that run exactly, on any \
+             computer. Every item number is in 9000000..=9999999, which LOINC has never \
+             assigned, and every term carries the synonym 'Synthetic'. Never use it for \
+             patient care.",
         )
         .subcommand_required(true)
         .arg_required_else_help(true)
@@ -501,8 +550,7 @@ fn seed_arg() -> Arg {
         .long("seed")
         .value_name("SEED")
         .value_parser(value_parser!(u64))
-        .default_value("1")
-        .help("Random seed; the same seed gives the same output")
+        .help("Repeat a run exactly: its seed, with the same options [default: random]")
 }
 
 /// The options `fake table` and `fake release` share.
@@ -573,8 +621,11 @@ fn limit(m: &ArgMatches) -> usize {
     m.get_one::<usize>("limit").copied().unwrap_or(0)
 }
 
-fn seed(m: &ArgMatches) -> u64 {
-    m.get_one::<u64>("seed").copied().unwrap_or(1)
+/// A seed for a `fake` run without `--seed`. The standard library keys each
+/// `RandomState` from the operating system's randomness. Half of the hash
+/// keeps the seed short enough to type (spec/11 rule 10).
+fn random_seed() -> u64 {
+    RandomState::new().build_hasher().finish() >> 32
 }
 
 fn format(m: &ArgMatches) -> Format {
@@ -585,10 +636,10 @@ fn format(m: &ArgMatches) -> Format {
     }
 }
 
-fn fake_options(m: &ArgMatches) -> FakeOptions {
+fn fake_options(m: &ArgMatches, seed: u64) -> FakeOptions {
     let defaults = FakeOptions::default();
     let mut options = FakeOptions::new()
-        .with_seed(seed(m))
+        .with_seed(seed)
         .with_terms(
             m.get_one::<usize>("terms")
                 .copied()
