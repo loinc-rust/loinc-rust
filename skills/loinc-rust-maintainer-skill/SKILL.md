@@ -54,6 +54,7 @@ together.
    and Codefloe push URLs).
    Wait for the release workflow to build every binary before publishing:
    a failed build can be fixed and run again, a published crate cannot.
+   Mac builds that never got a runner run again by themselves (`retry.yml`).
 3. Publish in dependency order, dry run first: `loinc-core`, then
    `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate` does all four). A crate's dry
    run cannot resolve a workspace dependency whose new version is not on

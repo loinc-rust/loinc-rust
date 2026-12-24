@@ -1,0 +1,37 @@
+name: Retry lost jobs
+
+# Runs the jobs of these workflows again when they never got a runner; see
+# bin/retry-lost-jobs. By hand: gh workflow run retry.yml -f run=RUN_ID
+
+on:
+  workflow_run:
+    workflows: [macOS, Release binaries]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The ID of the failed run
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Retry
+    # Only a first attempt: this job itself watches the attempts after it.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bin/retry-lost-jobs "$RUN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
