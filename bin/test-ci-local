@@ -419,6 +419,11 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     if "$update" 9.8.7 dist >/dev/null 2>&1; then
         fail "existing bottles were replaced"
     fi
+    # A second run makes the same files.
+    rm -r target
+    sleep 1
+    "$update" 9.8.7 dist >/dev/null
+    cmp "$formula" before.rb || fail "a second run made other bottles"
     rm -r target
     cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
     if "$update" 9.8.7 dist >/dev/null 2>&1; then

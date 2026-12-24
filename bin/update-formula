@@ -14,7 +14,7 @@ set -eu
 version=$1
 base=https://github.com/loinc-rust/loinc-rust/releases/download/v$version
 bottles=target/homebrew/$version
-# Bottles made twice have different checksums, so never replace any.
+# Never replace bottles: the published formula pins their checksums.
 [ ! -e "$bottles" ] || { echo "error: $bottles exists; remove it only if its bottles are not published" >&2; exit 1; }
 
 tmp=$(mktemp -d)
@@ -93,8 +93,9 @@ FORMULA
 }
 
 # Write the bottle for one Homebrew platform tag from one target's archive, and
-# print its line of the formula. COPYFILE_DISABLE keeps macOS metadata out, and
-# the options keep out the name of whoever runs this.
+# print its line of the formula. The owner, dates, and order are fixed, so a
+# bottle does not name whoever runs this, and a second run makes the same file.
+# COPYFILE_DISABLE keeps macOS metadata out.
 if tar --version | grep -q bsdtar; then
     anonymous="--uid 0 --gid 0 --numeric-owner"
 else
@@ -107,8 +108,12 @@ bottle() {
     mv "$keg/loinc" "$keg/bin/loinc"
     cp "$tmp/loinc.rb" "$keg/.brew/loinc.rb"
     file=$tmp/bottles/loinc-$version.$1.bottle.tar.gz
+    chmod -R u=rwX,go=rX "$tmp/$1/loinc"
+    find "$tmp/$1/loinc" -exec env TZ=UTC touch -t 202001010000 {} +
+    (cd "$tmp/$1" && find loinc | LC_ALL=C sort) >"$tmp/files"
     # shellcheck disable=SC2086 # several options
-    COPYFILE_DISABLE=1 tar $anonymous -czf "$file" -C "$tmp/$1" loinc
+    COPYFILE_DISABLE=1 tar $anonymous --no-recursion -cf "$tmp/bottle.tar" -C "$tmp/$1" -T "$tmp/files"
+    gzip -nc "$tmp/bottle.tar" >"$file"
     printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$(digest "$file")"
 }
 
