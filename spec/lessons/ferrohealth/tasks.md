@@ -50,7 +50,7 @@ From the [2026-12-22 audit](../../../docs/audits/2026-12-22.md); F numbers are i
 
 - [x] **T21. Decide whether `Scale` becomes `#[non_exhaustive]` (F19).** It is a breaking change, so decide before the next breaking release, and consider `Status` and `ClassType` at the same time. Decided on 2026-12-23: `Scale` is, from 0.5.0, and `Scale::ALL` is a slice. `Status` and `ClassType` are unchanged. [Spec/03 rule 3](../../03-parts.md)
 - [x] **T22. Measure a streaming path for one-off CLI queries.** `lookup`, `filter`, and `stats` build search text they never use. Record time and peak memory before and after in [BENCHMARKS.md](../../../BENCHMARKS.md). Keep code order and the duplicate-code error (spec/06 rules 1-2). Ship only if the gain is clear.
-- [ ] **T23. GitHub settings (owner).** Turn on Dependabot alerts and protect `main`.
+- [x] **T23. GitHub settings (owner).** Turn on Dependabot alerts and protect `main`. Done 2026-12-24, with two rulesets: nobody can force-push or delete `main`, and changes need a pull request with the six `ci.yml` jobs passing, which a repository admin can bypass. The second names the jobs, so renaming one in `ci.yml` means updating it.
 
 ## Status (2026-12-08)
 
