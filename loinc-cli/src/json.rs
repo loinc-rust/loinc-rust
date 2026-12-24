@@ -59,6 +59,8 @@ mod tests {
         assert_eq!(string("\n\r\t"), r#""\n\r\t""#);
         let control = format!("\"{}u0001\"", '\\');
         assert_eq!(string("\u{1}"), control);
+        // The first character that needs no escape.
+        assert_eq!(string(" "), "\" \"");
         assert_eq!(string("µg/dL"), "\"µg/dL\"");
     }
 
