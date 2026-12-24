@@ -1,0 +1,21 @@
+#!/bin/sh
+# Check that workflows name each action by full commit, with its version in a
+# comment (spec/tests/optimizations rule 7): a tag can be moved to other code.
+#   bin/check-action-pins [FILE...]
+
+set -eu
+
+if [ "$#" -eq 0 ]; then
+    REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+    cd "$REPO_ROOT"
+    set -- .github/workflows/*.yml loinc-rust.github.io/.github/workflows/*.yml
+fi
+
+# /dev/null makes grep print the file name when there is one file.
+unpinned=$(grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:' "$@" /dev/null |
+    grep -vE 'uses: +(\./|[^[:space:]@]+@[0-9a-f]{40} # v[0-9])' || true)
+if [ -n "$unpinned" ]; then
+    echo "error: name each action by full commit, as owner/name@COMMIT # vX.Y.Z:" >&2
+    printf '%s\n' "$unpinned" >&2
+    exit 1
+fi

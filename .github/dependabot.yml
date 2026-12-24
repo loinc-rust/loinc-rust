@@ -13,9 +13,9 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      # The website's own workflow, exported with it.
+      - "/loinc-rust.github.io/.github/workflows"
     schedule:
       interval: "weekly"
-    ignore:
-      # dtolnay/rust-toolchain@1.98 is the MSRV toolchain itself; move by hand.
-      - dependency-name: "dtolnay/rust-toolchain"

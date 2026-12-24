@@ -3,7 +3,7 @@
 #
 # Modes:
 #   --smoke           Cheap-first fail-fast subset (default)
-#   --scripts         Shell, Markdown, and script self-tests only; no Cargo
+#   --scripts         Shell, Markdown, action pins, and script self-tests; no Cargo
 #   --changed [BASE]  Run checks only for changed scopes (via bin/ci-changes)
 #   --fast            Full workspace tests, doctests, rustdoc, and local site checks
 #   --full            Everything in --fast plus --all-features clippy, site build, and MSRV
@@ -257,6 +257,7 @@ run_msrv() {
 script_steps() {
     run_step "shell syntax check" check_shell_syntax
     run_step "markdown hygiene check" check_markdown_hygiene
+    run_step "GitHub action pins check" "$SCRIPT_DIR/check-action-pins"
     run_step "ci-local self-tests (bin/test-ci-local)" run_self_tests
 }
 
