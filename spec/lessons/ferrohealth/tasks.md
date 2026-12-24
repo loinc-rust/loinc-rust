@@ -145,6 +145,8 @@ Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.5.1 on 202
 
 ## Status (0.6.0)
 
+Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.6.0 on 2026-12-24 from the signed tag `v0.6.0` (commit `ccf1fa6`). GitHub, GitLab and Codefloe have `main` and the tag. The Homebrew formula and the website are at 0.6.0. The winget submission stays at 0.5.1, so that its review does not start again; submit 0.6.0 as an update when it is accepted.
+
 For the release notes, what callers and users may notice:
 
 - `loinc fake` picks a random seed for each run and says which; `--seed` with the same options repeats a run exactly (spec/11 rule 10). It used seed 1 by default, so a script that needs the same data each time must now say `--seed 1`.
@@ -153,7 +155,7 @@ For the release notes, what callers and users may notice:
 
 Since 0.5.1:
 
-- Finished T17. Every workflow names its actions by full commit, and `bin/check-action-pins` keeps it so (spec/tests/optimizations rule 7). `release.yml` attests the archives' build provenance (spec/homebrew rule 5). That step first runs at the next release: check it with `gh attestation verify`.
+- Finished T17. Every workflow names its actions by full commit, and `bin/check-action-pins` keeps it so (spec/tests/optimizations rule 7). `release.yml` attests the archives' build provenance (spec/homebrew rule 5). It first ran for 0.6.0: `gh attestation verify` accepts all six archives, names the tag's commit, and rejects a changed file.
 - The macOS tests ran for the first time and passed (2026-12-24), after 10 minutes waiting for a `macos-15` runner.
 - An [axe](https://github.com/dequelabs/axe-core) scan of the website in 8 languages, light and dark, at desktop and phone width, found code blocks a keyboard could not scroll and two blocks with one name. Both are fixed, and the scan is clean.
 - Mutation testing: 484 viable mutants, 481 caught. The other three were in the quoting of suggested commands and in how JSON writes a space; tests now catch them.
