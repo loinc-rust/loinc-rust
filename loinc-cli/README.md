@@ -73,13 +73,26 @@ loinc filter ./fake --class CHEM --status active
 | `filter <TABLE> [--component V] [--property V] [--time V] [--system V] [--scale V] [--method V] [--class V] [--status S]` | terms by value, ignoring case |
 | `stats <TABLE>` | counts by status, class type, scale, and class |
 | `fake codes [--count N] [--prefix LP] [--seed S]` | fictional codes, one per line |
-| `fake table [--terms N] [--output FILE] [--force]` | a fictional `Loinc.csv` |
-| `fake release <DIR> [--terms N] [--answer-lists N] [--force]` | a fictional release directory |
+| `fake table [--terms N] [--output FILE] [--force] [--seed S]` | a fictional `Loinc.csv` |
+| `fake release <DIR> [--terms N] [--answer-lists N] [--force] [--seed S]` | a fictional release directory |
 
 `lookup`, `search`, and `filter` take `--format text|tsv|json` and
-(`search`, `filter`) `--limit N`. `fake` takes `--seed` (default 1),
-`--method-percent`, and `--inactive-percent`. `loinc help <SUBCOMMAND>`
+(`search`, `filter`) `--limit N`. `fake table` and `fake release` take
+`--method-percent` and `--inactive-percent`. `loinc help <SUBCOMMAND>`
 shows everything.
+
+Each `fake` run picks a random seed and says which, on stderr when stdout is
+the data. To repeat a run exactly, give `--seed` and the same options:
+
+```console
+$ loinc fake codes --count 2
+9068084-4
+9479076-3
+note: random seed 3350853200; repeat this run with --seed 3350853200
+$ loinc fake codes --count 2 --seed 3350853200
+9068084-4
+9479076-3
+```
 
 Exit status: `0` success, `1` the command failed (the report for the
 inputs that succeeded is still printed), `2` usage error
