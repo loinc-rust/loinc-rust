@@ -43,8 +43,8 @@ workflow.
 ## Toolchain
 
 `rust-toolchain.toml` pins the current stable (N). `rust-version` in
-`Cargo.toml` is N-2; when N moves, bump both, the CI `msrv` job and
-`dtolnay/rust-toolchain@1.NN` together.
+`Cargo.toml` is N-2; when N moves, bump both, and the CI `msrv` job,
+together.
 
 ## Release
 

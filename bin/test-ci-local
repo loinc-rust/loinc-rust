@@ -1,6 +1,6 @@
 #!/bin/sh
-# Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push, and
-# bin/make-winget-manifest.
+# Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push,
+# bin/make-winget-manifest, and bin/check-action-pins.
 
 set -eu
 
@@ -116,6 +116,7 @@ assert_contains "$list_full" "MSRV check" "full list includes MSRV"
 list_scripts=$("$SCRIPT_DIR/ci-local" --scripts --list)
 assert_contains "$list_scripts" "shell syntax check" "scripts list includes shell syntax"
 assert_contains "$list_scripts" "markdown hygiene check" "scripts list includes Markdown"
+assert_contains "$list_scripts" "GitHub action pins check" "scripts list includes the action pins"
 assert_contains "$list_scripts" "ci-local self-tests" "scripts list includes the self-tests"
 assert_not_contains "$list_scripts" "cargo" "scripts list runs no cargo"
 pass "bin/ci-local --list and CARGO_NEXTEST=0"
@@ -324,5 +325,23 @@ PackageVersion: 9.8.7" "$f"
     done
 )
 pass "bin/make-winget-manifest pins the release's Windows archives"
+
+# 7. Workflows name actions by commit (spec/tests/optimizations rule 7)
+(
+    check_pins="$REPO_ROOT/bin/check-action-pins"
+    workflow="$TMP_BASE/workflow.yml"
+    commit=$(printf 'a%.0s' $(seq 40))
+    "$check_pins" || fail "the repository's own workflows"
+    printf '      - uses: a/b@%s # v1.2.3\n        uses: a/b/c@%s # v4\n      - uses: ./local\n' \
+        "$commit" "$commit" > "$workflow"
+    "$check_pins" "$workflow" || fail "pinned and local actions are accepted"
+    for bad in a/b@v1 a/b@main "a/b@$commit" "a/b@abc1234 # v1.2.3" "a/b@$commit # main"; do
+        printf '      - uses: %s\n' "$bad" > "$workflow"
+        if "$check_pins" "$workflow" >/dev/null 2>&1; then
+            fail "action '$bad' must be refused"
+        fi
+    done
+)
+pass "bin/check-action-pins refuses an action without a commit"
 
 echo "PASS: $passed test groups"

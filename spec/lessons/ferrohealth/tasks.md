@@ -143,6 +143,10 @@ Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.5.1 on 202
 - The release's macOS builds waited an hour for a `macos-latest` runner and never got one. `release.yml` and `macos.yml` use `macos-15` now; it also makes jobs wait at times. `gh workflow run release.yml -f tag=vX.Y.Z` builds an existing tag again.
 - Updated the website dependencies; TypeScript stays at 6. In Chromium the header menus and seven screenshots matched the site as it was.
 
+## Status (after 0.5.1, unreleased)
+
+- Finished T17. Every workflow names its actions by full commit, and `bin/check-action-pins` keeps it so (spec/tests/optimizations rule 7). `release.yml` attests the archives' build provenance (spec/homebrew rule 5). That step first runs at the next release: check it with `gh attestation verify`.
+
 ## Pending
 
 - [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.

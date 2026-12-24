@@ -27,7 +27,7 @@ jobs:
     name: Tag matches the crate version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
       - run: |
@@ -55,11 +55,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
-      - uses: dtolnay/rust-toolchain@stable
-      # Inside the checkout, so it applies to the rust-toolchain.toml pin.
+      # Both apply to the version in rust-toolchain.toml.
+      - run: rustup toolchain install
       - run: rustup target add "${{ matrix.target }}"
       # Tags up to v0.4.0 were made before Cargo.lock was committed.
       - name: Take the lock file from main if the tag has none
@@ -101,7 +101,7 @@ jobs:
       - name: Run the Windows x64 build
         if: matrix.target == 'x86_64-pc-windows-msvc'
         run: test "$(stage/loinc.exe check-digit 8480)" = 8480-6
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}
           path: dist/*
@@ -113,11 +113,22 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
+      - name: List the checksums
+        run: |
+          cd dist
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+      # Signs a public record that this workflow built these archives
+      # (spec/homebrew rule 5).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
       # Fails if the release exists: replacing an archive would break the
       # checksums the Homebrew formula and winget manifest pin.
       - name: Create the release
@@ -125,7 +136,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          sha256sum *.tar.gz *.zip > SHA256SUMS
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$TAG" --notes "Prebuilt \`loinc\` binaries. LOINC content is not included." \
             *.tar.gz *.zip SHA256SUMS
