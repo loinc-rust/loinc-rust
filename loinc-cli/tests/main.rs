@@ -151,6 +151,15 @@ fn repository_file(path: &str) -> Option<String> {
     std::fs::read_to_string(format!("{}/../{path}", env!("CARGO_MANIFEST_DIR"))).ok()
 }
 
+/// Whether a job of `release.yml` lists `target` among its `targets`.
+fn builds(workflow: &str, target: &str) -> bool {
+    workflow
+        .lines()
+        .filter_map(|line| line.split_once("targets: "))
+        .flat_map(|(_, targets)| targets.split([' ', '}']))
+        .any(|listed| listed == target)
+}
+
 #[test]
 fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
     // spec/homebrew rules 1-2.
@@ -167,7 +176,7 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
         "x86_64-unknown-linux-musl",
     ] {
         assert!(formula.contains(&format!("-{target}.tar.gz\"")), "{target}");
-        assert!(workflow.contains(&format!("target: {target} ")), "{target}");
+        assert!(builds(&workflow, target), "{target}");
     }
     // Rule 2: a wrong tag stops the release before anything is built.
     assert!(workflow.contains("needs: version"));
@@ -230,7 +239,7 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
     };
     for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
         assert!(script.contains(&format!("-{target}.zip")), "{target}");
-        assert!(workflow.contains(&format!("target: {target} ")), "{target}");
+        assert!(builds(&workflow, target), "{target}");
     }
     assert!(workflow.contains("target-feature=+crt-static"));
     assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
