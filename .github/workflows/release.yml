@@ -13,6 +13,10 @@ on:
       tag:
         description: Release tag, such as v0.4.0
         required: true
+      release:
+        description: Create the GitHub release (off only builds, to test this file)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -38,19 +42,18 @@ jobs:
           fi
 
   build:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.targets }}
     needs: version
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         include:
           # Not macos-latest: on 2026-12-23 no runner took its jobs for hours.
-          - { os: macos-15, target: aarch64-apple-darwin }
-          - { os: macos-15, target: x86_64-apple-darwin }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
-          - { os: windows-latest, target: aarch64-pc-windows-msvc }
+          # One job for both targets: GitHub cancels a job that waits 15
+          # minutes for a macOS runner, and two must both be lucky.
+          - { os: macos-15, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: ubuntu-latest, targets: x86_64-unknown-linux-musl aarch64-unknown-linux-musl }
+          - { os: windows-latest, targets: x86_64-pc-windows-msvc aarch64-pc-windows-msvc }
     defaults:
       run:
         shell: bash
@@ -60,7 +63,7 @@ jobs:
           ref: refs/tags/${{ env.TAG }}
       # Both apply to the version in rust-toolchain.toml.
       - run: rustup toolchain install
-      - run: rustup target add "${{ matrix.target }}"
+      - run: rustup target add ${{ matrix.targets }}
       # Tags up to v0.4.0 were made before Cargo.lock was committed.
       - name: Take the lock file from main if the tag has none
         run: |
@@ -70,46 +73,56 @@ jobs:
           fi
       - name: Build
         run: |
-          case "${{ matrix.target }}" in
-            *-musl) export RUSTFLAGS="-C linker=rust-lld -C strip=symbols" ;;
-            # The static C runtime needs no Visual C++ Redistributable.
-            *-windows-msvc) export RUSTFLAGS="-C target-feature=+crt-static -C strip=symbols" ;;
-            *) export RUSTFLAGS="-C strip=symbols" ;;
-          esac
-          cargo build --release --locked -p loinc-cli --target "${{ matrix.target }}"
+          for target in ${{ matrix.targets }}; do
+            case "$target" in
+              *-musl) export RUSTFLAGS="-C linker=rust-lld -C strip=symbols" ;;
+              # The static C runtime needs no Visual C++ Redistributable.
+              *-windows-msvc) export RUSTFLAGS="-C target-feature=+crt-static -C strip=symbols" ;;
+              *) export RUSTFLAGS="-C strip=symbols" ;;
+            esac
+            cargo build --release --locked -p loinc-cli --target "$target"
+          done
       - name: Package
         run: |
           version=${TAG#v}
-          name=loinc-$version-${{ matrix.target }}
-          out=target/${{ matrix.target }}/release
-          mkdir stage dist
-          cp LICENSE-MIT LICENSE-APACHE stage/
-          case "${{ matrix.target }}" in
-            *-windows-*)
-              cp "$out/loinc.exe" stage/
-              if grep -aqi 'vcruntime140' stage/loinc.exe; then
-                echo "::error::loinc.exe needs the Visual C++ Redistributable"
-                exit 1
-              fi
-              (cd stage && 7z a -tzip "../dist/$name.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
-              ;;
-            *)
-              cp "$out/loinc" stage/
-              tar -czf "dist/$name.tar.gz" -C stage loinc LICENSE-MIT LICENSE-APACHE
-              ;;
-          esac
-      - name: Run the Windows x64 build
-        if: matrix.target == 'x86_64-pc-windows-msvc'
-        run: test "$(stage/loinc.exe check-digit 8480)" = 8480-6
+          mkdir dist
+          for target in ${{ matrix.targets }}; do
+            name=loinc-$version-$target
+            out=target/$target/release
+            stage=stage/$target
+            mkdir -p "$stage"
+            cp LICENSE-MIT LICENSE-APACHE "$stage/"
+            case "$target" in
+              *-windows-*)
+                cp "$out/loinc.exe" "$stage/"
+                if grep -aqi 'vcruntime140' "$stage/loinc.exe"; then
+                  echo "::error::loinc.exe needs the Visual C++ Redistributable"
+                  exit 1
+                fi
+                (cd "$stage" && 7z a -tzip "../../dist/$name.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
+                ;;
+              *)
+                cp "$out/loinc" "$stage/"
+                tar -czf "dist/$name.tar.gz" -C "$stage" loinc LICENSE-MIT LICENSE-APACHE
+                ;;
+            esac
+          done
+      # The first target of each job is the runner's own architecture.
+      - name: Run the build for this runner
+        run: |
+          set -- ${{ matrix.targets }}
+          test "$("stage/$1/loinc" check-digit 8480)" = 8480-6
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.os }}
           path: dist/*
           if-no-files-found: error
 
   release:
     name: Attach to the GitHub release
     needs: build
+    # A pushed tag has no inputs.
+    if: github.event_name == 'push' || inputs.release
     runs-on: ubuntu-latest
     permissions:
       contents: write
