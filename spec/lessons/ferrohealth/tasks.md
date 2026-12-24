@@ -165,7 +165,7 @@ Since 0.5.1:
 
 - [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.
 - [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
-- [ ] **Run `brew install loinc-rust/tap/loinc` on macOS** from the account that owns Homebrew. On Linux arm64 (Homebrew 7.0.22 in a container), install, `loinc`, `brew test`, and uninstall worked on 2026-12-23.
+- [x] **Run `brew install loinc-rust/tap/loinc` on macOS** from the account that owns Homebrew. Done 2026-12-24 with 0.5.1 on Apple silicon: it installed the release's own binary, and `loinc` runs. On Linux arm64 (Homebrew 7.0.22 in a container), install, `loinc`, `brew test`, and uninstall worked on 2026-12-23.
 - [x] **Codeberg mirror.** Dropped on 2026-12-23 in favor of Codefloe: the Codeberg repository had returned “Cannot find repository” since 2026-12-15. The mirrors are GitHub, GitLab, and Codefloe.
 - [x] **T4.** Run the [release audit](plan.md#verification-for-each-implementation-change) with the caller's release version and `Loinc.csv` outside the repository. Record aggregate results and the first actionable diagnostic.
 - [x] **Verify accessory-file column names** against the same release. Pass its `AccessoryFiles` directory to the audit. Compare both required and optional columns with spec/07 and spec/09 before changing readers.
