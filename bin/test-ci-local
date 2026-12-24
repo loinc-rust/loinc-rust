@@ -1,6 +1,7 @@
 #!/bin/sh
 # Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push,
-# bin/make-winget-manifest, bin/check-action-pins, and bin/retry-lost-jobs.
+# bin/make-winget-manifest, bin/check-action-pins,
+# bin/retry-lost-jobs, and bin/update-formula.
 
 set -eu
 
@@ -379,5 +380,52 @@ failed" 9 3)" "one real failure among lost jobs is left alone"
     assert_eq "0 0" "$(retry cancelled lost 9 3)" "a run somebody cancelled is left alone"
 )
 pass "bin/retry-lost-jobs retries only jobs that never got a runner"
+
+# 9. The formula and its bottles come from the release's archives (spec/homebrew rules 3 and 6)
+(
+    mkdir -p "$TMP_BASE/formula/dist" "$TMP_BASE/formula/homebrew-tap/Formula"
+    cd "$TMP_BASE/formula"
+    update="$REPO_ROOT/bin/update-formula"
+    formula=homebrew-tap/Formula/loinc.rb
+    for target in aarch64-apple-darwin x86_64-apple-darwin \
+        aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+        echo "stand-in for $target" > loinc
+        echo license > LICENSE-MIT
+        tar -czf "dist/loinc-9.8.7-$target.tar.gz" loinc LICENSE-MIT
+    done
+    (cd dist && shasum -a 256 *.tar.gz > SHA256SUMS)
+    assert_eq target/homebrew/9.8.7 "$("$update" 9.8.7 dist)" "where the bottles are"
+    assert_contains "$(cat "$formula")" \
+        'root_url "https://github.com/loinc-rust/homebrew-tap/releases/download/loinc-9.8.7"' "root_url"
+    for pair in arm64_big_sur:aarch64-apple-darwin big_sur:x86_64-apple-darwin \
+        arm64_linux:aarch64-unknown-linux-musl x86_64_linux:x86_64-unknown-linux-musl; do
+        tag=${pair%%:*}
+        bottle=target/homebrew/9.8.7/loinc-9.8.7.$tag.bottle.tar.gz
+        sha=$(shasum -a 256 "$bottle" | cut -d ' ' -f 1)
+        grep -q "sha256 cellar: :any_skip_relocation, $tag: *\"$sha\"$" "$formula" || fail "checksum of the $tag bottle"
+        assert_eq "stand-in for ${pair##*:}" "$(tar -xzOf "$bottle" loinc/9.8.7/bin/loinc)" "binary in the $tag bottle"
+        names=$(tar -tzf "$bottle")
+        assert_contains "$names" loinc/9.8.7/.brew/loinc.rb "formula in the $tag bottle"
+        assert_contains "$names" loinc/9.8.7/LICENSE-MIT "license in the $tag bottle"
+        assert_not_contains "$names" /._ "macOS metadata in the $tag bottle"
+        assert_not_contains "$(tar -tvzf "$bottle")" "$(id -un)" "user name in the $tag bottle"
+    done
+    # The formula inside a bottle is the same without the bottles.
+    tar -xzOf "$bottle" loinc/9.8.7/.brew/loinc.rb > inside.rb
+    assert_not_contains "$(cat inside.rb)" "bottle do" "no bottle names its own checksum"
+
+    # Published bottles are never replaced, and a changed archive is refused.
+    cp "$formula" before.rb
+    if "$update" 9.8.7 dist >/dev/null 2>&1; then
+        fail "existing bottles were replaced"
+    fi
+    rm -r target
+    cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
+    if "$update" 9.8.7 dist >/dev/null 2>&1; then
+        fail "an archive that does not match SHA256SUMS was accepted"
+    fi
+    cmp -s "$formula" before.rb || fail "a refused run changed the formula"
+)
+pass "bin/update-formula makes a bottle for each platform"
 
 echo "PASS: $passed test groups"

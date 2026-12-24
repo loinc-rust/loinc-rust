@@ -65,8 +65,9 @@ together.
 4. Website: `make publish` (subtree split of `loinc-rust.github.io/` to the
    `pages` remote), then `git -C ~/git/loinc-rust/loinc-rust.github.io pull --ff-only`.
    See `spec/monorepo-github-pages/`.
-5. Homebrew: `bin/update-formula X.Y.Z`, commit, `make publish-tap`
-   (`spec/homebrew`).
+5. Homebrew: `bin/update-formula X.Y.Z`, attach its bottles to a release of
+   the tap, commit, `make publish-tap`, `gh workflow run homebrew.yml -f
+   version=X.Y.Z` (`spec/homebrew`, Publishing).
 6. apt: `bin/make-deb`, `bin/make-apt-repo`, push `loinc-rust/apt` (`spec/apt`).
 7. winget: `gh workflow run winget.yml -f version=X.Y.Z`. When it passes,
    `bin/make-winget-manifest X.Y.Z` and open the pull request to

@@ -161,6 +161,12 @@ Since 0.5.1:
 - Mutation testing: 484 viable mutants, 481 caught. The other three were in the quoting of suggested commands and in how JSON writes a space; tests now catch them.
 - The CSV reader and Python's `csv` module gave the same records for 410,000 random inputs that this reader accepts.
 
+## Status (after 0.6.0)
+
+- The Homebrew formula has bottles (spec/homebrew rule 6). Without them `brew install` stopped on a Mac whose Command Line Tools are out of date. The 0.6.0 bottles hold the release's own binaries; the version is unchanged.
+- Mac jobs that never got a runner run again by themselves (`retry.yml`). Its first use got the macOS tests of 2026-12-24 to pass on their third attempt.
+- `release.yml` builds both Mac targets on one runner.
+
 ## Pending
 
 - [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.
