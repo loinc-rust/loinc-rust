@@ -1,28 +1,28 @@
 class Loinc < Formula
   desc "Validate LOINC codes, search Loinc.csv, and generate fictional test data"
   homepage "https://loinc-rust.github.io/"
-  version "0.5.0"
+  version "0.5.1"
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
     on_arm do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.0/loinc-0.5.0-aarch64-apple-darwin.tar.gz"
-      sha256 "c063b023a4ab9446d29c68061000b25e89a37fe5285ed57a2b1ca416b4f580b4"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.1/loinc-0.5.1-aarch64-apple-darwin.tar.gz"
+      sha256 "df99075a3a5034a6ecbc49ba581bf1a22cefc374419fb617bf24143764c75a71"
     end
     on_intel do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.0/loinc-0.5.0-x86_64-apple-darwin.tar.gz"
-      sha256 "6f762faef2e1afbf30b35b91b83316301c5eb78254ecaf4dba93bd138a57cad2"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.1/loinc-0.5.1-x86_64-apple-darwin.tar.gz"
+      sha256 "7d25de1814e14ade7c573ff74602340bf4cc9259da6d485b68004c99966318a2"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.0/loinc-0.5.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "8229135b8d99ffccdf8675d11f946528211e00fb0148e4654c641f6e6df13b9c"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.1/loinc-0.5.1-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "a47dc36906293ed1aa941c2efc6ff6194260d887633ab95f34dd438d82ff9d1f"
     end
     on_intel do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.0/loinc-0.5.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "e7a323215cbbdad0675bd6c5a5559a2dfd6d6f4a50c96312c13bd018b7dd6af0"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.5.1/loinc-0.5.1-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "5cacfb335adf129e3786dfd45139ffd44fbf3bbd2a71b203b566c0f20adaeacd"
     end
   end
 
