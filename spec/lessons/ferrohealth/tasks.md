@@ -143,7 +143,15 @@ Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.5.1 on 202
 - The release's macOS builds waited an hour for a `macos-latest` runner and never got one. `release.yml` and `macos.yml` use `macos-15` now; it also makes jobs wait at times. `gh workflow run release.yml -f tag=vX.Y.Z` builds an existing tag again.
 - Updated the website dependencies; TypeScript stays at 6. In Chromium the header menus and seven screenshots matched the site as it was.
 
-## Status (after 0.5.1, unreleased)
+## Status (0.6.0)
+
+For the release notes, what callers and users may notice:
+
+- `loinc fake` picks a random seed for each run and says which; `--seed` with the same options repeats a run exactly (spec/11 rule 10). It used seed 1 by default, so a script that needs the same data each time must now say `--seed 1`.
+- New: `loinc_cli::run_with_notes` also returns that seed note, which `loinc` prints on stderr.
+- `loinc-core`, `loinc-fake`, and `loinc-rust` are unchanged. `FakeOptions` in the library still defaults to seed 1.
+
+Since 0.5.1:
 
 - Finished T17. Every workflow names its actions by full commit, and `bin/check-action-pins` keeps it so (spec/tests/optimizations rule 7). `release.yml` attests the archives' build provenance (spec/homebrew rule 5). That step first runs at the next release: check it with `gh attestation verify`.
 - The macOS tests ran for the first time and passed (2026-12-24), after 10 minutes waiting for a `macos-15` runner.
