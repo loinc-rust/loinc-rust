@@ -5,7 +5,7 @@ name: Retry lost jobs
 
 on:
   workflow_run:
-    workflows: [macOS, Release binaries]
+    workflows: [macOS, Release binaries, Homebrew]
     types: [completed]
   workflow_dispatch:
     inputs:

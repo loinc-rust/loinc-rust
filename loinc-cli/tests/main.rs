@@ -187,6 +187,17 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
         .filter_map(|rest| rest.strip_suffix('"'))
         .collect();
     assert_eq!(digests.len(), 4);
+    // Rule 6: a bottle for each platform, from the release for this version.
+    let version = formula
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("version \"")?.strip_suffix('"'))
+        .expect("a version");
+    let tap = "https://github.com/loinc-rust/homebrew-tap/releases/download";
+    assert!(formula.contains(&format!("root_url \"{tap}/loinc-{version}\"")));
+    for tag in ["arm64_big_sur", "big_sur", "arm64_linux", "x86_64_linux"] {
+        let line = format!("sha256 cellar: :any_skip_relocation, {tag}:");
+        assert_eq!(formula.matches(&line).count(), 1, "{tag}");
+    }
     assert!(
         digests
             .iter()

@@ -1,20 +1,47 @@
 #!/bin/sh
-# Point homebrew-tap/Formula/loinc.rb at a release's prebuilt archives
-# (spec/homebrew rule 3). Run after the release workflow has finished.
+# Point homebrew-tap/Formula/loinc.rb at a release's prebuilt archives, and
+# write its bottles to target/homebrew/VERSION/ (spec/homebrew rules 3 and 6).
+# Run after the release workflow has finished. Attach the bottles to a release
+# of the tap before publishing the formula, which pins them.
 #
-# Run from the workspace root: bin/update-formula VERSION   (such as 0.4.0)
+# Run from the workspace root: bin/update-formula VERSION [DIR]
+#   VERSION  such as 0.4.0
+#   DIR      holds the release's archives and SHA256SUMS (default: download them)
 
 set -eu
 
-[ $# -eq 1 ] || { echo "usage: bin/update-formula VERSION" >&2; exit 2; }
+[ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: bin/update-formula VERSION [DIR]" >&2; exit 2; }
 version=$1
 base=https://github.com/loinc-rust/loinc-rust/releases/download/v$version
-sums=$(curl -fsSL "$base/SHA256SUMS")
+bottles=target/homebrew/$version
+# Bottles made twice have different checksums, so never replace any.
+[ ! -e "$bottles" ] || { echo "error: $bottles exists; remove it only if its bottles are not published" >&2; exit 1; }
 
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+if [ $# -eq 2 ]; then
+    dir=$2
+else
+    dir=$tmp/release
+    mkdir "$dir"
+    for name in SHA256SUMS $(for target in aarch64-apple-darwin x86_64-apple-darwin \
+        aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do echo "loinc-$version-$target.tar.gz"; done); do
+        curl -fsSL -o "$dir/$name" "$base/$name"
+    done
+fi
+
+digest() {
+    shasum -a 256 "$1" | cut -d ' ' -f 1
+}
+
+# The listed checksum of one archive, which the archive must match.
 sum() {
-    digest=$(printf '%s\n' "$sums" | awk -v f="loinc-$version-$1.tar.gz" '$2 == f { print $1 }')
-    [ ${#digest} -eq 64 ] || { echo "error: no checksum for $1" >&2; exit 1; }
-    printf '%s' "$digest"
+    archive=loinc-$version-$1.tar.gz
+    listed=$(awk -v f="$archive" '$2 == f { print $1 }' "$dir/SHA256SUMS")
+    [ ${#listed} -eq 64 ] || { echo "error: no checksum for $1" >&2; exit 1; }
+    [ "$(digest "$dir/$archive")" = "$listed" ] || { echo "error: $archive does not match SHA256SUMS" >&2; exit 1; }
+    printf '%s' "$listed"
 }
 
 arm_mac=$(sum aarch64-apple-darwin)
@@ -22,13 +49,15 @@ intel_mac=$(sum x86_64-apple-darwin)
 arm_linux=$(sum aarch64-unknown-linux-musl)
 intel_linux=$(sum x86_64-unknown-linux-musl)
 
-cat >homebrew-tap/Formula/loinc.rb <<FORMULA
+# The formula, with the text $1 after its license.
+formula() {
+    cat <<FORMULA
 class Loinc < Formula
   desc "Validate LOINC codes, search Loinc.csv, and generate fictional test data"
   homepage "https://loinc-rust.github.io/"
   version "$version"
   license any_of: ["MIT", "Apache-2.0"]
-
+$1
   on_macos do
     on_arm do
       url "$base/loinc-$version-aarch64-apple-darwin.tar.gz"
@@ -61,3 +90,44 @@ class Loinc < Formula
   end
 end
 FORMULA
+}
+
+# Write the bottle for one Homebrew platform tag from one target's archive, and
+# print its line of the formula. COPYFILE_DISABLE keeps macOS metadata out, and
+# the options keep out the name of whoever runs this.
+if tar --version | grep -q bsdtar; then
+    anonymous="--uid 0 --gid 0 --numeric-owner"
+else
+    anonymous="--owner=0 --group=0 --numeric-owner"
+fi
+bottle() {
+    keg=$tmp/$1/loinc/$version
+    mkdir -p "$keg/bin" "$keg/.brew"
+    tar -xzf "$dir/loinc-$version-$2.tar.gz" -C "$keg"
+    mv "$keg/loinc" "$keg/bin/loinc"
+    cp "$tmp/loinc.rb" "$keg/.brew/loinc.rb"
+    file=$tmp/bottles/loinc-$version.$1.bottle.tar.gz
+    # shellcheck disable=SC2086 # several options
+    COPYFILE_DISABLE=1 tar $anonymous -czf "$file" -C "$tmp/$1" loinc
+    printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$(digest "$file")"
+}
+
+mkdir "$tmp/bottles"
+formula "" >"$tmp/loinc.rb"
+{
+    echo
+    echo "  bottle do"
+    echo "    root_url \"https://github.com/loinc-rust/homebrew-tap/releases/download/loinc-$version\""
+    # The oldest macOS that Homebrew names; newer ones use its bottles too.
+    bottle arm64_big_sur aarch64-apple-darwin
+    bottle big_sur x86_64-apple-darwin
+    bottle arm64_linux aarch64-unknown-linux-musl
+    bottle x86_64_linux x86_64-unknown-linux-musl
+    echo "  end"
+} >"$tmp/block"
+
+mkdir -p target/homebrew
+mv "$tmp/bottles" "$bottles"
+formula "$(cat "$tmp/block")
+" >homebrew-tap/Formula/loinc.rb
+echo "$bottles"

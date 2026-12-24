@@ -1,0 +1,47 @@
+name: Homebrew
+
+# Installs the published version from the tap, on macOS and Linux
+# (spec/homebrew rule 7). Run it after make publish-tap.
+#   gh workflow run homebrew.yml -f version=0.6.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version, such as 0.6.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  HOMEBREW_NO_ANALYTICS: 1
+
+jobs:
+  install:
+    name: Install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      # Linux runners have Homebrew, but not on PATH, and not on arm64.
+      - name: Find or install Homebrew
+        run: |
+          if ! command -v brew && [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          fi
+          command -v brew || echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Install, test, and uninstall
+        run: |
+          brew install loinc-rust/tap/loinc 2>&1 | tee install.log
+          # Without a bottle Homebrew counts it as a build from source, and
+          # refuses if the Mac's Command Line Tools are out of date.
+          grep -q 'Pouring loinc' install.log
+          test "$(loinc --version)" = "loinc $VERSION"
+          brew test loinc-rust/tap/loinc
+          brew uninstall loinc
+          # Not command -v: this shell remembers where loinc was.
+          test ! -e "$(brew --prefix)/bin/loinc"

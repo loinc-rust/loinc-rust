@@ -4,6 +4,14 @@ class Loinc < Formula
   version "0.6.0"
   license any_of: ["MIT", "Apache-2.0"]
 
+  bottle do
+    root_url "https://github.com/loinc-rust/homebrew-tap/releases/download/loinc-0.6.0"
+    sha256 cellar: :any_skip_relocation, arm64_big_sur: "46c4c5a2fe0b718a7b4716bb30f5d60d361081f1ddabc56287a3f02ada101b68"
+    sha256 cellar: :any_skip_relocation, big_sur:       "9f34432a8d8eceaf054884e687f4517b81c2a800e44ba349681d717e47ab322b"
+    sha256 cellar: :any_skip_relocation, arm64_linux:   "c7a1d6600c72b4567b9be080cca21d2acc8007b2a192f9112b7613189ab565d9"
+    sha256 cellar: :any_skip_relocation, x86_64_linux:  "5d3ecaec178550253838876c9e3f07f7bcf091c285c9a9ea61c35c303928e3aa"
+  end
+
   on_macos do
     on_arm do
       url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.6.0/loinc-0.6.0-aarch64-apple-darwin.tar.gz"
