@@ -5,6 +5,7 @@
 		HeroHeadline,
 		ActionLink,
 		Card,
+		CodeBlock,
 		Tag,
 		TagGroup,
 		Alert,
@@ -131,9 +132,10 @@
 	<section aria-labelledby="quick-start-heading">
 		<div class="container">
 			<h2 id="quick-start-heading">{c.quickStart.heading}</h2>
-			<pre class="code-block" dir="ltr" role="region" aria-label={c.quickStart.installLabel}><code>{INSTALL}</code></pre>
-			<!-- Not Lily's CodeBlock: 0.13 renders its own <pre> with an indent inside it. -->
-			<pre class="code-block" dir="ltr" role="region" aria-label={c.quickStart.exampleLabel}><code>{QUICK_START}</code></pre>
+			<!-- tabindex: long lines scroll, and the keyboard needs focus to scroll them.
+			     aria-labelledby: "Install command" labels two blocks, so add the heading. -->
+			<CodeBlock id="quick-start-install" dir="ltr" tabindex={0} label={c.quickStart.installLabel} aria-labelledby="quick-start-heading quick-start-install"><code>{INSTALL}</code></CodeBlock>
+			<CodeBlock dir="ltr" tabindex={0} label={c.quickStart.exampleLabel}><code>{QUICK_START}</code></CodeBlock>
 			<Separator label={c.quickStart.end} />
 			<div class="card-grid">
 				{#each c.quickStart.cards as card (card.href)}
@@ -149,8 +151,8 @@
 		<div class="container">
 			<h2 id="cli-heading">{c.cli.heading}</h2>
 			<p>{@html inline(c.cli.intro)}</p>
-			<pre class="code-block" dir="ltr" role="region" aria-label={c.cli.installLabel}><code>{CLI_INSTALL}</code></pre>
-			<pre class="code-block" dir="ltr" role="region" aria-label={c.cli.exampleLabel}><code>{CLI_EXAMPLE}</code></pre>
+			<CodeBlock id="cli-install" dir="ltr" tabindex={0} label={c.cli.installLabel} aria-labelledby="cli-heading cli-install"><code>{CLI_INSTALL}</code></CodeBlock>
+			<CodeBlock dir="ltr" tabindex={0} label={c.cli.exampleLabel}><code>{CLI_EXAMPLE}</code></CodeBlock>
 		</div>
 	</section>
 </main>
