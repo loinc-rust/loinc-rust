@@ -1,6 +1,6 @@
 #!/bin/sh
 # Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push,
-# bin/make-winget-manifest, and bin/check-action-pins.
+# bin/make-winget-manifest, bin/check-action-pins, and bin/retry-lost-jobs.
 
 set -eu
 
@@ -343,5 +343,41 @@ pass "bin/make-winget-manifest pins the release's Windows archives"
     done
 )
 pass "bin/check-action-pins refuses an action without a commit"
+
+# 8. Only jobs that never got a runner run again (spec/tests/optimizations rule 8)
+(
+    retry_bin="$TMP_BASE/retry-bin"
+    mkdir -p "$retry_bin"
+    # A gh that says CONCLUSION until the number of reruns is WINS, then success.
+    cat > "$retry_bin/gh" <<'EOF'
+#!/bin/sh
+reruns=$(wc -l < "$RERUNS" | tr -d ' ')
+case "$*" in
+    "run rerun 7 --repo o/r --failed") echo rerun >> "$RERUNS" ;;
+    "api repos/o/r/actions/runs/7 --jq .status") echo completed ;;
+    "api repos/o/r/actions/runs/7 --jq .conclusion")
+        if [ "$reruns" -ge "$WINS" ]; then echo success; else echo "$CONCLUSION"; fi ;;
+    "api repos/o/r/actions/runs/7/jobs"*) printf '%s\n' "$JOBS" ;;
+    *) echo "unexpected: gh $*" >&2; exit 9 ;;
+esac
+EOF
+    chmod +x "$retry_bin/gh"
+    # retry CONCLUSION JOBS WINS TRIES: prints the exit status and the reruns.
+    retry() {
+        : > "$TMP_BASE/reruns"
+        status=0
+        PATH="$retry_bin:$PATH" RERUNS="$TMP_BASE/reruns" CONCLUSION="$1" JOBS="$2" WINS="$3" \
+            GITHUB_REPOSITORY=o/r RETRY_PAUSE=0 \
+            "$REPO_ROOT/bin/retry-lost-jobs" 7 "$4" >/dev/null 2>&1 || status=$?
+        echo "$status $(wc -l < "$TMP_BASE/reruns" | tr -d ' ')"
+    }
+    assert_eq "0 2" "$(retry failure lost 2 6)" "lost jobs run again until they succeed"
+    assert_eq "1 3" "$(retry failure lost 9 3)" "it gives up after TRIES"
+    assert_eq "0 0" "$(retry failure failed 9 3)" "a real failure is left alone"
+    assert_eq "0 0" "$(retry failure "lost
+failed" 9 3)" "one real failure among lost jobs is left alone"
+    assert_eq "0 0" "$(retry cancelled lost 9 3)" "a run somebody cancelled is left alone"
+)
+pass "bin/retry-lost-jobs retries only jobs that never got a runner"
 
 echo "PASS: $passed test groups"

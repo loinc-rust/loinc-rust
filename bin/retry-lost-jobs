@@ -1,0 +1,47 @@
+#!/bin/sh
+# Run a GitHub Actions run's jobs again when they never got a runner
+# (spec/tests/optimizations rule 8). GitHub cancels a job that waits 15 minutes
+# for one, which happens often on macOS. A job that started and failed, or a
+# run that somebody cancelled, is left alone.
+#   GITHUB_REPOSITORY=OWNER/NAME bin/retry-lost-jobs RUN_ID [TRIES]
+
+set -eu
+
+if [ "$#" -lt 1 ]; then
+    echo "usage: GITHUB_REPOSITORY=OWNER/NAME bin/retry-lost-jobs RUN_ID [TRIES]" >&2
+    exit 2
+fi
+run="repos/${GITHUB_REPOSITORY:?}/actions/runs/$1"
+tries=${2:-6}
+pause=${RETRY_PAUSE:-60}
+
+attempt=0
+while :; do
+    while [ "$(gh api "$run" --jq .status)" != completed ]; do
+        sleep "$pause"
+    done
+    conclusion=$(gh api "$run" --jq .conclusion)
+    if [ "$conclusion" != failure ]; then
+        echo "run $1: $conclusion after $attempt retries"
+        exit 0
+    fi
+    # A job that never got a runner is cancelled with no steps.
+    jobs=$(gh api "$run/jobs?per_page=100" --jq '.jobs[]
+        | select(.conclusion != "success" and .conclusion != "skipped")
+        | if .conclusion == "cancelled" and (.steps | length) == 0
+          then "lost" else "failed" end')
+    case "$jobs" in
+        '' | *failed*)
+            echo "run $1: a job started and failed; not trying again"
+            exit 0
+            ;;
+    esac
+    if [ "$attempt" -ge "$tries" ]; then
+        echo "error: run $1: still no runner after $tries retries" >&2
+        exit 1
+    fi
+    attempt=$((attempt + 1))
+    echo "run $1: no runner; retry $attempt of $tries"
+    gh run rerun "$1" --repo "$GITHUB_REPOSITORY" --failed
+    sleep "$pause"
+done
