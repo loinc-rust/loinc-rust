@@ -146,6 +146,10 @@ Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.5.1 on 202
 ## Status (after 0.5.1, unreleased)
 
 - Finished T17. Every workflow names its actions by full commit, and `bin/check-action-pins` keeps it so (spec/tests/optimizations rule 7). `release.yml` attests the archives' build provenance (spec/homebrew rule 5). That step first runs at the next release: check it with `gh attestation verify`.
+- The macOS tests ran for the first time and passed (2026-12-24), after 10 minutes waiting for a `macos-15` runner.
+- An [axe](https://github.com/dequelabs/axe-core) scan of the website in 8 languages, light and dark, at desktop and phone width, found code blocks a keyboard could not scroll and two blocks with one name. Both are fixed, and the scan is clean.
+- Mutation testing: 484 viable mutants, 481 caught. The other three were in the quoting of suggested commands and in how JSON writes a space; tests now catch them.
+- The CSV reader and Python's `csv` module gave the same records for 410,000 random inputs that this reader accepts.
 
 ## Pending
 

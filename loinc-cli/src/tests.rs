@@ -266,8 +266,12 @@ fn suggested_commands_quote_the_directory() {
     let dir = temp_dir("with space");
     let path = dir.display().to_string();
     let out = ok(&["fake", "release", &path, "--terms", "3"]);
-    let quoted = shell_quote(&path);
-    assert_ne!(quoted, path);
+    // Not shell_quote: a test that calls it cannot notice it is wrong.
+    let quoted = if cfg!(windows) {
+        format!("\"{path}\"")
+    } else {
+        format!("'{path}'")
+    };
     assert!(out.contains(&format!("  loinc stats {quoted}\n")), "{out}");
     fs::remove_dir_all(&dir).unwrap();
 }
