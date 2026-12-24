@@ -17,7 +17,8 @@ env:
 jobs:
   test:
     name: Test on macOS
-    runs-on: macos-latest
+    # Shorter waits than macos-latest on 2026-12-23.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - run: cargo test --all --all-features
