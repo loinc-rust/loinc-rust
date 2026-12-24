@@ -135,9 +135,17 @@ For the release notes, what callers and users may notice:
 - `loinc-fake` and `loinc-cli` contain their license texts. Generated data is unchanged.
 - Releases include Windows binaries for x64 and arm64. On Windows, `loinc fake release` quotes the commands it suggests for `cmd` and PowerShell.
 
+## Status (0.5.1)
+
+Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.5.1 on 2026-12-24 from the signed tag `v0.5.1` (commit `040861a`). GitHub, GitLab and Codefloe have `main` and the tag. The Homebrew formula and the website are at 0.5.1.
+
+- `loinc` with no arguments prints its help and exits 0 (spec/11 rule 3). It exited 2, and Microsoft's winget check labelled 0.5.0 `Validation-Executable-Error`. Of four related packages, the two that exit 0 passed that check and the two that exit 2 got the label.
+- The release's macOS builds waited an hour for a `macos-latest` runner and never got one. `release.yml` and `macos.yml` use `macos-15` now; it also makes jobs wait at times. `gh workflow run release.yml -f tag=vX.Y.Z` builds an existing tag again.
+- Updated the website dependencies; TypeScript stays at 6. In Chromium the header menus and seven screenshots matched the site as it was.
+
 ## Pending
 
-- [ ] **winget.** The 0.5.0 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened 2026-12-23 and awaiting review. `winget.yml` passed for it on x64 and arm64 that day. When it is accepted, follow spec/winget to remove the "not yet available" notes.
+- [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.
 - [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
 - [ ] **Run `brew install loinc-rust/tap/loinc` on macOS** from the account that owns Homebrew. On Linux arm64 (Homebrew 7.0.22 in a container), install, `loinc`, `brew test`, and uninstall worked on 2026-12-23.
 - [x] **Codeberg mirror.** Dropped on 2026-12-23 in favor of Codefloe: the Codeberg repository had returned “Cannot find repository” since 2026-12-15. The mirrors are GitHub, GitLab, and Codefloe.
