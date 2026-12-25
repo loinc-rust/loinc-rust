@@ -167,6 +167,15 @@ Since 0.5.1:
 - Mac jobs that never got a runner run again by themselves (`retry.yml`). Its first use got the macOS tests of 2026-12-24 to pass on their third attempt.
 - `release.yml` builds both Mac targets on one runner.
 
+## Status (0.6.1)
+
+Published `loinc-core`, `loinc-fake`, `loinc-cli` and `loinc-rust` 0.6.1 on 2026-12-25 from the [signed tag `v0.6.1`](https://github.com/loinc-rust/loinc-rust/releases/tag/v0.6.1) at `e1069a1`. All three mirrors received the tag. All six binary archives passed checksum and build provenance verification. The four crates.io checksums match the uploads. [GitHub Pages](https://github.com/loinc-rust/loinc-rust.github.io/actions/runs/51800433758) deployed the website from `4b08a3a`.
+
+- Fixed [F27–F36](../../../docs/audits/2026-12-25.md), including the concurrent write and rollback cases, CSV row boundaries, CLI diagnostics and CI checks. All 185 tests and 26 doctests passed with 99.10% line coverage. The LOINC 2.83 release check loaded 112,405 terms without errors.
+- Limited queries keep the lowest matching codes while checking the whole table. [Peak memory](../../../BENCHMARKS.md) for the one-result queries fell below 7 MiB.
+- Published [four Homebrew bottles](https://github.com/loinc-rust/homebrew-tap/releases/tag/loinc-0.6.1) and updated the formula. The [winget manifest tests](https://github.com/loinc-rust/loinc-rust/actions/runs/51800343768) passed on x64 and arm64. Keep the initial 0.5.1 submission under review and submit the latest version once it is accepted.
+- Built Debian packages for amd64 and arm64. Installation and removal passed in arm64 Debian stable and Ubuntu 24.04 containers with a disposable signing key. The public apt repository still needs its own signing key.
+
 ## Pending
 
 - [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.
