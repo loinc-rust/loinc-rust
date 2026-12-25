@@ -26,9 +26,8 @@ case "$mode" in
 esac
 
 # Read every ref git is about to push (this also drains stdin, so git does not
-# see SIGPIPE): the distinct commits, and a remote commit to compare with.
+# see SIGPIPE). Only changed mode depends on the base of each update.
 pushed=""
-remote_oid=""
 refs=0
 while IFS=' ' read -r _local_ref local_oid _remote_ref r_oid; do
     [ -n "${local_oid:-}" ] || continue
@@ -38,12 +37,18 @@ while IFS=' ' read -r _local_ref local_oid _remote_ref r_oid; do
         *) continue ;; # all zeros: the ref is being deleted
     esac
     commit=$(git rev-parse --verify --quiet "${local_oid}^{commit}") || continue
+    update=$commit
+    if [ "$mode" = changed ]; then
+        case "${r_oid:-0}" in
+            *[!0]*) ref=$r_oid ;;
+            *) ref=origin/main ;; # new branch
+        esac
+        base=$(git rev-parse --verify --quiet "${ref}^{commit}" || printf 'smoke')
+        update="$commit:$base"
+    fi
     case " $pushed " in
-        *" $commit "*) ;;
-        *) pushed="$pushed $commit" ;;
-    esac
-    case "${r_oid:-0}" in
-        *[!0]*) remote_oid="${remote_oid:-$r_oid}" ;;
+        *" $update "*) ;;
+        *) pushed="$pushed $update" ;;
     esac
 done
 
@@ -60,6 +65,10 @@ head_oid=$(git rev-parse --verify --quiet HEAD || printf 'none')
 # Run by hand, with no refs on stdin: check HEAD.
 if [ "$refs" -eq 0 ] && [ "$head_oid" != "none" ]; then
     pushed="$head_oid"
+    if [ "$mode" = changed ]; then
+        base=$(git rev-parse --verify --quiet 'origin/main^{commit}' || printf 'smoke')
+        pushed="$head_oid:$base"
+    fi
 fi
 
 if [ "${CI_PRE_PUSH_DRY_RUN:-0}" = "1" ]; then
@@ -88,18 +97,18 @@ trap 'exit 143' TERM
 run_checks() {
     if [ "$mode" != "changed" ]; then
         bin/ci-local "--$mode"
-    elif [ -n "$remote_oid" ] && git cat-file -e "${remote_oid}^{commit}" 2>/dev/null; then
-        bin/ci-local --changed "$remote_oid"
-    elif git rev-parse --verify origin/main >/dev/null 2>&1; then
-        bin/ci-local --changed origin/main
+    elif [ "$base" = smoke ]; then
+        # No usable base. Comparing a clean checkout to itself would skip everything.
+        bin/ci-local --smoke
     else
-        bin/ci-local --changed
+        bin/ci-local --changed "$base"
     fi
 }
 
-for commit in $pushed; do
-    # A commit never changes, so its id and the mode say what was checked.
-    stamp_key="$commit:$mode"
+for update in $pushed; do
+    commit=${update%%:*}
+    base=${update#*:}
+    stamp_key="$update:$mode"
     if [ "${CI_PRE_PUSH_NO_CACHE:-0}" != "1" ] && [ -f "$stamp_file" ] \
         && grep -qxF "$stamp_key" "$stamp_file"; then
         echo "[pre-push] already verified ($mode, $commit) for ${remote_url:-$remote_name}; skipping"

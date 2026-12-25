@@ -17,7 +17,18 @@ pause=${RETRY_PAUSE:-60}
 
 attempt=0
 while :; do
-    while [ "$(gh api "$run" --jq .status)" != completed ]; do
+    errors=0
+    while :; do
+        if status=$(gh api "$run" --jq .status) && [ -n "$status" ]; then
+            errors=0
+            [ "$status" != completed ] || break
+        else
+            errors=$((errors + 1))
+            if [ "$errors" -ge 3 ]; then
+                echo "error: run $1: status unavailable after $errors consecutive failures" >&2
+                exit 1
+            fi
+        fi
         sleep "$pause"
     done
     conclusion=$(gh api "$run" --jq .conclusion)

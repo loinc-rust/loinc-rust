@@ -143,7 +143,7 @@ check_shell_syntax() {
     for f in bin/* .githooks/*; do
         if [ -f "$f" ]; then
             found=1
-            sh -n "$f"
+            sh -n "$f" || return 1
         fi
     done
     if [ "$found" -eq 0 ]; then
@@ -219,8 +219,8 @@ run_site_checks() {
         return 0
     fi
     (
-        cd loinc-rust.github.io
-        pnpm run check:locales
+        cd loinc-rust.github.io &&
+        pnpm run check:locales &&
         pnpm run check
     )
 }
@@ -238,10 +238,10 @@ run_site_full() {
         return 1
     fi
     (
-        cd loinc-rust.github.io
-        pnpm run gen:crates ..
-        pnpm run check:locales
-        pnpm run check
+        cd loinc-rust.github.io &&
+        pnpm run gen:crates .. &&
+        pnpm run check:locales &&
+        pnpm run check &&
         pnpm run build
     )
 }
@@ -281,10 +281,11 @@ case "$mode" in
         ;;
     changed)
         if [ -n "$base_ref" ]; then
-            eval "$("$SCRIPT_DIR/ci-changes" --base "$base_ref" --format=env)"
+            classification=$("$SCRIPT_DIR/ci-changes" --base "$base_ref" --format=env)
         else
-            eval "$("$SCRIPT_DIR/ci-changes" --format=env)"
+            classification=$("$SCRIPT_DIR/ci-changes" --format=env)
         fi
+        eval "$classification"
         if [ "$changed_count" -eq 0 ]; then
             echo "[ci-local --changed] no changed files; nothing to run"
             exit 0
