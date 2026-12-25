@@ -76,12 +76,11 @@ collect_paths() {
             cat
             ;;
         base)
+            base=$(git rev-parse --verify --end-of-options "${base_ref}^{commit}")
             if git rev-parse --verify HEAD >/dev/null 2>&1; then
-                mb=$(git merge-base "$base_ref" HEAD 2>/dev/null || printf '%s\n' "$base_ref")
-                git diff --name-only "$mb"
-            else
-                git diff --name-only "$base_ref"
+                base=$(git merge-base "$base" HEAD)
             fi
+            git diff --name-only "$base" --
             git ls-files --others --exclude-standard
             ;;
         working)
@@ -105,10 +104,13 @@ has_loinc_rust=false
 changed_count=0
 changed_list=""
 
-tmp_paths=$(mktemp "${TMPDIR:-/tmp}/ci-changes.XXXXXX")
-trap 'rm -f "$tmp_paths"' EXIT INT TERM
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/ci-changes.XXXXXX")
+trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+tmp_paths=$tmp_dir/paths
 
-collect_paths | awk 'NF > 0 { sub(/^\.\//, ""); if (!seen[$0]++) print $0 }' > "$tmp_paths"
+# A pipeline would report only awk's status on a failed git diff.
+collect_paths > "$tmp_dir/raw"
+awk 'NF > 0 { sub(/^\.\//, ""); if (!seen[$0]++) print $0 }' "$tmp_dir/raw" > "$tmp_paths"
 
 while IFS= read -r path; do
     [ -n "$path" ] || continue

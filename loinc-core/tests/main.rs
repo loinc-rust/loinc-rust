@@ -485,3 +485,38 @@ fn reads_semi_quantitative_and_variable_scales() {
         variable.parts
     );
 }
+
+#[test]
+fn a_limited_load_matches_the_full_query_in_code_order() {
+    // spec/06 rules 1, 3 and 7.
+    let all = store();
+    for limit in [0, 1, 2, usize::MAX] {
+        let count = if limit == 0 { usize::MAX } else { limit };
+        let filtered =
+            LoincStore::from_reader_filtered_limit(TABLE.as_bytes(), limit, |t| t.is_active())
+                .unwrap();
+        assert_eq!(
+            filtered.iter().collect::<Vec<_>>(),
+            all.iter()
+                .filter(|t| t.is_active())
+                .take(count)
+                .collect::<Vec<_>>()
+        );
+        for query in [
+            "",
+            "haemoglobin",
+            "BLood pressure",
+            "glucose urine",
+            "8480-6",
+        ] {
+            let found = LoincStore::from_reader_search(TABLE.as_bytes(), query, limit).unwrap();
+            assert_eq!(
+                found.iter().collect::<Vec<_>>(),
+                all.search(query)
+                    .into_iter()
+                    .take(count)
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+}

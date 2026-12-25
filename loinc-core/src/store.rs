@@ -47,6 +47,26 @@ impl Entry {
     }
 }
 
+struct Query {
+    words: Vec<String>,
+}
+
+impl Query {
+    fn new(query: &str) -> Self {
+        Self {
+            words: query.split_whitespace().map(fold_case).collect(),
+        }
+    }
+
+    fn matches(&self, entry: &Entry) -> bool {
+        !self.words.is_empty()
+            && self
+                .words
+                .iter()
+                .all(|word| entry.haystack.contains(word.as_str()))
+    }
+}
+
 /// LOINC terms keyed by code. Every query returns terms in code order, so
 /// results are deterministic (spec/06 rule 1).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -95,17 +115,66 @@ impl LoincStore {
     /// As for [`Self::from_reader`], for rows not kept as well.
     pub fn from_reader_filtered<R: BufRead>(
         reader: R,
+        keep: impl FnMut(&LoincTerm) -> bool,
+    ) -> Result<Self, TableError> {
+        Self::from_reader_filtered_limit(reader, 0, keep)
+    }
+
+    /// Like [`Self::from_reader_filtered`], retaining the lowest `limit`
+    /// matching codes (zero for all). Checks every row (spec/06 rule 7).
+    /// The predicate may be skipped for codes already outside the limit.
+    ///
+    /// # Errors
+    ///
+    /// The first row error or duplicate, even beyond the limit.
+    pub fn from_reader_filtered_limit<R: BufRead>(
+        reader: R,
+        limit: usize,
         mut keep: impl FnMut(&LoincTerm) -> bool,
+    ) -> Result<Self, TableError> {
+        Self::read_selected(reader, limit, |term| keep(&term).then(|| Entry::new(term)))
+    }
+
+    /// Load the first `limit` matches of [`Self::search`] in code order,
+    /// or all matches for zero (spec/06 rules 3 and 7).
+    ///
+    /// # Errors
+    ///
+    /// The first row error or duplicate, even beyond the limit.
+    pub fn from_reader_search<R: BufRead>(
+        reader: R,
+        query: &str,
+        limit: usize,
+    ) -> Result<Self, TableError> {
+        let query = Query::new(query);
+        Self::read_selected(reader, limit, |term| {
+            let entry = Entry::new(term);
+            query.matches(&entry).then_some(entry)
+        })
+    }
+
+    fn read_selected<R: BufRead>(
+        reader: R,
+        limit: usize,
+        mut select: impl FnMut(LoincTerm) -> Option<Entry>,
     ) -> Result<Self, TableError> {
         let mut rows = LoincTableReader::new(reader)?;
         let mut store = Self::new();
-        // The codes of the terms not kept, to find a repeat of one.
+        // Only codes are needed for discarded terms, including evictions.
         let mut others = BTreeSet::new();
         while let Some(term) = rows.next() {
             let term = term?;
             let code = term.code;
-            let duplicate = if keep(&term) {
-                store.insert(term).is_some() || others.contains(&code)
+            // A larger code cannot enter the result once the limit is
+            // reached. Still parse it and check it for duplicates.
+            let beyond_limit = limit != 0
+                && store.len() == limit
+                && store
+                    .entries
+                    .last_key_value()
+                    .is_some_and(|(last, _)| code > *last);
+            let duplicate = if !beyond_limit && let Some(entry) = select(term) {
+                store.entries.insert(code, entry).is_some() || others.contains(&code)
             } else {
                 !others.insert(code) || store.get(code).is_some()
             };
@@ -114,6 +183,12 @@ impl LoincStore {
                     line: rows.line(),
                     code,
                 });
+            }
+            if limit != 0
+                && store.len() > limit
+                && let Some((largest, _)) = store.entries.pop_last()
+            {
+                others.insert(largest);
             }
         }
         Ok(store)
@@ -171,13 +246,13 @@ impl LoincStore {
     /// An empty query matches nothing.
     #[must_use]
     pub fn search(&self, query: &str) -> Vec<&LoincTerm> {
-        let words: Vec<String> = query.split_whitespace().map(fold_case).collect();
-        if words.is_empty() {
+        let query = Query::new(query);
+        if query.words.is_empty() {
             return Vec::new();
         }
         self.entries
             .values()
-            .filter(|e| words.iter().all(|w| e.haystack.contains(w.as_str())))
+            .filter(|e| query.matches(e))
             .map(|e| &e.term)
             .collect()
     }
@@ -255,19 +330,18 @@ impl<'a> SearchIndex<'a> {
     /// (code) order (spec/06 rules 3 and 6).
     #[must_use]
     pub fn search(&self, query: &str) -> Vec<&'a LoincTerm> {
-        let words: Vec<String> = query.split_whitespace().map(fold_case).collect();
-        if words.is_empty() {
+        let query = Query::new(query);
+        if query.words.is_empty() {
             return Vec::new();
         }
-        let matches = |entry: &Entry| words.iter().all(|w| entry.haystack.contains(w.as_str()));
-        let grams: Vec<[u8; 3]> = words.iter().flat_map(|w| trigrams(w)).collect();
+        let grams: Vec<[u8; 3]> = query.words.iter().flat_map(|w| trigrams(w)).collect();
         if !self.complete || grams.is_empty() {
             // Every word is shorter than three bytes, or the index is
             // incomplete: scan, as the store does.
             return self
                 .entries
                 .iter()
-                .filter(|e| matches(e))
+                .filter(|e| query.matches(e))
                 .map(|e| &e.term)
                 .collect();
         }
@@ -287,7 +361,7 @@ impl<'a> SearchIndex<'a> {
             .iter()
             .filter(|id| rest.iter().all(|list| list.binary_search(id).is_ok()))
             .filter_map(|&id| usize::try_from(id).ok().and_then(|i| self.entries.get(i)))
-            .filter(|e| matches(e))
+            .filter(|e| query.matches(e))
             .map(|e| &e.term)
             .collect()
     }

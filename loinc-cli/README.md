@@ -81,6 +81,16 @@ loinc filter ./fake --class CHEM --status active
 `--method-percent` and `--inactive-percent`. `loinc help <SUBCOMMAND>`
 shows everything.
 
+With a positive `--limit`, search and filter keep the lowest matching codes
+up to that limit. They still check the entire table for errors and duplicates.
+
+Use an empty or new directory for `fake release` and a new file for
+`fake table --output`. Pass `--force` to replace existing output.
+The release writer stages all six files in `.loinc-staging` within the
+destination directory and restores replaced files if publication fails.
+An interrupted write can leave this directory behind. Once the writer
+has stopped, inspect it for `old-*` backups before retrying.
+
 Each `fake` run picks a random seed and says which, on stderr when stdout is
 the data. To repeat a run exactly, give `--seed` and the same options:
 

@@ -255,3 +255,29 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
     assert!(workflow.contains("target-feature=+crt-static"));
     assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
 }
+
+#[test]
+fn suggested_commands_accept_a_leading_hyphen() {
+    // spec/11 rule 7. Give the child a private working directory.
+    let dir = std::env::temp_dir().join(format!("loinc-hyphen-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("empty directory");
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_loinc"))
+            .current_dir(&dir)
+            .args(args)
+            .output()
+            .expect("loinc");
+        assert!(out.status.success(), "{args:?} {}", text(&out.stderr));
+        text(&out.stdout)
+    };
+    let out = run(&["fake", "release", "--terms", "1", "--", "-demo"]);
+    let suggestions: Vec<_> = out
+        .lines()
+        .filter_map(|l| l.strip_prefix("  loinc "))
+        .collect();
+    assert_eq!(suggestions, ["stats -- -demo", "search -- -demo glucose"]);
+    for line in suggestions {
+        run(&line.split_whitespace().collect::<Vec<_>>());
+    }
+    std::fs::remove_dir_all(dir).expect("cleanup");
+}

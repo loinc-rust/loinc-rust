@@ -9,6 +9,8 @@ SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
 
 export CI_LOCAL_IN_SELF_TEST=1
+# Nested fixture pushes exercise their own modes and caches.
+unset CI_PRE_PUSH_MODE CI_PRE_PUSH_DRY_RUN CI_PRE_PUSH_NO_CACHE
 
 TMP_BASE=$(mktemp -d "${TMPDIR:-/tmp}/test-ci-local.XXXXXX")
 trap 'rm -rf "$TMP_BASE"' EXIT INT TERM
@@ -140,10 +142,21 @@ chmod +x "$trap_bin/cargo"
     git init -q -b main
     git config user.name "Test User"
     git config user.email "test@example.com"
+    git config commit.gpgsign false
     echo "# Test" > README.md
     echo "pub fn ok() {}" > loinc-core/src/lib.rs
     git add README.md loinc-core/src/lib.rs
     git commit -q -m "initial"
+
+    # spec/tests/optimizations rule 1. Empty and invalid comparisons differ.
+    assert_contains "$("$SCRIPT_DIR/ci-changes" --base HEAD)" "changed_count=0" "empty diff"
+    "$SCRIPT_DIR/ci-local" --changed HEAD >/dev/null
+    if "$SCRIPT_DIR/ci-changes" --base missing-ref >/dev/null 2>&1; then
+        fail "classifier accepted an invalid base"
+    fi
+    if "$SCRIPT_DIR/ci-local" --changed missing-ref >/dev/null 2>&1; then
+        fail "runner accepted an invalid base"
+    fi
 
     echo "docs update" >> README.md
     # Working tree docs-only change must NOT invoke cargo
@@ -164,6 +177,42 @@ chmod +x "$trap_bin/cargo"
     [ -e "$cargo_marker" ] || fail "trap cargo was not triggered on rust change"
 )
 pass "docs-only zero-Cargo skip"
+
+# spec/tests/optimizations rule 2. No intermediate failure may be lost.
+(
+    cd "$docs_repo"
+    mkdir -p bin loinc-rust.github.io/node_modules
+    cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" bin/
+    printf '#!/bin/sh\nexit 0\n' > bin/check-action-pins
+    cp bin/check-action-pins "$trap_bin/cargo"
+    cat > "$trap_bin/pnpm" <<'EOF'
+#!/bin/sh
+echo "$2" >> "$SITE_STEPS"
+if [ "$2" = "$FAIL_STEP" ]; then exit 42; fi
+EOF
+    chmod +x bin/check-action-pins "$trap_bin/cargo" "$trap_bin/pnpm"
+    export PATH="$trap_bin:$PATH" CARGO_NEXTEST=0 SITE_STEPS="$TMP_BASE/site-steps"
+    touch loinc-rust.github.io/test
+    for flag in '' --keep-going; do
+        printf 'if true\n' > bin/bad
+        if bin/ci-local --scripts $flag >/dev/null 2>&1; then
+            fail "an early syntax error was ignored ($flag)"
+        fi
+        rm bin/bad
+        for mode in --changed --full; do
+            steps="check:locales check"
+            if [ "$mode" = --full ]; then steps="gen:crates $steps build"; fi
+            for step in $steps; do
+                : > "$SITE_STEPS"
+                if FAIL_STEP="$step" bin/ci-local "$mode" $flag >/dev/null 2>&1; then
+                    fail "$mode ignored a failed $step ($flag)"
+                fi
+                assert_eq "$step" "$(tail -1 "$SITE_STEPS")" "$mode stopped at $step"
+            done
+        done
+    done
+)
+pass "intermediate shell and website errors propagate"
 
 # 4. Isolated temp-repo 4-mirror .githooks/pre-push stamp deduplication
 mirror_root="$TMP_BASE/mirrors"
@@ -193,6 +242,7 @@ chmod +x "$work_repo/bin/ci-local"
     git init -q -b main
     git config user.name "Test User"
     git config user.email "test@example.com"
+    git config commit.gpgsign false
     git config core.hooksPath .githooks
 
     git remote add origin "$mirror_root/m1.git"
@@ -283,6 +333,36 @@ EOF
 )
 pass ".githooks/pre-push checks the commits pushed"
 
+# spec/tests/optimizations rule 5. Two refs can share a tip but need
+# different checks, both across mirrors and within a single push.
+(
+    cd "$work_repo"
+    bases="$TMP_BASE/checked-bases"
+    printf '#!/bin/sh\necho "$*" >> "%s"\n' "$bases" > bin/ci-local
+    git commit -qam "record comparison bases"
+    tip=$(git rev-parse HEAD)
+    recent=$(git rev-parse HEAD~1)
+    older=$(git rev-parse HEAD~2)
+    check_update() {
+        printf 'refs/heads/main %s refs/heads/%s %s\n' "$tip" "$1" "$2"
+    }
+    export CI_PRE_PUSH_MODE=changed
+    check_update a "$recent" | .githooks/pre-push origin m1 >/dev/null
+    check_update b "$older" | .githooks/pre-push origin m2 >/dev/null
+    check_update c "$recent" | .githooks/pre-push origin m3 >/dev/null
+    expected="--changed $recent
+--changed $older"
+    assert_eq "$expected" "$(cat "$bases")" "stamp includes each base"
+    : > "$bases"
+    { check_update a "$recent"; check_update b "$older"; } |
+        CI_PRE_PUSH_NO_CACHE=1 .githooks/pre-push origin m1 >/dev/null
+    assert_eq "$expected" "$(cat "$bases")" "distinct bases in a single push"
+    : > "$bases"
+    check_update d 1111111111111111111111111111111111111111 | .githooks/pre-push origin m4 >/dev/null
+    assert_eq "--smoke" "$(cat "$bases")" "unknown remote object uses smoke"
+)
+pass "changed-mode stamps distinguish comparison bases"
+
 # 6. The winget manifest pins both Windows archives (spec/winget rules 1 and 3)
 (
     mkdir -p "$TMP_BASE/winget"
@@ -355,7 +435,14 @@ pass "bin/check-action-pins refuses an action without a commit"
 reruns=$(wc -l < "$RERUNS" | tr -d ' ')
 case "$*" in
     "run rerun 7 --repo o/r --failed") echo rerun >> "$RERUNS" ;;
-    "api repos/o/r/actions/runs/7 --jq .status") echo completed ;;
+    "api repos/o/r/actions/runs/7 --jq .status")
+        echo poll >> "$RERUNS.polls"
+        count=$(wc -l < "$RERUNS.polls" | tr -d ' ')
+        case "$POLL_SCENARIO:$count" in
+            persistent:1|persistent:2|persistent:3|transient:1|transient:2|transient:4) exit 1 ;;
+            transient:3) echo in_progress ;;
+            *) echo completed ;;
+        esac ;;
     "api repos/o/r/actions/runs/7 --jq .conclusion")
         if [ "$reruns" -ge "$WINS" ]; then echo success; else echo "$CONCLUSION"; fi ;;
     "api repos/o/r/actions/runs/7/jobs"*) printf '%s\n' "$JOBS" ;;
@@ -366,12 +453,17 @@ EOF
     # retry CONCLUSION JOBS WINS TRIES: prints the exit status and the reruns.
     retry() {
         : > "$TMP_BASE/reruns"
+        : > "$TMP_BASE/reruns.polls"
         status=0
         PATH="$retry_bin:$PATH" RERUNS="$TMP_BASE/reruns" CONCLUSION="$1" JOBS="$2" WINS="$3" \
-            GITHUB_REPOSITORY=o/r RETRY_PAUSE=0 \
+            GITHUB_REPOSITORY=o/r RETRY_PAUSE=0 POLL_SCENARIO="${5:-ok}" \
             "$REPO_ROOT/bin/retry-lost-jobs" 7 "$4" >/dev/null 2>&1 || status=$?
         echo "$status $(wc -l < "$TMP_BASE/reruns" | tr -d ' ')"
     }
+    assert_eq "1 0" "$(retry success lost 0 0 persistent)" "stop on persistent API errors"
+    assert_eq "3" "$(wc -l < "$TMP_BASE/reruns.polls" | tr -d ' ')" "polling failure bound"
+    assert_eq "0 0" "$(retry success lost 0 0 transient)" "a good poll resets the failure count"
+    assert_eq "5" "$(wc -l < "$TMP_BASE/reruns.polls" | tr -d ' ')" "polls until completion"
     assert_eq "0 2" "$(retry failure lost 2 6)" "lost jobs run again until they succeed"
     assert_eq "1 3" "$(retry failure lost 9 3)" "it gives up after TRIES"
     assert_eq "0 0" "$(retry failure failed 9 3)" "a real failure is left alone"
@@ -393,7 +485,7 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
         echo license > LICENSE-MIT
         tar -czf "dist/loinc-9.8.7-$target.tar.gz" loinc LICENSE-MIT
     done
-    (cd dist && shasum -a 256 *.tar.gz > SHA256SUMS)
+    (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
     assert_eq target/homebrew/9.8.7 "$("$update" 9.8.7 dist)" "where the bottles are"
     assert_contains "$(cat "$formula")" \
         'root_url "https://github.com/loinc-rust/homebrew-tap/releases/download/loinc-9.8.7"' "root_url"

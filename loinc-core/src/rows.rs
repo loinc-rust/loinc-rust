@@ -129,7 +129,7 @@ impl<R: BufRead> Rows<R> {
         self.line
     }
 
-    /// The last physical line read (spec/05 rule 9).
+    /// The end of the most recent record (spec/05 rule 9).
     pub(crate) const fn last_line(&self) -> usize {
         self.csv.last_line()
     }
