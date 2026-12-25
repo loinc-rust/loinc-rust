@@ -370,7 +370,7 @@ fn stats_counts_add_up() {
 #[test]
 fn lookup_search_and_filter() {
     let (dir, path) = release("query", "300");
-    let store = load(&dir).unwrap();
+    let store = load(&dir, LoincStore::from_reader).unwrap();
     let first = store.iter().next().unwrap();
     let code = first.code.to_string();
 
@@ -472,5 +472,116 @@ fn table_errors_name_the_path() {
         "{e}"
     );
     assert!(e.source().is_some());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn kinds_survive_malformed_prefixed_items() {
+    // spec/11 rule 5.
+    let (out, _, code) = err(&["code", "LPbad", "LA", "LL4", "LG5-", "XX1-2"]).into_parts();
+    assert_eq!(code, EXIT_FAILURE);
+    let kinds: Vec<_> = out.lines().map(|l| l.split('\t').nth(1).unwrap()).collect();
+    assert_eq!(kinds, ["part", "answer", "answer list", "group", "-"]);
+}
+
+#[test]
+fn paths_cannot_split_a_runtime_error() {
+    // spec/11 rule 4.
+    let path = temp_dir("missing").join("a\nb\tc");
+    let (_, stderr, status) = err(&["stats", &path.to_string_lossy()]).into_parts();
+    assert_eq!(status, EXIT_FAILURE);
+    assert_eq!(stderr.lines().count(), 1);
+    assert!(stderr.contains(r"a\nb\tc"));
+}
+
+#[test]
+fn no_force_protects_a_table_created_during_generation() {
+    // spec/11 rule 7. Interleave two writers without relying on timing.
+    let dir = temp_dir("race");
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("table.csv");
+    let data = ok(&["fake", "table", "--terms", "1"]);
+    fs::write(&path, "other writer").unwrap();
+    assert_eq!(
+        write_table(&path, data.as_bytes(), false)
+            .unwrap_err()
+            .exit_code(),
+        EXIT_FAILURE
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), "other writer");
+    #[cfg(unix)]
+    write_table(Path::new("/dev/null"), data.as_bytes(), false).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn blocked_accessories_leave_the_previous_table_in_place() {
+    // spec/10 rule 11, spec/11 rule 7.
+    let dir = temp_dir("blocked");
+    fs::create_dir_all(dir.join("LoincTable")).unwrap();
+    let table = dir.join(LOINC_TABLE_PATH);
+    fs::write(&table, "original").unwrap();
+    fs::write(dir.join("AccessoryFiles"), "unrelated").unwrap();
+    let e = err(&[
+        "fake",
+        "release",
+        &dir.to_string_lossy(),
+        "--force",
+        "--terms",
+        "1",
+    ]);
+    assert!(e.to_string().contains("AccessoryFiles"), "{e}");
+    assert_eq!(fs::read_to_string(table).unwrap(), "original");
+    assert_eq!(
+        fs::read_to_string(dir.join("AccessoryFiles")).unwrap(),
+        "unrelated"
+    );
+    assert!(!dir.join(".loinc-staging").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn limited_commands_return_the_lowest_codes_and_check_late_rows() {
+    // spec/11 rule 6, spec/06 rule 7. Reverse the generated rows.
+    let (dir, path) = release("limit", "6");
+    let table = dir.join(LOINC_TABLE_PATH);
+    let csv = fs::read_to_string(&table).unwrap();
+    let mut lines = csv.lines();
+    let header = lines.next().unwrap();
+    let mut rows: Vec<_> = lines.collect();
+    rows.reverse();
+    let input = format!("{header}\n{}\n", rows.join("\n"));
+    for command in [&["search", &path, "synthetic"][..], &["filter", &path][..]] {
+        fs::write(&table, &input).unwrap();
+        let limited = [command, &["--limit", "2"]].concat();
+        let all = ok(command);
+        assert_eq!(
+            ok(&limited),
+            all.lines()
+                .take(2)
+                .map(|l| format!("{l}\n"))
+                .collect::<String>()
+        );
+        for extra in [rows[0], "bad"] {
+            fs::write(&table, format!("{input}{extra}\n")).unwrap();
+            assert!(matches!(err(&limited), CliError::Table { .. }));
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn claims_attachments_are_named_in_both_reports() {
+    // spec/04 rule 4. Keep the fixture fictional.
+    let dir = temp_dir("claims");
+    fs::create_dir(&dir).unwrap();
+    let mut data = generate(&FakeOptions::new().with_terms(1)).unwrap();
+    data.terms[0].class_type = ClassType::ClaimsAttachments;
+    let path = dir.to_string_lossy();
+    data.write_new_release(&dir).unwrap();
+    assert!(ok(&["stats", &path]).contains("3 claims attachments"));
+    assert!(
+        ok(&["lookup", &path, &data.terms[0].code.to_string()]).contains("(claims attachments)")
+    );
     fs::remove_dir_all(&dir).unwrap();
 }

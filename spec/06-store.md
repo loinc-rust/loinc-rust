@@ -6,4 +6,4 @@
 4. Lookup by code text accepts what the table reader accepts (spec/01 rule 7) and matches the exact spelling: `11491-8` never finds the row loaded as `11491-6`.
 5. Axis and class filters compare whole values, ignoring ASCII case. An empty method value matches terms that have no method.
 6. A search index built from a store returns exactly what search (rule 3) returns, in the same order, for every query. It is read-only: the store cannot change while the index exists.
-7. A store can be loaded with only the terms a condition accepts. Every row is still read and checked: a row error or a duplicate code (rule 2) fails the load even where the row would not have been kept.
+7. A store can be loaded with only the terms a condition accepts. Every row is still read and checked: a row error or a duplicate code (rule 2) fails the load even where the row would not have been kept. A limited filter or search keeps only the lowest N matching codes, even for unsorted input. Zero means unlimited. All rows still undergo validation and duplicate detection.

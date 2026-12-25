@@ -21,7 +21,7 @@ pub const ANSWER_LINK_PATH: &str = "AccessoryFiles/AnswerFile/LoincAnswerListLin
 pub const README_PATH: &str = "README.txt";
 
 /// Every file [`FakeRelease::write_release`] writes, in the order it
-/// writes them.
+/// returns their paths.
 pub const RELEASE_FILES: [&str; 6] = [
     LOINC_TABLE_PATH,
     PART_PATH,
@@ -357,6 +357,12 @@ impl FakeRelease {
     /// (see [`RELEASE_FILES`]), creating directories as needed and
     /// replacing files already there. Returns the paths written.
     ///
+    /// The writer stages the six files under `.loinc-staging` and publishes
+    /// the main table last. Concurrent release writers are refused. On error
+    /// it attempts to restore replaced files. If recovery fails or the process
+    /// is interrupted, inspect the staging directory for `old-*` backups
+    /// before retrying. Readers can observe individual file changes.
+    ///
     /// ```
     /// use loinc_fake::{generate, FakeOptions, LOINC_TABLE_PATH};
     ///
@@ -373,25 +379,141 @@ impl FakeRelease {
     ///
     /// Any I/O error creating a directory or writing a file.
     pub fn write_release(&self, dir: &Path) -> io::Result<Vec<PathBuf>> {
-        let contents = [
-            self.loinc_table_csv(),
-            self.part_csv(),
-            self.part_link_csv(),
-            self.answer_list_csv(),
-            self.answer_link_csv(),
-            self.readme(),
-        ];
-        let mut written = Vec::with_capacity(RELEASE_FILES.len());
-        for (relative, text) in RELEASE_FILES.iter().zip(contents) {
-            let path = dir.join(relative);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(&path, text)?;
-            written.push(path);
-        }
-        Ok(written)
+        self.publish(dir, true)
     }
+
+    /// Write a release to an absent or empty directory (spec/10 rule 11).
+    /// Unlike [`Self::write_release`], never replace an existing file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error for a nonempty or busy directory or a failed write.
+    pub fn write_new_release(&self, dir: &Path) -> io::Result<Vec<PathBuf>> {
+        self.publish(dir, false)
+    }
+
+    fn publish(&self, dir: &Path, replace: bool) -> io::Result<Vec<PathBuf>> {
+        fs::create_dir_all(dir)?;
+        // Exclusive creation serializes writers, including two using --force.
+        // Never reuse a staging directory left behind by an interrupted run.
+        let stage = dir.join(".loinc-staging");
+        fs::create_dir(&stage).map_err(|e| at(&stage, e))?;
+        let mut files = Vec::new();
+        let result = self
+            .stage(dir, &stage, replace, &mut files)
+            .and_then(|()| install(&mut files, replace));
+        finish(&stage, &files, result)?;
+        Ok(files.into_iter().map(|f| f.path).collect())
+    }
+
+    fn stage(
+        &self,
+        dir: &Path,
+        stage: &Path,
+        replace: bool,
+        files: &mut Vec<Output>,
+    ) -> io::Result<()> {
+        if !replace {
+            for entry in fs::read_dir(dir)? {
+                if entry?.path() != stage {
+                    return Err(io::ErrorKind::DirectoryNotEmpty.into());
+                }
+            }
+        }
+        let renderers: [fn(&Self) -> String; 6] = [
+            Self::loinc_table_csv,
+            Self::part_csv,
+            Self::part_link_csv,
+            Self::answer_list_csv,
+            Self::answer_link_csv,
+            Self::readme,
+        ];
+        for (relative, render) in RELEASE_FILES.into_iter().zip(renderers) {
+            let path = dir.join(relative);
+            let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+            let staged = stage.join(name);
+            fs::write(&staged, render(self)).map_err(|e| at(&path, e))?;
+            files.push(Output {
+                backup: stage.join(format!("old-{}", name.to_string_lossy())),
+                path,
+                staged,
+                saved: false,
+                created: false,
+            });
+        }
+        Ok(())
+    }
+}
+
+fn at(path: &Path, error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
+
+/// Track only changes made by this writer, so rollback leaves other files alone.
+struct Output {
+    path: PathBuf,
+    staged: PathBuf,
+    backup: PathBuf,
+    saved: bool,
+    created: bool,
+}
+
+fn install(files: &mut [Output], replace: bool) -> io::Result<()> {
+    for file in files.iter() {
+        if let Some(parent) = file.path.parent() {
+            fs::create_dir_all(parent).map_err(|e| at(parent, e))?;
+        }
+        if file.path.try_exists().map_err(|e| at(&file.path, e))? && !file.path.is_file() {
+            return Err(at(&file.path, io::ErrorKind::InvalidInput.into()));
+        }
+    }
+    // Reserve every name before publishing any contents. Backups stay on
+    // the same filesystem, alongside the staged data.
+    for file in files.iter_mut() {
+        if replace && file.path.try_exists().map_err(|e| at(&file.path, e))? {
+            fs::rename(&file.path, &file.backup).map_err(|e| at(&file.path, e))?;
+            file.saved = true;
+        } else {
+            fs::File::create_new(&file.path).map_err(|e| at(&file.path, e))?;
+            file.created = true;
+        }
+    }
+    // Publish the main table last, after all accessories.
+    for file in files.iter().rev() {
+        fs::rename(&file.staged, &file.path).map_err(|e| at(&file.path, e))?;
+    }
+    Ok(())
+}
+
+// Only discard the backup directory after a successful commit or recovery.
+fn finish(stage: &Path, files: &[Output], result: io::Result<()>) -> io::Result<()> {
+    if let Err(ref error) = result
+        && let Err(recovery) = rollback(files)
+    {
+        return Err(io::Error::other(format!(
+            "{error}. Recovery failed ({recovery}). Check backups in {}",
+            stage.display()
+        )));
+    }
+    fs::remove_dir_all(stage).map_err(|e| at(stage, e))?;
+    result
+}
+
+fn rollback(files: &[Output]) -> io::Result<()> {
+    let mut result = Ok(());
+    for file in files.iter().rev() {
+        let restore = if file.saved {
+            fs::rename(&file.backup, &file.path)
+        } else if file.created {
+            fs::remove_file(&file.path)
+        } else {
+            continue;
+        };
+        if let Err(e) = restore {
+            result = Err(at(&file.path, e));
+        }
+    }
+    result
 }
 
 #[cfg(test)]
@@ -463,6 +585,85 @@ mod tests {
             .with_inactive_percent(101);
         let readme = generate(&options).unwrap().readme();
         assert!(readme.contains("--method-percent 100 --inactive-percent 100"));
+    }
+
+    #[test]
+    fn exclusive_release_reservations_and_rollback() {
+        // spec/10 rule 11. Interleave another writer after the empty check.
+        let dir = std::env::temp_dir().join(format!("loinc-reserve-{}", std::process::id()));
+        let stage = dir.join(".loinc-staging");
+        fs::create_dir_all(&stage).unwrap();
+        let release = generate(&FakeOptions::new().with_terms(1)).unwrap();
+        assert!(release.write_release(&dir).is_err(), "busy");
+        let mut files = Vec::new();
+        release.stage(&dir, &stage, false, &mut files).unwrap();
+        let competitor = dir.join(README_PATH);
+        fs::write(&competitor, "other writer").unwrap();
+        assert_eq!(
+            install(&mut files, false).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        rollback(&files).unwrap();
+        assert_eq!(fs::read_to_string(&competitor).unwrap(), "other writer");
+        assert!(!dir.join(LOINC_TABLE_PATH).exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_publication_restores_old_files_and_removes_new_ones() {
+        // spec/10 rule 11. Remove the last staged file to force a late failure.
+        let dir = std::env::temp_dir().join(format!("loinc-recover-{}", std::process::id()));
+        let stage = dir.join(".loinc-staging");
+        fs::create_dir_all(&stage).unwrap();
+        let release = generate(&FakeOptions::new().with_terms(1)).unwrap();
+        let mut files = Vec::new();
+        release.stage(&dir, &stage, true, &mut files).unwrap();
+        let readme = dir.join(README_PATH);
+        fs::write(&readme, "previous").unwrap();
+        fs::remove_file(&files[0].staged).unwrap();
+        assert!(install(&mut files, true).is_err());
+        assert_ne!(fs::read_to_string(&readme).unwrap(), "previous");
+        rollback(&files).unwrap();
+        assert_eq!(fs::read_to_string(&readme).unwrap(), "previous");
+        assert!(!dir.join(PART_PATH).exists());
+        assert!(!dir.join(LOINC_TABLE_PATH).exists());
+        fs::create_dir(dir.join(PART_PATH)).unwrap();
+        assert!(release.write_new_release(&dir).is_err());
+        assert!(
+            install(&mut files, true)
+                .unwrap_err()
+                .to_string()
+                .contains("Part.csv")
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_recovery_keeps_the_backup_and_reports_its_location() {
+        // spec/10 rule 11. A directory blocks the restore rename.
+        let dir = std::env::temp_dir().join(format!("loinc-backup-{}", std::process::id()));
+        let stage = dir.join(".loinc-staging");
+        fs::create_dir_all(&stage).unwrap();
+        let file = Output {
+            path: dir.join(README_PATH),
+            staged: stage.join(README_PATH),
+            backup: stage.join("old-README.txt"),
+            saved: true,
+            created: false,
+        };
+        fs::write(&file.backup, "keep this").unwrap();
+        fs::create_dir(&file.path).unwrap();
+        let error = finish(
+            &stage,
+            std::slice::from_ref(&file),
+            Err(io::Error::other("write failed")),
+        )
+        .unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("write failed"));
+        assert!(message.contains(&stage.display().to_string()));
+        assert_eq!(fs::read_to_string(file.backup).unwrap(), "keep this");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -277,3 +277,16 @@ fn accessory_files_follow_the_table_rules_for_bad_input() {
     assert!(reader.next().unwrap().is_ok());
     assert_eq!((reader.line(), reader.last_line()), (2, 3));
 }
+
+#[test]
+fn trailing_blanks_do_not_extend_the_last_record() {
+    // spec/05 rule 9 and spec/07 rule 1.
+    for row in ["LP14635-4,COMPONENT,Glucose,ACTIVE", "bad\"quote"] {
+        let csv = format!("PartNumber,PartTypeName,PartName,Status\n{row}\n\n\r\n");
+        let mut reader = PartReader::new(csv.as_bytes()).unwrap();
+        assert!(reader.next().is_some());
+        assert_eq!((reader.line(), reader.last_line()), (2, 2));
+        assert!(reader.next().is_none());
+        assert_eq!((reader.line(), reader.last_line()), (2, 2));
+    }
+}

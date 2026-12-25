@@ -79,7 +79,7 @@ use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::fs::{self, File};
 use std::hash::{BuildHasher, Hasher, RandomState};
-use std::io::{self, BufReader};
+use std::io::{self, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 
 /// Exit status for success (spec/11 rule 3).
@@ -167,7 +167,11 @@ impl CliError {
         match self {
             Self::Usage(message) => (String::new(), message, code),
             Self::Failed { report, message } => (report, format!("error: {message}\n"), code),
-            other => (String::new(), format!("error: {other}\n"), code),
+            other => (
+                String::new(),
+                format!("error: {}\n", escape_control(&other.to_string())),
+                code,
+            ),
         }
     }
 }
@@ -716,8 +720,10 @@ fn escape_control(text: &str) -> String {
 
 /// The kind of a code and whether it is valid, as `(kind, result, ok)`.
 fn check_code(code: &str) -> (&'static str, String, bool) {
-    let starts_with_prefix = CodePrefix::ALL.iter().any(|p| code.starts_with(p.as_str()));
-    if starts_with_prefix || code.starts_with(|c: char| c.is_ascii_alphabetic()) {
+    let prefix = CodePrefix::ALL
+        .into_iter()
+        .find(|p| code.starts_with(p.as_str()));
+    if code.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return match PrefixedCode::parse(code) {
             Ok(p) if p.has_valid_check_digit() => {
                 (prefix_kind(p.prefix()), "valid".to_owned(), true)
@@ -731,7 +737,11 @@ fn check_code(code: &str) -> (&'static str, String, bool) {
                 };
                 (prefix_kind(p.prefix()), result, false)
             }
-            Err(e) => ("-", format!("invalid: {e}"), false),
+            Err(e) => (
+                prefix.map_or("-", prefix_kind),
+                format!("invalid: {e}"),
+                false,
+            ),
         };
     }
     match LoincCode::parse_published(code) {
@@ -805,20 +815,17 @@ fn table_file(path: &Path) -> Result<PathBuf, CliError> {
         })
 }
 
-/// Load a whole table into a store.
-fn load(path: &Path) -> Result<LoincStore, CliError> {
-    load_only(path, |_| true)
-}
-
-/// Load the terms `keep` accepts, checking every row (spec/06 rule 7).
-fn load_only(path: &Path, keep: impl FnMut(&LoincTerm) -> bool) -> Result<LoincStore, CliError> {
+/// Run a checked table load and attach the resolved path to any error.
+fn load(
+    path: &Path,
+    read: impl FnOnce(BufReader<File>) -> Result<LoincStore, TableError>,
+) -> Result<LoincStore, CliError> {
     let path = table_file(path)?;
     let file = File::open(&path).map_err(|source| CliError::Io {
         path: path.clone(),
         source,
     })?;
-    LoincStore::from_reader_filtered(BufReader::new(file), keep)
-        .map_err(|source| CliError::Table { path, source })
+    read(BufReader::new(file)).map_err(|source| CliError::Table { path, source })
 }
 
 /// `loinc lookup`: the terms found, in the order asked for, then an error
@@ -830,7 +837,9 @@ fn cmd_lookup(path: &Path, codes: &[String], format: Format) -> Result<String, C
         .map(|text| LoincCode::parse_published(text))
         .collect();
     let wanted: BTreeSet<LoincCode> = parsed.iter().flatten().copied().collect();
-    let store = load_only(path, |t| wanted.contains(&t.code))?;
+    let store = load(path, |reader| {
+        LoincStore::from_reader_filtered(reader, |t| wanted.contains(&t.code))
+    })?;
     let mut found = Vec::new();
     let mut missing = Vec::new();
     let mut invalid = Vec::new();
@@ -868,9 +877,10 @@ fn cmd_search(
     limit: usize,
     format: Format,
 ) -> Result<String, CliError> {
-    let store = load(path)?;
-    let terms = store.search(&words.join(" "));
-    Ok(render(&limited(terms, limit), format, false))
+    let store = load(path, |reader| {
+        LoincStore::from_reader_search(reader, &words.join(" "), limit)
+    })?;
+    Ok(render(&store.iter().collect::<Vec<_>>(), format, false))
 }
 
 /// The values `loinc filter` matches on.
@@ -917,19 +927,10 @@ fn cmd_filter(
     limit: usize,
     format: Format,
 ) -> Result<String, CliError> {
-    let store = load_only(path, |t| filter.matches(t))?;
-    Ok(render(
-        &limited(store.iter().collect(), limit),
-        format,
-        false,
-    ))
-}
-
-fn limited(mut terms: Vec<&LoincTerm>, limit: usize) -> Vec<&LoincTerm> {
-    if limit > 0 {
-        terms.truncate(limit);
-    }
-    terms
+    let store = load(path, |reader| {
+        LoincStore::from_reader_filtered_limit(reader, limit, |t| filter.matches(t))
+    })?;
+    Ok(render(&store.iter().collect::<Vec<_>>(), format, false))
 }
 
 /// `loinc stats`: counts, in a fixed order so output is stable.
@@ -942,21 +943,23 @@ fn cmd_stats(path: &Path) -> Result<String, CliError> {
     let mut with_method = 0_usize;
     let bump = |n: &mut usize| *n = n.checked_add(1).unwrap_or(*n);
     // Count each term as it is read, and keep none.
-    load_only(path, |t| {
-        bump(&mut terms);
-        bump(status.entry(t.status).or_insert(0));
-        bump(class_type.entry(t.class_type).or_insert(0));
-        bump(scale.entry(t.parts.scale).or_insert(0));
-        match class.get_mut(&t.class) {
-            Some(n) => bump(n),
-            None => {
-                class.insert(t.class.clone(), 1);
+    load(path, |reader| {
+        LoincStore::from_reader_filtered(reader, |t| {
+            bump(&mut terms);
+            bump(status.entry(t.status).or_insert(0));
+            bump(class_type.entry(t.class_type).or_insert(0));
+            bump(scale.entry(t.parts.scale).or_insert(0));
+            match class.get_mut(&t.class) {
+                Some(n) => bump(n),
+                None => {
+                    class.insert(t.class.clone(), 1);
+                }
             }
-        }
-        if t.parts.method.is_some() {
-            bump(&mut with_method);
-        }
-        false
+            if t.parts.method.is_some() {
+                bump(&mut with_method);
+            }
+            false
+        })
     })?;
     let mut out = String::new();
     let _ = writeln!(out, "terms: {terms}");
@@ -1022,20 +1025,11 @@ fn cmd_fake_table(
     output: Option<&Path>,
     force: bool,
 ) -> Result<String, CliError> {
-    // A device such as /dev/stdout is not a file to protect.
-    if let Some(path) = output.filter(|path| !force && path.is_file()) {
-        return Err(CliError::FileExists {
-            path: path.to_path_buf(),
-        });
-    }
     let csv = generate(options)?.loinc_table_csv();
     let Some(path) = output else {
         return Ok(csv);
     };
-    fs::write(path, csv).map_err(|source| CliError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    write_table(path, csv.as_bytes(), force)?;
     Ok(format!(
         "wrote {} fictional terms to {} (seed {})\n",
         options.terms,
@@ -1044,23 +1038,55 @@ fn cmd_fake_table(
     ))
 }
 
+// The open itself must decide whether the file exists (spec/11 rule 7).
+fn write_table(path: &Path, data: &[u8], force: bool) -> Result<(), CliError> {
+    let io_error = |source| CliError::Io {
+        path: path.to_owned(),
+        source,
+    };
+    if force {
+        return fs::write(path, data).map_err(io_error);
+    }
+    let mut file = match File::create_new(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && !path.is_dir() => {
+            let exists = || CliError::FileExists {
+                path: path.to_owned(),
+            };
+            if path.is_file() {
+                return Err(exists());
+            }
+            // Allow a pipe or device such as /dev/stdout. Open without
+            // truncation and check the handle in case the path changed.
+            let file = File::options().write(true).open(path).map_err(io_error)?;
+            if file.metadata().map_err(io_error)?.is_file() {
+                return Err(exists());
+            }
+            file
+        }
+        Err(e) => return Err(io_error(e)),
+    };
+    file.write_all(data).map_err(io_error)
+}
+
 /// `loinc fake release`: refuses a non-empty directory without `--force`
 /// (spec/11 rule 7).
 fn cmd_fake_release(options: &FakeOptions, dir: &Path, force: bool) -> Result<String, CliError> {
-    let io_error = |source| CliError::Io {
-        path: dir.to_path_buf(),
-        source,
-    };
-    if dir.exists() && !force {
-        let mut entries = fs::read_dir(dir).map_err(io_error)?;
-        if entries.next().is_some() {
-            return Err(CliError::NotEmpty {
-                path: dir.to_path_buf(),
-            });
-        }
-    }
     let release = generate(options)?;
-    let written = release.write_release(dir).map_err(io_error)?;
+    let written = if force {
+        release.write_release(dir)
+    } else {
+        release.write_new_release(dir)
+    }
+    .map_err(|source| match source.kind() {
+        io::ErrorKind::DirectoryNotEmpty if !force => CliError::NotEmpty {
+            path: dir.to_owned(),
+        },
+        _ => CliError::Io {
+            path: dir.to_owned(),
+            source,
+        },
+    })?;
     let mut out = format!(
         "wrote a fictional release to {} (seed {}): {} terms, {} Parts, {} answer lists\n",
         dir.display(),
@@ -1072,10 +1098,12 @@ fn cmd_fake_release(options: &FakeOptions, dir: &Path, force: bool) -> Result<St
     for path in written {
         let _ = writeln!(out, "  {}", path.display());
     }
+    let text = dir.to_string_lossy();
+    let separator = if text.starts_with('-') { "-- " } else { "" };
     let _ = writeln!(
         out,
-        "try:\n  loinc stats {0}\n  loinc search {0} glucose",
-        shell_quote(&dir.display().to_string())
+        "try:\n  loinc stats {separator}{0}\n  loinc search {separator}{0} glucose",
+        shell_quote(&text)
     );
     Ok(out)
 }

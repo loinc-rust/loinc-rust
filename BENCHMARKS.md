@@ -6,6 +6,25 @@ search cost, and whether a search index is worth it. Re-run with
 `cargo run --release --example search_bench -- path/to/Loinc.csv` (a real
 release). Prefix `/usr/bin/time -l` for peak memory on macOS.
 
+## 2026-12-25 limited CLI queries on LOINC 2.83
+
+The [audit](docs/audits/2026-12-25.md#memory-use) measured the locked release
+binary on macOS with Rust 1.100.1. I repeated each command on the same
+112,405 terms, discarding stdout and recording peak resident memory with
+`wait4`. Each cell represents one process.
+
+| Command | Before (MiB) | After (MiB) |
+| --- | ---: | ---: |
+| `stats TABLE` | 6.59 | 6.62 |
+| `filter TABLE --limit 1` | 313.23 | 6.14 |
+| `filter TABLE --status active --limit 1` | 282.86 | 5.84 |
+| `search TABLE glucose --limit 1` | 312.41 | 6.70 |
+
+The store retains the lowest matching codes up to the limit. It still
+tracks discarded codes to detect duplicates and checks the entire input
+for row errors (spec/06 rule 7). Memory therefore grows with the number
+of distinct codes even for a small limit.
+
 ## 2026-12-23: one-off `loinc` queries, LOINC 2.83
 
 Task T22: `lookup`, `filter`, and `stats` now keep only the terms they need

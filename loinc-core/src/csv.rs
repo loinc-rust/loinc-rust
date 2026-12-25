@@ -96,6 +96,7 @@ impl CsvError {
 pub struct CsvReader<R> {
     reader: R,
     line: usize,
+    last_record_end: usize,
     done: bool,
     buf: Vec<u8>,
 }
@@ -106,17 +107,18 @@ impl<R: BufRead> CsvReader<R> {
         Self {
             reader,
             line: 0,
+            last_record_end: 0,
             done: false,
             buf: Vec::new(),
         }
     }
 
-    /// The last physical line read so far (1-based; 0 before the first).
+    /// The last physical line of the most recent record (1-based, initially 0).
     /// After a record or an error, it is the line that record ended on
     /// (spec/05 rule 9).
     #[must_use]
     pub const fn last_line(&self) -> usize {
-        self.line
+        self.last_record_end
     }
 
     /// Read one physical line into `self.buf`, replacing what it held;
@@ -194,7 +196,11 @@ impl<R: BufRead> Iterator for CsvReader<R> {
         if self.done {
             return None;
         }
-        match self.read_record() {
+        let result = self.read_record();
+        if !matches!(result, Ok(None)) {
+            self.last_record_end = self.line;
+        }
+        match result {
             Ok(Some(record)) => Some(Ok(record)),
             Ok(None) => {
                 self.done = true;
