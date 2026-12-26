@@ -601,7 +601,8 @@ pass "bin/check-container-pins enforces Podman supply-chain rules"
 #!/bin/sh
 cat "$MOCK_TRIVY_JSON"
 EOF
-    chmod +x "$mock_bin/trivy"
+    printf '#!/bin/sh\nexit 0\n' > "$mock_bin/cargo-audit"
+    chmod +x "$mock_bin/trivy" "$mock_bin/cargo-audit"
     # Create an empty fake archive so --input resolves.
     touch "$TMP_BASE/fake.oci.tar"
     report="$TMP_BASE/trivy.json"

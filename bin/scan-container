@@ -71,12 +71,13 @@ expected_crates=$(grep -c '^\[\[package\]\]$' Cargo.lock || echo 0)
     exit 1
 }
 
-run_trivy() {
+run_trivy_fs() {
+    target_file="$1"
     if command -v trivy >/dev/null 2>&1; then
         if [ "$offline" -eq 1 ]; then
-            trivy "$@" --offline-scan --skip-db-update --scanners vuln --format json
+            trivy fs "$target_file" --offline-scan --skip-db-update --scanners vuln --format json
         else
-            trivy "$@" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
+            trivy fs "$target_file" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
         fi
     else
         engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
@@ -85,10 +86,41 @@ run_trivy() {
             podman) ;;
             *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
         esac
+        trivy_cache="${TRIVY_CACHE_DIR:-$REPO_ROOT/target/trivy-cache}"
+        mkdir -p "$trivy_cache"
         if [ "$offline" -eq 1 ]; then
-            "$engine" run --rm --network=none -v "$PWD:/work:ro" "$TRIVY_IMAGE" "$@" --offline-scan --skip-db-update --scanners vuln --format json
+            "$engine" run --rm --network=none -v "$PWD:/work:ro" -v "$trivy_cache:/root/.cache" -w /work \
+                "$TRIVY_IMAGE" fs "$target_file" --offline-scan --skip-db-update --scanners vuln --format json
         else
-            "$engine" run --rm -v "$PWD:/work:ro" "$TRIVY_IMAGE" "$@" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
+            "$engine" run --rm -v "$PWD:/work:ro" -v "$trivy_cache:/root/.cache" -w /work \
+                "$TRIVY_IMAGE" fs "$target_file" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
+        fi
+    fi
+}
+
+run_trivy_oci_dir() {
+    oci_dir="$1"
+    if command -v trivy >/dev/null 2>&1; then
+        if [ "$offline" -eq 1 ]; then
+            trivy image --input "$oci_dir" --offline-scan --skip-db-update --scanners vuln --format json
+        else
+            trivy image --input "$oci_dir" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
+        fi
+    else
+        engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+        [ -n "$engine" ] || { echo "error: trivy or podman is required" >&2; exit 1; }
+        case "$(basename "$engine")" in
+            podman) ;;
+            *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+        esac
+        trivy_cache="${TRIVY_CACHE_DIR:-$REPO_ROOT/target/trivy-cache}"
+        mkdir -p "$trivy_cache"
+        if [ "$offline" -eq 1 ]; then
+            "$engine" run --rm --network=none -v "$oci_dir:/scan-target:ro" -v "$trivy_cache:/root/.cache" \
+                "$TRIVY_IMAGE" image --input /scan-target --offline-scan --skip-db-update --scanners vuln --format json
+        else
+            "$engine" run --rm -v "$oci_dir:/scan-target:ro" -v "$trivy_cache:/root/.cache" \
+                "$TRIVY_IMAGE" image --input /scan-target --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
         fi
     fi
 }
@@ -142,7 +174,7 @@ trap 'rm -rf "$tmp_dir"' EXIT INT TERM
 
 echo "== Scanning Cargo.lock"
 lock_report="$tmp_dir/cargo-lock.json"
-run_trivy fs Cargo.lock > "$lock_report"
+run_trivy_fs Cargo.lock > "$lock_report"
 check_report "Cargo.lock" "$lock_report"
 
 for archive in $archives; do
@@ -154,7 +186,7 @@ for archive in $archives; do
     extract_dir="$tmp_dir/oci-${base}"
     mkdir -p "$extract_dir"
     tar -xf "$archive" -C "$extract_dir"
-    run_trivy image --input "$extract_dir" > "$img_report"
+    run_trivy_oci_dir "$extract_dir" > "$img_report"
     check_report "$base" "$img_report"
 done
 

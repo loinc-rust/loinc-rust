@@ -127,7 +127,7 @@ for a in $arches; do
     scan_args="$scan_args ${bundle_online}/loinc-${version}-linux-${a}.oci.tar"
 done
 # shellcheck disable=SC2086
-"$SCRIPT_DIR/scan-container" --offline $scan_args
+"$SCRIPT_DIR/scan-container" $scan_args
 record_pass "Vulnerability scan with package coverage gate"
 
 echo "== Step 2: offline --no-cache rebuild with --network=none"
@@ -138,7 +138,13 @@ else
     CONTAINER_SIGNING_KEY="$priv_key" \
         "$SCRIPT_DIR/make-container" --arch "$make_arch" --output "$bundle_offline" --tag "$tag_prefix" --offline --no-cache
     "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_offline"
-    record_pass "Offline --no-cache rebuild (--network=none) and verification"
+    offline_scan_args=""
+    for a in $arches; do
+        offline_scan_args="$offline_scan_args ${bundle_offline}/loinc-${version}-linux-${a}.oci.tar"
+    done
+    # shellcheck disable=SC2086
+    "$SCRIPT_DIR/scan-container" --offline $offline_scan_args
+    record_pass "Offline --no-cache rebuild (--network=none), scan, and verification"
 fi
 
 echo "== Step 3: transfer bundle, tamper test, verify, load, and hardened runtime smoke tests"
