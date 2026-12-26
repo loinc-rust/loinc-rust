@@ -18,7 +18,7 @@ commands below do not work yet.
 The repository is served by GitHub Pages from `loinc-rust/apt`, at
 <https://loinc-rust.github.io/apt/>. It needs `gpg`. Publish
 from a release tag, with that repository cloned at `../apt`. On macOS the
-scripts run the Linux-only steps in a podman or docker container and sign on
+scripts run the Linux-only steps in a rootless podman container and sign on
 the Mac:
 
 ```sh

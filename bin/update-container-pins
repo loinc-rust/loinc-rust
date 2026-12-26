@@ -1,0 +1,115 @@
+#!/bin/sh
+# Check (or apply) updated multi-arch OCI index SHA-256 digests for all
+# external images pinned in this repository (spec/containerization-with-podman rule 8).
+#
+# Usage:
+#   bin/update-container-pins [--check | --apply]
+
+set -eu
+
+REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$REPO_ROOT"
+
+mode="check"
+case "${1:-}" in
+    ""|--check) mode="check" ;;
+    --apply) mode="apply" ;;
+    -h|--help)
+        echo "Usage: bin/update-container-pins [--check | --apply]"
+        exit 0
+        ;;
+    *)
+        echo "error: unknown option: $1" >&2
+        exit 2
+        ;;
+esac
+
+command -v curl >/dev/null 2>&1 || { echo "error: curl is required" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "error: jq is required" >&2; exit 1; }
+
+fetch_digest() {
+    ref="$1"
+    host=${ref%%/*}
+    rest=${ref#*/}
+    repo=${rest%:*}
+    tag=${rest##*:}
+    accept='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'
+
+    case "$host" in
+        registry.fedoraproject.org)
+            url="https://${host}/v2/${repo}/manifests/${tag}"
+            curl -fsSI -H "Accept: $accept" "$url" | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" { print $2; exit }'
+            ;;
+        ghcr.io)
+            tok=$(curl -fsSL "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)
+            curl -fsSI -H "Authorization: Bearer $tok" -H "Accept: $accept" "https://ghcr.io/v2/${repo}/manifests/${tag}" | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" { print $2; exit }'
+            ;;
+        public.ecr.aws)
+            tok=$(curl -fsSL "https://public.ecr.aws/token/" | jq -r .token)
+            curl -fsSI -H "Authorization: Bearer $tok" -H "Accept: $accept" "https://public.ecr.aws/v2/${repo}/manifests/${tag}" | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:" { print $2; exit }'
+            ;;
+        *)
+            echo "error: unsupported registry host: $host" >&2
+            return 1
+            ;;
+    esac
+}
+
+updates=0
+check_pin() {
+    label="$1"
+    source_ref="$2"
+    current="$3"
+    shift 3
+    files="$*"
+
+    latest=$(fetch_digest "$source_ref")
+    if [ -z "$latest" ]; then
+        echo "error: could not resolve digest for $source_ref" >&2
+        exit 1
+    fi
+    if [ "$latest" = "$current" ]; then
+        echo "ok - $label ($source_ref): up to date ($current)"
+        return
+    fi
+    echo "update - $label ($source_ref): $current -> $latest"
+    updates=$((updates + 1))
+    if [ "$mode" = "apply" ]; then
+        for f in $files; do
+            [ -f "$f" ] || continue
+            tmp=$(mktemp)
+            sed "s|${current}|${latest}|g" "$f" > "$tmp"
+            cat "$tmp" > "$f"
+            rm -f "$tmp"
+        done
+    fi
+}
+
+check_pin "Fedora 45" \
+    "registry.fedoraproject.org/fedora:45" \
+    "sha256:e8f557c53f9cf21c1d1ee7a48630a1ab719ce43e3d3685b3c09ece33954eae8e" \
+    Containerfile bin/make-deb bin/test-container bin/update-container-pins spec/containerization-with-podman/index.md
+
+check_pin "Trivy v0.77.0" \
+    "ghcr.io/aquasecurity/trivy:0.77.0" \
+    "sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36" \
+    bin/scan-container bin/update-container-pins spec/containerization-with-podman/index.md
+
+check_pin "zot-minimal v2.1.24" \
+    "ghcr.io/project-zot/zot-minimal:v2.1.24" \
+    "sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430" \
+    bin/update-container-pins spec/containerization-with-podman/index.md
+
+check_pin "Debian 13-slim" \
+    "public.ecr.aws/debian/debian:13-slim" \
+    "sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496" \
+    bin/make-apt-repo bin/test-deb bin/update-container-pins spec/containerization-with-podman/index.md
+
+check_pin "Ubuntu 24.04" \
+    "public.ecr.aws/ubuntu/ubuntu:24.04" \
+    "sha256:86e3eba23a12ea0a8ca5bb5bd5031eee819f29989902554c324cfc57bf2b3f5c" \
+    bin/test-deb bin/update-container-pins spec/containerization-with-podman/index.md
+
+if [ "$mode" = "check" ] && [ "$updates" -gt 0 ]; then
+    echo "note: $updates digest update(s) available; run bin/update-container-pins --apply" >&2
+fi

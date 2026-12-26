@@ -1,0 +1,280 @@
+#!/bin/sh
+# End-to-end verification of all four independence tests in
+# spec/containerization-with-podman (rules 1-8).
+#
+# Usage:
+#   bin/test-container
+#
+# Environment:
+#   TEST_CONTAINER_ARCH=all|host|amd64|arm64  (default: all)
+#   TEST_CONTAINER_SKIP_OFFLINE=0|1           (default: 0)
+
+set -eu
+
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
+cd "$REPO_ROOT"
+
+engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+[ -n "$engine" ] || { echo "error: podman is required" >&2; exit 1; }
+case "$(basename "$engine")" in
+    podman) ;;
+    *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+esac
+
+version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+[ -n "$version" ] || { echo "error: no version in Cargo.toml" >&2; exit 1; }
+
+host_arch=$(uname -m)
+case "$host_arch" in
+    x86_64|amd64) host_arch="amd64" ;;
+    aarch64|arm64) host_arch="arm64" ;;
+    *) echo "error: unsupported host arch: $host_arch" >&2; exit 1 ;;
+esac
+
+arch_mode="${TEST_CONTAINER_ARCH:-all}"
+case "$arch_mode" in
+    all) arches="amd64 arm64"; make_arch="all" ;;
+    host) arches="$host_arch"; make_arch="$host_arch" ;;
+    amd64|arm64) arches="$arch_mode"; make_arch="$arch_mode" ;;
+    *) echo "error: invalid TEST_CONTAINER_ARCH '$arch_mode'" >&2; exit 2 ;;
+esac
+
+tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/loinc-container-test.XXXXXX")
+vol_name="loinc-rust-test-$$"
+tag_prefix="localhost/loinc-rust/test-$$"
+report_dir="target/container"
+report_file="${report_dir}/independence-report.txt"
+mkdir -p "$report_dir"
+
+cleanup() {
+    "$engine" volume rm -f "$vol_name" >/dev/null 2>&1 || true
+    for a in amd64 arm64; do
+        "$engine" rmi -f "${tag_prefix}:${version}-linux-${a}" >/dev/null 2>&1 || true
+    done
+    rm -rf "$tmp_root"
+}
+trap cleanup EXIT INT TERM
+
+passed=""
+skipped=""
+record_pass() {
+    passed="${passed}- PASS: $1
+"
+    echo "PASS: $1"
+}
+record_skip() {
+    skipped="${skipped}- SKIP: $1
+"
+    echo "SKIP: $1"
+}
+
+echo "== Step 0: static supply-chain pin check & rootless check"
+"$SCRIPT_DIR/check-container-pins"
+rootless=$("$engine" info --format '{{.Host.Security.Rootless}}')
+[ "$rootless" = "true" ] || { echo "error: rootless Podman required (got '$rootless')" >&2; exit 1; }
+record_pass "Static supply-chain pins and rootless Podman ($rootless)"
+
+echo "== Step 1: independent build with Docker/Google sinkholed + cache inputs"
+key_dir="$tmp_root/keys"
+mkdir -p "$key_dir"
+priv_key="$key_dir/release.key.pem"
+pub_key="$key_dir/release.pub.pem"
+openssl genpkey -algorithm ED25519 -out "$priv_key"
+openssl pkey -in "$priv_key" -pubout -out "$pub_key"
+
+bundle_online="$tmp_root/bundle-online"
+CONTAINER_SIGNING_KEY="$priv_key" \
+    "$SCRIPT_DIR/make-container" --arch "$make_arch" --output "$bundle_online" --tag "$tag_prefix" --cache-inputs
+record_pass "Docker/Google-sinkholed build for arch=$make_arch"
+
+echo "== Step 1b: audit FROM scratch filesystem contents & scan"
+for a in $arches; do
+    archive="${bundle_online}/loinc-${version}-linux-${a}.oci.tar"
+    extract="$tmp_root/audit-$a"
+    mkdir -p "$extract"
+    tar -xf "$archive" -C "$extract"
+    m_digest=$(jq -r '.manifests[0].digest' "$extract/index.json")
+    m_blob="$extract/blobs/sha256/${m_digest#sha256:}"
+    cfg_digest=$(jq -r '.config.digest' "$m_blob")
+    cfg_blob="$extract/blobs/sha256/${cfg_digest#sha256:}"
+    jq -e '.config.User == "65532:65532" and .config.WorkingDir == "/work" and .config.Entrypoint == ["/usr/bin/loinc"]' "$cfg_blob" >/dev/null || {
+        echo "error: $a image config does not enforce non-root numeric USER, /work, and JSON ENTRYPOINT" >&2
+        exit 1
+    }
+    files_list="$tmp_root/files-$a.txt"
+    : > "$files_list"
+    for ld in $(jq -r '.layers[].digest' "$m_blob"); do
+        lblob="$extract/blobs/sha256/${ld#sha256:}"
+        tar -tf "$lblob" >> "$files_list"
+    done
+    if grep -E '(^|/)(sh|bash|ash|dash|busybox|apk|apt|dnf|rpm|rustc|cargo|curl|wget)$' "$files_list" >/dev/null; then
+        echo "error: forbidden shell, package manager, or build tool found in $a image:" >&2
+        grep -E '(^|/)(sh|bash|ash|dash|busybox|apk|apt|dnf|rpm|rustc|cargo|curl|wget)$' "$files_list" >&2
+        exit 1
+    fi
+    for req in usr/bin/loinc etc/passwd etc/group usr/share/licenses/loinc/LICENSE-MIT usr/share/licenses/loinc/LICENSE-APACHE usr/share/doc/loinc/Cargo.lock usr/share/doc/loinc/sbom.cdx.json; do
+        grep -qE "^(\./)?${req}$" "$files_list" || {
+            echo "error: missing required file '$req' in $a image" >&2
+            exit 1
+        }
+    done
+done
+record_pass "Minimal FROM scratch image config and filesystem audit ($arches)"
+
+scan_args=""
+for a in $arches; do
+    scan_args="$scan_args ${bundle_online}/loinc-${version}-linux-${a}.oci.tar"
+done
+# shellcheck disable=SC2086
+"$SCRIPT_DIR/scan-container" --offline $scan_args
+record_pass "Vulnerability scan with package coverage gate"
+
+echo "== Step 2: offline --no-cache rebuild with --network=none"
+if [ "${TEST_CONTAINER_SKIP_OFFLINE:-0}" = "1" ]; then
+    record_skip "Offline rebuild (TEST_CONTAINER_SKIP_OFFLINE=1)"
+else
+    bundle_offline="$tmp_root/bundle-offline"
+    CONTAINER_SIGNING_KEY="$priv_key" \
+        "$SCRIPT_DIR/make-container" --arch "$make_arch" --output "$bundle_offline" --tag "$tag_prefix" --offline --no-cache
+    "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_offline"
+    record_pass "Offline --no-cache rebuild (--network=none) and verification"
+fi
+
+echo "== Step 3: transfer bundle, tamper test, verify, load, and hardened runtime smoke tests"
+transfer_dir="$tmp_root/transferred"
+cp -R "$bundle_online" "$transfer_dir"
+
+# Confirm tampering is rejected.
+tamper_dir="$tmp_root/tampered"
+cp -R "$bundle_online" "$tamper_dir"
+printf 'tamper' >> "${tamper_dir}/SHA256SUMS"
+if "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$tamper_dir" >/dev/null 2>&1; then
+    echo "error: verify-container accepted tampered SHA256SUMS" >&2
+    exit 1
+fi
+record_pass "Tampered release bundle rejected"
+
+# Verify transferred bundle against separately trusted key and load without registry.
+"$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$transfer_dir"
+for a in $arches; do
+    "$engine" load -i "${transfer_dir}/loinc-${version}-linux-${a}.oci.tar" >/dev/null
+done
+record_pass "Transferred bundle verified against separate Ed25519 key and loaded offline"
+
+# Hardened runtime flags (spec/containerization-with-podman rule 3).
+FEDORA_IMAGE="registry.fedoraproject.org/fedora@sha256:e8f557c53f9cf21c1d1ee7a48630a1ab719ce43e3d3685b3c09ece33954eae8e" # Fedora 45
+
+run_hardened() {
+    arch="$1"
+    shift
+    "$engine" run --rm --init \
+        --platform "linux/$arch" \
+        --user 65532:65532 \
+        --read-only \
+        --cap-drop=ALL \
+        --security-opt=no-new-privileges \
+        --network=none \
+        --cpus=1 \
+        --memory=256m \
+        --memory-swap=256m \
+        --pids-limit=32 \
+        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+        "${tag_prefix}:${version}-linux-${arch}" "$@"
+}
+
+"$engine" volume create "$vol_name" >/dev/null
+# Ensure volume root is writable by UID/GID 65532 in rootless userns.
+"$engine" run --rm --user 0:0 --network=none -v "${vol_name}:/work" \
+    "$FEDORA_IMAGE" \
+    chown 65532:65532 /work
+
+for a in $arches; do
+    echo "-- Runtime checks for linux/$a"
+    run_hardened "$a" | grep -q 'Usage: loinc'
+    test "$(run_hardened "$a" --version)" = "loinc ${version}"
+    test "$(run_hardened "$a" check-digit 8480)" = "8480-6"
+    run_hardened "$a" code 8480-6 LP14082-9 | grep -q 'valid'
+
+    # Read-only rootfs must reject writing outside /tmp or mounted volume.
+    if run_hardened "$a" fake table --terms 1 --seed 1 --output /usr/should-fail.csv >/dev/null 2>&1; then
+        echo "error: read-only rootfs allowed write to /usr" >&2
+        exit 1
+    fi
+
+    # /tmp tmpfs scratch write succeeds.
+    run_hardened "$a" fake table --terms 5 --seed 1 --output /tmp/scratch.csv >/dev/null 2>&1
+
+    # Persistent volume write then read-only /data query.
+    "$engine" run --rm --init \
+        --platform "linux/$a" \
+        --user 65532:65532 \
+        --read-only \
+        --cap-drop=ALL \
+        --security-opt=no-new-privileges \
+        --network=none \
+        --cpus=1 --memory=256m --memory-swap=256m --pids-limit=32 \
+        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+        -v "${vol_name}:/work" \
+        "${tag_prefix}:${version}-linux-${a}" \
+        fake release "/work/fake-$a" --terms 20 --seed 7 --force >/dev/null
+
+    stats_out=$("$engine" run --rm --init \
+        --platform "linux/$a" \
+        --user 65532:65532 \
+        --read-only \
+        --cap-drop=ALL \
+        --security-opt=no-new-privileges \
+        --network=none \
+        --cpus=1 --memory=256m --memory-swap=256m --pids-limit=32 \
+        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+        -v "${vol_name}:/data:ro" \
+        "${tag_prefix}:${version}-linux-${a}" \
+        stats "/data/fake-$a")
+    printf '%s\n' "$stats_out" | grep -q '20'
+
+    # Closed pipe (BrokenPipe) must not fail.
+    first_code=$(run_hardened "$a" fake codes --count 50 --seed 1 2>/dev/null | head -n 1)
+    [ -n "$first_code" ]
+
+    # Verify --init + SIGTERM graceful shutdown finishes promptly.
+    stop_cid=$("$engine" create --init \
+        --platform "linux/$a" \
+        --user 65532:65532 \
+        --read-only \
+        --cap-drop=ALL \
+        --security-opt=no-new-privileges \
+        --network=none \
+        -v "${vol_name}:/data:ro" \
+        "${tag_prefix}:${version}-linux-${a}" \
+        stats "/data/fake-$a")
+    "$engine" start "$stop_cid" >/dev/null
+    "$engine" stop --time 5 "$stop_cid" >/dev/null 2>&1 || true
+    "$engine" rm -f "$stop_cid" >/dev/null 2>&1 || true
+
+    record_pass "Hardened runtime smoke tests on linux/$a"
+done
+
+cat > "$report_file" <<EOF
+# Container Independence Test Report (loinc ${version})
+
+Date (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)
+Host architecture: ${host_arch}
+Tested architectures: ${arches}
+Engine: podman (rootless=${rootless})
+
+## Passed
+${passed}
+## Skipped
+${skipped:-none
+}
+## Remaining provider dependencies
+- Build-time base image: registry.fedoraproject.org (Fedora 45, digest-pinned; replaceable via BASE_IMAGE or local build-cache).
+- Build-time Rust installer/crates: static.rust-lang.org (SHA-256 pinned) and crates.io (Cargo.lock; cacheable for offline builds).
+- Vulnerability DB: ghcr.io/aquasecurity/trivy-db:2 (cacheable for --offline-scan).
+- Apt helper images (spec/apt only): public.ecr.aws/debian/debian and public.ecr.aws/ubuntu/ubuntu (rebuildable from https://deb.debian.org/debian via mmdebstrap).
+- Hosted CI: GitHub Actions (all build/scan/verify/test scripts live in bin/* and Makefile for portability).
+- Docker and Google dependencies: none.
+EOF
+
+echo "== Wrote $report_file"

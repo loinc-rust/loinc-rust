@@ -281,3 +281,41 @@ fn suggested_commands_accept_a_leading_hyphen() {
     }
     std::fs::remove_dir_all(dir).expect("cleanup");
 }
+
+#[test]
+fn containerfile_and_scripts_follow_the_podman_spec() {
+    // spec/containerization-with-podman rules 1-8.
+    let (Some(cf), Some(ci), Some(wf), Some(exc)) = (
+        repository_file("Containerfile"),
+        repository_file(".containerignore"),
+        repository_file(".github/workflows/container.yml"),
+        repository_file("spec/containerization-with-podman/exceptions.json"),
+    ) else {
+        return;
+    };
+
+    assert!(cf.contains("ARG BASE_IMAGE=registry.fedoraproject.org/fedora@sha256:"));
+    assert!(cf.contains("FROM scratch"));
+    assert!(cf.contains("USER 65532:65532"));
+    assert!(cf.contains("ENTRYPOINT [\"/usr/bin/loinc\"]"));
+    assert!(cf.contains("PT_INTERP"));
+    assert!(cf.contains("llvm-readobj"));
+    assert!(!cf.contains("docker.io"));
+    assert!(!cf.contains("gcr.io"));
+    assert!(!cf.contains("pkg.dev"));
+
+    let first_ignore = ci
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'));
+    assert_eq!(first_ignore, Some("*"));
+
+    assert!(wf.contains("ubuntu-latest"));
+    assert!(wf.contains("ubuntu-24.04-arm"));
+    assert!(wf.contains("bin/test-container"));
+    assert!(wf.contains("bin/update-container-pins --check"));
+    assert!(!wf.contains("uses: docker/"));
+    assert!(!wf.contains("uses: google-github-actions/"));
+
+    assert!(exc.contains("\"exceptions\""));
+}

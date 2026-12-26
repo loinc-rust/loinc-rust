@@ -1,0 +1,93 @@
+#!/bin/sh
+# Verify a signed OCI bundle against a separately trusted Ed25519 public key,
+# load the verified archives, assemble a multi-arch manifest list, and push
+# to a replaceable non-Docker, non-Google OCI registry such as zot
+# (spec/containerization-with-podman rule 7).
+#
+# Usage:
+#   bin/publish-container --public-key PUB_PEM --registry REGISTRY/REPO [--tls-verify=true|false] BUNDLE_DIR
+
+set -eu
+
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
+pub_key=""
+registry=""
+tls_verify="true"
+bundle_dir=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --public-key)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --public-key requires a file" >&2; exit 2; }
+            pub_key="$1"
+            ;;
+        --public-key=*)
+            pub_key="${1#--public-key=}"
+            ;;
+        --registry)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --registry requires REGISTRY/REPO" >&2; exit 2; }
+            registry="$1"
+            ;;
+        --registry=*)
+            registry="${1#--registry=}"
+            ;;
+        --tls-verify=*)
+            tls_verify="${1#--tls-verify=}"
+            ;;
+        -h|--help)
+            cat <<'EOF'
+Usage: bin/publish-container --public-key PUB_PEM --registry REGISTRY/REPO [--tls-verify=true|false] BUNDLE_DIR
+EOF
+            exit 0
+            ;;
+        *)
+            [ -z "$bundle_dir" ] || { echo "error: unexpected argument: $1" >&2; exit 2; }
+            bundle_dir="$1"
+            ;;
+    esac
+    shift
+done
+
+[ -n "$pub_key" ] && [ -n "$registry" ] && [ -n "$bundle_dir" ] || {
+    echo "error: --public-key, --registry, and BUNDLE_DIR are required" >&2
+    exit 2
+}
+
+reg_host=${registry%%/*}
+case "$reg_host" in
+    docker.io|index.docker.io|registry-1.docker.io|gcr.io|*.gcr.io|pkg.dev|*.pkg.dev) # supply-chain-blocklist
+        echo "error: refusing forbidden Docker or Google registry host '$reg_host' (spec/containerization-with-podman rule 1)" >&2
+        exit 1
+        ;;
+esac
+
+# Always verify signatures, provenance, SBOM, and archive Merkle tree first.
+"$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
+
+engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+[ -n "$engine" ] || { echo "error: podman is required" >&2; exit 1; }
+case "$(basename "$engine")" in
+    podman) ;;
+    *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+esac
+
+prov_file=$(ls "$bundle_dir"/*.provenance.intoto.json | head -n 1)
+version=$(jq -r '.predicate.buildDefinition.externalParameters.version' "$prov_file")
+[ -n "$version" ] && [ "$version" != "null" ] || { echo "error: no version in provenance" >&2; exit 1; }
+
+list_ref="${registry}:${version}"
+"$engine" manifest exists "$list_ref" >/dev/null 2>&1 && "$engine" manifest rm "$list_ref" >/dev/null 2>&1 || true
+"$engine" manifest create "$list_ref" >/dev/null
+
+for archive in "$bundle_dir"/*.oci.tar; do
+    [ -f "$archive" ] || continue
+    loaded=$("$engine" load -i "$archive" | sed -n 's/^Loaded image: //p' | head -n 1)
+    [ -n "$loaded" ] || { echo "error: failed to read loaded image reference from $archive" >&2; exit 1; }
+    "$engine" manifest add "$list_ref" "$loaded" >/dev/null
+done
+
+"$engine" manifest push --all --tls-verify="$tls_verify" "$list_ref" "docker://${list_ref}"
+echo "PASS: published verified multi-arch manifest $list_ref"

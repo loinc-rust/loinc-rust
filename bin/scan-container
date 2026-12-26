@@ -1,0 +1,174 @@
+#!/bin/sh
+# Scan Cargo.lock and built OCI archives for vulnerabilities, assert package
+# coverage before accepting a zero-finding report, and enforce the exception
+# policy in spec/containerization-with-podman/exceptions.json (rule 6).
+#
+# Usage:
+#   bin/scan-container [--offline] [--exceptions FILE] [OCI_ARCHIVE...]
+
+set -eu
+
+REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$REPO_ROOT"
+
+TRIVY_IMAGE="ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36" # v0.77.0
+TRIVY_DB_REPO="ghcr.io/aquasecurity/trivy-db:2"
+
+offline=0
+exceptions_file="spec/containerization-with-podman/exceptions.json"
+archives=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --offline)
+            offline=1
+            ;;
+        --exceptions)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --exceptions requires a file" >&2; exit 2; }
+            exceptions_file="$1"
+            ;;
+        --exceptions=*)
+            exceptions_file="${1#--exceptions=}"
+            ;;
+        -h|--help)
+            cat <<'EOF'
+Usage: bin/scan-container [--offline] [--exceptions FILE] [OCI_ARCHIVE...]
+EOF
+            exit 0
+            ;;
+        *)
+            archives="$archives $1"
+            ;;
+    esac
+    shift
+done
+
+[ -f "$exceptions_file" ] || { echo "error: exceptions file not found: $exceptions_file" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "error: jq is required" >&2; exit 1; }
+
+today=$(date -u +%Y-%m-%d)
+
+# Validate exception file schema and expiry dates upfront.
+jq -e --arg today "$today" '
+    (.exceptions | type == "array") and
+    all(.exceptions[];
+        (.id | type == "string" and length > 0) and
+        (.reason | type == "string" and length > 0) and
+        (.owner | type == "string" and length > 0) and
+        (.mitigation | type == "string" and length > 0) and
+        (.expires | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") and . >= $today)
+    )
+' "$exceptions_file" >/dev/null || {
+    echo "error: invalid or expired exception entry in $exceptions_file (checked against $today)" >&2
+    exit 1
+}
+
+# Expected minimum crate count from workspace Cargo.lock.
+expected_crates=$(grep -c '^\[\[package\]\]$' Cargo.lock || echo 0)
+[ "$expected_crates" -ge 8 ] || {
+    echo "error: unexpected Cargo.lock package count: $expected_crates (expected >= 8)" >&2
+    exit 1
+}
+
+run_trivy() {
+    if command -v trivy >/dev/null 2>&1; then
+        if [ "$offline" -eq 1 ]; then
+            trivy "$@" --offline-scan --skip-db-update --scanners vuln --format json
+        else
+            trivy "$@" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
+        fi
+    else
+        engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+        [ -n "$engine" ] || { echo "error: trivy or podman is required" >&2; exit 1; }
+        case "$(basename "$engine")" in
+            podman) ;;
+            *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+        esac
+        if [ "$offline" -eq 1 ]; then
+            "$engine" run --rm --network=none -v "$PWD:/work:ro" "$TRIVY_IMAGE" "$@" --offline-scan --skip-db-update --scanners vuln --format json
+        else
+            "$engine" run --rm -v "$PWD:/work:ro" "$TRIVY_IMAGE" "$@" --db-repository "$TRIVY_DB_REPO" --scanners vuln --format json
+        fi
+    fi
+}
+
+check_report() {
+    label="$1"
+    report="$2"
+
+    pkg_count=$(jq '[.Results[]? | select(.Type == "cargo") | .Packages[]?] | length' "$report")
+    if [ "$pkg_count" -lt "$expected_crates" ]; then
+        echo "error: $label: scanner coverage too low ($pkg_count cargo packages, expected >= $expected_crates)" >&2
+        exit 1
+    fi
+
+    # Check for fixable HIGH/CRITICAL, known exploited vulnerabilities, and
+    # unfixable HIGH/CRITICAL without an active exception.
+    violations=$(jq -r --slurpfile exc "$exceptions_file" '
+        ($exc[0].exceptions | map(.id)) as $allowed |
+        [
+            .Results[]? | (.Vulnerabilities[]?) |
+            . as $v |
+            (($v.Severity // "") | ascii_upcase) as $sev |
+            (($v.FixedVersion // "") | length > 0) as $fixable |
+            (
+                ($v.CISAKEV == true) or
+                ($v.KnownExploited == true) or
+                ((($v.Title // "") + " " + ($v.Description // "")) | test("Known Exploited Vulnerability|CISA KEV"; "i"))
+            ) as $kev |
+            if $kev then
+                "KEV: \($v.VulnerabilityID) (\($v.PkgName)@\($v.InstalledVersion))"
+            elif ($sev == "HIGH" or $sev == "CRITICAL") and $fixable then
+                "FIXABLE_\($sev): \($v.VulnerabilityID) (\($v.PkgName)@\($v.InstalledVersion) -> \($v.FixedVersion))"
+            elif ($sev == "HIGH" or $sev == "CRITICAL") and ($allowed | index($v.VulnerabilityID) | not) then
+                "UNEXEMPT_\($sev): \($v.VulnerabilityID) (\($v.PkgName)@\($v.InstalledVersion))"
+            else
+                empty
+            end
+        ] | .[]
+    ' "$report")
+
+    if [ -n "$violations" ]; then
+        echo "error: $label: blocked by vulnerability policy:" >&2
+        printf '%s\n' "$violations" >&2
+        exit 1
+    fi
+    echo "ok - $label: $pkg_count cargo packages scanned, 0 blocking findings"
+}
+
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/loinc-scan.XXXXXX")
+trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+echo "== Scanning Cargo.lock"
+lock_report="$tmp_dir/cargo-lock.json"
+run_trivy fs Cargo.lock > "$lock_report"
+check_report "Cargo.lock" "$lock_report"
+
+for archive in $archives; do
+    [ -f "$archive" ] || { echo "error: archive not found: $archive" >&2; exit 1; }
+    base=$(basename "$archive")
+    echo "== Scanning OCI archive $base"
+    img_report="$tmp_dir/${base}.json"
+    # Trivy's --input expects an OCI layout directory for OCI archives.
+    extract_dir="$tmp_dir/oci-${base}"
+    mkdir -p "$extract_dir"
+    tar -xf "$archive" -C "$extract_dir"
+    run_trivy image --input "$extract_dir" > "$img_report"
+    check_report "$base" "$img_report"
+done
+
+if command -v cargo-audit >/dev/null 2>&1; then
+    echo "== Running cargo-audit"
+    if [ "$offline" -eq 1 ]; then
+        if [ -d "${CARGO_HOME:-$HOME/.cargo}/advisory-db" ]; then
+            cargo audit --no-fetch --deny warnings
+        else
+            echo "note: cargo-audit advisory-db absent; skipping offline cargo-audit" >&2
+        fi
+    else
+        cargo audit --deny warnings
+    fi
+else
+    echo "note: cargo-audit not installed; skipped" >&2
+fi

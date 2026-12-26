@@ -94,6 +94,12 @@ eval "$out"
 assert_eq true "$ci" "workflow change sets ci=true"
 assert_eq false "$rust" "ci-only sets rust=false"
 
+out=$(printf 'Containerfile\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$scripts" "Containerfile sets scripts=true"
+assert_eq true "$ci" "Containerfile sets ci=true"
+assert_eq false "$rust" "Containerfile sets rust=false"
+
 human_out=$(printf 'spec/README.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=human)
 assert_contains "$human_out" "rust:    false" "human format includes rust"
 assert_contains "$human_out" "docs:    true" "human format includes docs"
@@ -120,6 +126,7 @@ list_scripts=$("$SCRIPT_DIR/ci-local" --scripts --list)
 assert_contains "$list_scripts" "shell syntax check" "scripts list includes shell syntax"
 assert_contains "$list_scripts" "markdown hygiene check" "scripts list includes Markdown"
 assert_contains "$list_scripts" "GitHub action pins check" "scripts list includes the action pins"
+assert_contains "$list_scripts" "container supply-chain pins check" "scripts list includes container supply-chain pins"
 assert_contains "$list_scripts" "ci-local self-tests" "scripts list includes the self-tests"
 assert_not_contains "$list_scripts" "cargo" "scripts list runs no cargo"
 pass "bin/ci-local --list and CARGO_NEXTEST=0"
@@ -184,13 +191,14 @@ pass "docs-only zero-Cargo skip"
     mkdir -p bin loinc-rust.github.io/node_modules
     cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" bin/
     printf '#!/bin/sh\nexit 0\n' > bin/check-action-pins
+    cp bin/check-action-pins bin/check-container-pins
     cp bin/check-action-pins "$trap_bin/cargo"
     cat > "$trap_bin/pnpm" <<'EOF'
 #!/bin/sh
 echo "$2" >> "$SITE_STEPS"
 if [ "$2" = "$FAIL_STEP" ]; then exit 42; fi
 EOF
-    chmod +x bin/check-action-pins "$trap_bin/cargo" "$trap_bin/pnpm"
+    chmod +x bin/check-action-pins bin/check-container-pins "$trap_bin/cargo" "$trap_bin/pnpm"
     export PATH="$trap_bin:$PATH" CARGO_NEXTEST=0 SITE_STEPS="$TMP_BASE/site-steps"
     touch loinc-rust.github.io/test
     for flag in '' --keep-going; do
@@ -524,5 +532,193 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     cmp -s "$formula" before.rb || fail "a refused run changed the formula"
 )
 pass "bin/update-formula makes a bottle for each platform"
+
+# 12. Container supply-chain pin checks (spec/containerization-with-podman rule 4)
+(
+    check_container="$REPO_ROOT/bin/check-container-pins"
+    "$check_container" || fail "the repository's own container supply-chain files"
+
+    cf="$TMP_BASE/Containerfile.bad"
+    ci="$TMP_BASE/.containerignore.bad"
+    sc="$TMP_BASE/script.bad"
+    wf="$TMP_BASE/workflow.bad"
+
+    printf '*\n!Cargo.toml\n' > "$ci"
+    cat > "$cf" <<'EOF'
+ARG BASE_IMAGE=registry.fedoraproject.org/fedora@sha256:d6fed9d867dfa666f09fb8b1a2447b8e80bc63fefd59c6b2e1860232f19605e3 # Fedora 45
+FROM ${BASE_IMAGE} AS build
+FROM scratch
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/loinc"]
+EOF
+    "$check_container" --containerfile "$cf" --containerignore "$ci" || fail "valid Containerfile fixture rejected"
+
+    # Missing deny-by-default wildcard in .containerignore.
+    printf 'target/\n' > "$ci"
+    if "$check_container" --containerfile "$cf" --containerignore "$ci" >/dev/null 2>&1; then
+        fail ".containerignore without leading '*' must be refused"
+    fi
+    printf '*\n' > "$ci"
+
+    # Unpinned base image, root USER, shell ENTRYPOINT, secret ARG.
+    for bad in \
+        'FROM registry.fedoraproject.org/fedora:45' \
+        'FROM scratch
+USER 0:0
+ENTRYPOINT ["/usr/bin/loinc"]' \
+        'FROM scratch
+USER 65532:65532
+ENTRYPOINT /usr/bin/loinc' \
+        'ARG API_TOKEN=nope
+FROM scratch
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/loinc"]'; do
+        printf '%s\n' "$bad" > "$cf"
+        if "$check_container" --containerfile "$cf" --containerignore "$ci" >/dev/null 2>&1; then
+            fail "invalid Containerfile fixture must be refused: $bad"
+        fi
+    done
+
+    # Forbidden registry and action in scripts/workflows.
+    bad_reg="doc""ker.io/library/alpine:3.20"
+    printf 'IMG=%s\n' "$bad_reg" > "$sc"
+    if "$check_container" --script "$sc" >/dev/null 2>&1; then
+        fail "script referencing forbidden registry must be refused"
+    fi
+    bad_act="doc""ker/build-push-action"
+    printf '      - uses: %s@%s # v6.0.0\n' "$bad_act" "$(printf 'a%.0s' $(seq 40))" > "$wf"
+    if "$check_container" --workflow "$wf" >/dev/null 2>&1; then
+        fail "workflow using forbidden action must be refused"
+    fi
+)
+pass "bin/check-container-pins enforces Podman supply-chain rules"
+
+# 13. Container vulnerability scan coverage and exception gates (spec/containerization-with-podman rule 6)
+(
+    mock_bin="$TMP_BASE/mock-trivy"
+    mkdir -p "$mock_bin"
+    cat > "$mock_bin/trivy" <<'EOF'
+#!/bin/sh
+cat "$MOCK_TRIVY_JSON"
+EOF
+    chmod +x "$mock_bin/trivy"
+    # Create an empty fake archive so --input resolves.
+    touch "$TMP_BASE/fake.oci.tar"
+    report="$TMP_BASE/trivy.json"
+    exc="$TMP_BASE/exceptions.json"
+    printf '{"exceptions":[]}\n' > "$exc"
+
+    # Zero-package report must be rejected (coverage check).
+    printf '{"Results":[{"Type":"cargo","Packages":[]}]}\n' > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "zero-package scanner report must fail coverage check"
+    fi
+
+    # Build a valid 8-package base JSON snippet.
+    pkgs='[{"Name":"a"},{"Name":"b"},{"Name":"c"},{"Name":"d"},{"Name":"e"},{"Name":"f"},{"Name":"g"},{"Name":"h"}]'
+
+    # Clean 8-package report passes.
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[]}]}\n' "$pkgs" > "$report"
+    PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null || fail "clean 8-package report should pass"
+
+    # Fixable HIGH must be blocked even when listed in exceptions.
+    printf '{"exceptions":[{"id":"CVE-2099-0001","reason":"test","owner":"sec","mitigation":"none","expires":"2099-12-31"}]}\n' > "$exc"
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[{"VulnerabilityID":"CVE-2099-0001","Severity":"HIGH","FixedVersion":"1.2.3","PkgName":"clap","InstalledVersion":"1.2.2"}]}]}\n' "$pkgs" > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "fixable HIGH must be blocked even with exception"
+    fi
+
+    # Known exploited vulnerability (KEV) must be blocked even with exception.
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[{"VulnerabilityID":"CVE-2099-0001","Severity":"MEDIUM","CISAKEV":true,"PkgName":"clap","InstalledVersion":"1.2.2"}]}]}\n' "$pkgs" > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "KEV must be blocked even with exception"
+    fi
+
+    # Unfixable HIGH without exception must be blocked.
+    printf '{"exceptions":[]}\n' > "$exc"
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[{"VulnerabilityID":"CVE-2099-0002","Severity":"HIGH","PkgName":"clap","InstalledVersion":"1.2.2"}]}]}\n' "$pkgs" > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "unfixable HIGH without exception must be blocked"
+    fi
+
+    # Expired exception must be rejected.
+    printf '{"exceptions":[{"id":"CVE-2099-0002","reason":"test","owner":"sec","mitigation":"none","expires":"2020-01-01"}]}\n' > "$exc"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "expired exception must be rejected"
+    fi
+
+    # Valid unexpired exception accepts unfixable HIGH.
+    printf '{"exceptions":[{"id":"CVE-2099-0002","reason":"upstream pending","owner":"sec","mitigation":"isolated","expires":"2099-12-31"}]}\n' > "$exc"
+    PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" "$REPO_ROOT/bin/scan-container" --offline --exceptions "$exc" >/dev/null || fail "valid unexpired exception should accept unfixable HIGH"
+)
+pass "bin/scan-container enforces coverage and exception gates"
+
+# 14. Container verification and publish guardrails (spec/containerization-with-podman rule 7)
+(
+    vdir="$TMP_BASE/oci-verify"
+    bundle="$vdir/bundle"
+    arc_root="$vdir/arc"
+    mkdir -p "$bundle" "$arc_root/blobs/sha256" "$vdir/keys" "$vdir/wrong-keys"
+
+    openssl genpkey -algorithm ED25519 -out "$vdir/keys/rel.key.pem" >/dev/null 2>&1
+    openssl pkey -in "$vdir/keys/rel.key.pem" -pubout -out "$vdir/keys/rel.pub.pem" >/dev/null 2>&1
+    openssl genpkey -algorithm ED25519 -out "$vdir/wrong-keys/other.key.pem" >/dev/null 2>&1
+    openssl pkey -in "$vdir/wrong-keys/other.key.pem" -pubout -out "$vdir/wrong-keys/other.pub.pem" >/dev/null 2>&1
+    cp "$vdir/keys/rel.pub.pem" "$bundle/signer.pub.pem"
+
+    # Build a minimal valid OCI archive tree.
+    printf '{"os":"linux","architecture":"amd64"}' > "$vdir/cfg.json"
+    cfg_sha=$(sha256sum "$vdir/cfg.json" | awk '{ print $1 }')
+    cp "$vdir/cfg.json" "$arc_root/blobs/sha256/$cfg_sha"
+
+    printf 'layer-bytes' > "$vdir/layer.tar"
+    layer_sha=$(sha256sum "$vdir/layer.tar" | awk '{ print $1 }')
+    cp "$vdir/layer.tar" "$arc_root/blobs/sha256/$layer_sha"
+
+    printf '{"schemaVersion":2,"config":{"digest":"sha256:%s"},"layers":[{"digest":"sha256:%s"}]}' "$cfg_sha" "$layer_sha" > "$vdir/manifest.json"
+    man_sha=$(sha256sum "$vdir/manifest.json" | awk '{ print $1 }')
+    cp "$vdir/manifest.json" "$arc_root/blobs/sha256/$man_sha"
+
+    printf '{"imageLayoutVersion":"1.0.0"}' > "$arc_root/oci-layout"
+    printf '{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"}]}' "$man_sha" > "$arc_root/index.json"
+    tar -cf "$bundle/loinc-9.9.9-linux-amd64.oci.tar" -C "$arc_root" oci-layout index.json blobs
+    arc_sha=$(sha256sum "$bundle/loinc-9.9.9-linux-amd64.oci.tar" | awk '{ print $1 }')
+
+    printf '{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{},{},{},{},{},{},{},{}]}\n' > "$bundle/loinc-9.9.9.sbom.cdx.json"
+    cat > "$bundle/loinc-9.9.9.provenance.intoto.json" <<EOF
+{"_type":"https://in-toto.io/Statement/v1","subject":[{"name":"loinc-9.9.9-linux-amd64.oci.tar","digest":{"sha256":"$arc_sha"},"annotations":{"architecture":"amd64","imageDigest":"sha256:$man_sha"}}],"predicateType":"https://slsa.dev/provenance/v1","predicate":{"buildDefinition":{"externalParameters":{"version":"9.9.9"},"resolvedDependencies":[{},{},{}]}}}
+EOF
+    (cd "$bundle" && sha256sum loinc-9.9.9-linux-amd64.oci.tar loinc-9.9.9.sbom.cdx.json loinc-9.9.9.provenance.intoto.json > SHA256SUMS)
+    openssl pkeyutl -sign -inkey "$vdir/keys/rel.key.pem" -rawin -in "$bundle/SHA256SUMS" -out "$bundle/SHA256SUMS.sig"
+    openssl pkeyutl -sign -inkey "$vdir/keys/rel.key.pem" -rawin -in "$bundle/loinc-9.9.9.provenance.intoto.json" -out "$bundle/loinc-9.9.9.provenance.intoto.json.sig"
+
+    # Valid bundle passes with separate key.
+    "$REPO_ROOT/bin/verify-container" --public-key "$vdir/keys/rel.pub.pem" "$bundle" >/dev/null || fail "valid signed OCI bundle failed verification"
+
+    # Key inside bundle must be rejected.
+    if "$REPO_ROOT/bin/verify-container" --public-key "$bundle/signer.pub.pem" "$bundle" >/dev/null 2>&1; then
+        fail "public key inside bundle must be rejected"
+    fi
+
+    # Wrong key must be rejected.
+    if "$REPO_ROOT/bin/verify-container" --public-key "$vdir/wrong-keys/other.pub.pem" "$bundle" >/dev/null 2>&1; then
+        fail "wrong public key must be rejected"
+    fi
+
+    # Tampered layer blob must be rejected even if re-signed archive checksum changed.
+    printf 'tampered!' >> "$arc_root/blobs/sha256/$layer_sha"
+    tar -cf "$bundle/loinc-9.9.9-linux-amd64.oci.tar" -C "$arc_root" oci-layout index.json blobs
+    if "$REPO_ROOT/bin/verify-container" --public-key "$vdir/keys/rel.pub.pem" "$bundle" >/dev/null 2>&1; then
+        fail "tampered OCI archive must be rejected"
+    fi
+
+    # Publish rejects Docker and Google registries before loading anything.
+    for bad_reg in "doc""ker.io/org/loinc" "g""cr.io/proj/loinc" "us-docker.p""kg.dev/proj/repo/loinc"; do
+        if "$REPO_ROOT/bin/publish-container" --public-key "$vdir/keys/rel.pub.pem" --registry "$bad_reg" "$bundle" >/dev/null 2>&1; then
+            fail "publish-container must refuse $bad_reg"
+        fi
+    done
+)
+pass "bin/verify-container and bin/publish-container guardrails"
 
 echo "PASS: $passed test groups"

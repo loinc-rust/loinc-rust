@@ -1,16 +1,23 @@
 #!/bin/sh
 # Build the Debian packages and prove "apt install loinc" works from a
-# signed repository (spec/apt rule 6). Needs podman or docker. The signing
+# signed repository (spec/apt rule 6). Needs podman. The signing
 # key is a throwaway made inside the container.
 #
 # Run from the workspace root: bin/test-deb
-#   IMAGES="debian:stable-slim ubuntu:24.04"  distributions to install on
+#   IMAGES="..."  fully qualified digest-pinned distributions to install on
 
 set -eu
 
-engine=${CONTAINER_ENGINE:-$(command -v podman || command -v docker)} ||
-    { echo "error: podman or docker is required" >&2; exit 1; }
-images=${IMAGES:-debian:stable-slim ubuntu:24.04}
+DEBIAN_IMAGE="public.ecr.aws/debian/debian@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496" # Debian 13-slim
+UBUNTU_IMAGE="public.ecr.aws/ubuntu/ubuntu@sha256:86e3eba23a12ea0a8ca5bb5bd5031eee819f29989902554c324cfc57bf2b3f5c" # Ubuntu 24.04
+
+engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+[ -n "$engine" ] || { echo "error: podman is required" >&2; exit 1; }
+case "$(basename "$engine")" in
+    podman) ;;
+    *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+esac
+images=${IMAGES:-"$DEBIAN_IMAGE $UBUNTU_IMAGE"}
 mkdir -p target/debian
 rm -f target/debian/*.deb
 
@@ -18,7 +25,7 @@ bin/make-deb target/debian
 
 for image in $images; do
     echo "== apt install loinc on $image"
-    "$engine" run --rm -v "$PWD:/src:ro" "docker.io/library/$image" sh -euc '
+    "$engine" run --rm -v "$PWD:/src:ro" "$image" sh -euc '
         export DEBIAN_FRONTEND=noninteractive GNUPGHOME=$(mktemp -d)
         apt-get -qq update
         apt-get -qq install -y apt-utils gnupg >/dev/null
