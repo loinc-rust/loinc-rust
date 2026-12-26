@@ -9,6 +9,7 @@ Rust workspace for LOINC® tooling, plus the project website.
 - Format: `cargo fmt`
 - Hooks: `make install-hooks` (installs `.githooks/`)
 - Local CI: `make smoke` (`bin/ci-local --smoke`), `make test-changed` (`bin/ci-local --changed`), `make ci-fast` (`bin/ci-local --fast`), `bin/ci-local --full`
+- Container (rootless Podman): `make container` (`bin/make-container --arch all`), `make scan-container` (`bin/scan-container`), `make test-container` (`bin/test-container`); see `spec/containerization-with-podman/`
 - Example: `cargo run --example lookup -- path/to/Loinc.csv 8480-6`
 - Release audit: `cargo run --release --example check_release -- VERSION path/to/Loinc.csv [path/to/AccessoryFiles]`
 - MSRV (N-2, N-1): `make ci-minimum-supported-rust-version`

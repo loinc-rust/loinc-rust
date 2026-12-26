@@ -176,8 +176,19 @@ Published `loinc-core`, `loinc-fake`, `loinc-cli` and `loinc-rust` 0.6.1 on 2026
 - Published [four Homebrew bottles](https://github.com/loinc-rust/homebrew-tap/releases/tag/loinc-0.6.1) and updated the formula. The [winget manifest tests](https://github.com/loinc-rust/loinc-rust/actions/runs/51800343768) passed on x64 and arm64. Keep the initial 0.5.1 submission under review and submit the latest version once it is accepted.
 - Built Debian packages for amd64 and arm64. Installation and removal passed in arm64 Debian stable and Ubuntu 24.04 containers with a disposable signing key. The public apt repository still needs its own signing key.
 
+## Status (0.6.2)
+
+Preparing `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` `0.6.2` on 2026-12-26 with rootless Podman OCI containerization (`spec/containerization-with-podman/`):
+
+- Added `Containerfile` (multi-stage static musl `loinc` binary verified with `llvm-readobj`, minimal `FROM scratch` runtime, explicit `USER 65532:65532`, JSON-array `ENTRYPOINT ["/usr/bin/loinc"]`, embedded `LICENSE-MIT`, `LICENSE-APACHE`, `Cargo.lock`, and CycloneDX 1.5 SBOM), deny-by-default `.containerignore`, and `spec/containerization-with-podman/exceptions.json`.
+- Added `bin/check-container-pins`, `bin/make-container`, `bin/scan-container`, `bin/verify-container`, `bin/publish-container`, `bin/update-container-pins`, and `bin/test-container`, wired into `Makefile`, `bin/ci-changes`, `bin/ci-local`, `bin/test-ci-local` (14 test groups), `loinc-cli/tests/main.rs`, and `.github/workflows/container.yml` (amd64 and arm64 matrix plus weekly scheduled rescans).
+- Removed `docker` CLI fallback and `docker.io` references from `bin/make-deb`, `bin/make-apt-repo`, and `bin/test-deb`, pinning Fedora 45, Debian 13-slim, and Ubuntu 24.04 by multi-arch OCI index SHA-256 digest and updating Fedora 45 to the latest digest via `bin/update-container-pins --apply`.
+- Updated website dev dependencies (`@lilydesignsystem/svelte-headless` `0.24.0`, `vite` `8.4.6`, `pnpm@12.31.0`; TypeScript stays on `6.x` per `.github/dependabot.yml`). Zero Cargo updates and zero open Dependabot alerts, PRs, or issues.
+- Cleaned up merged local branches (`audit-2026-12-25`, `homebrew-0.6.1`). No unused worktrees, fuzz targets, or mutant output directories were present.
+
 ## Pending
 
+- [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`.
 - [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.
 - [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
 - [x] **Run `brew install loinc-rust/tap/loinc` on macOS** from the account that owns Homebrew. Done 2026-12-24 on Apple silicon: it installed 0.5.1 and then upgraded to 0.6.0, each the release's own binary, and `loinc` runs. On Linux arm64 (Homebrew 7.0.22 in a container), install, `loinc`, `brew test`, and uninstall worked on 2026-12-23.

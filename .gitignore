@@ -10,3 +10,8 @@ LoincTable*/
 AccessoryFiles/
 
 .DS_Store
+
+# Container signing keys and detached signatures (spec/containerization-with-podman rule 5).
+*.key.pem
+*.priv.pem
+*.sig

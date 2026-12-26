@@ -1,0 +1,177 @@
+#!/bin/sh
+# Verify a portable OCI release bundle against a separately trusted Ed25519
+# public key BEFORE loading or publishing (spec/containerization-with-podman rule 7).
+#
+# Checks:
+# 1. --public-key does NOT reside inside BUNDLE_DIR.
+# 2. Ed25519 signatures on SHA256SUMS and *.provenance.intoto.json verify.
+# 3. Every file digest in SHA256SUMS matches.
+# 4. SBOM is valid CycloneDX with >= 8 components.
+# 5. Provenance is valid in-toto v1 / SLSA v1 matching every archive subject.
+# 6. Every .oci.tar archive's internal Merkle tree (index.json -> manifest blob
+#    -> config blob and layer blobs) matches SHA-256 and signed provenance.
+#
+# Usage:
+#   bin/verify-container --public-key PUB_PEM BUNDLE_DIR
+
+set -eu
+
+pub_key=""
+bundle_dir=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --public-key)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --public-key requires a file" >&2; exit 2; }
+            pub_key="$1"
+            ;;
+        --public-key=*)
+            pub_key="${1#--public-key=}"
+            ;;
+        -h|--help)
+            cat <<'EOF'
+Usage: bin/verify-container --public-key PUB_PEM BUNDLE_DIR
+EOF
+            exit 0
+            ;;
+        *)
+            [ -z "$bundle_dir" ] || { echo "error: unexpected argument: $1" >&2; exit 2; }
+            bundle_dir="$1"
+            ;;
+    esac
+    shift
+done
+
+[ -n "$pub_key" ] || { echo "error: --public-key is required" >&2; exit 2; }
+[ -n "$bundle_dir" ] || { echo "error: BUNDLE_DIR is required" >&2; exit 2; }
+[ -f "$pub_key" ] || { echo "error: public key not found: $pub_key" >&2; exit 1; }
+[ -d "$bundle_dir" ] || { echo "error: bundle directory not found: $bundle_dir" >&2; exit 1; }
+
+command -v openssl >/dev/null 2>&1 || { echo "error: openssl is required" >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "error: jq is required" >&2; exit 1; }
+
+abs_bundle=$(CDPATH='' cd -- "$bundle_dir" && pwd -P)
+abs_key_dir=$(CDPATH='' cd -- "$(dirname -- "$pub_key")" && pwd -P)
+abs_key="${abs_key_dir}/$(basename -- "$pub_key")"
+
+case "$abs_key" in
+    "$abs_bundle"|"$abs_bundle"/*)
+        echo "error: --public-key must be trusted separately outside $abs_bundle" >&2
+        exit 1
+        ;;
+esac
+
+sums="${abs_bundle}/SHA256SUMS"
+sums_sig="${sums}.sig"
+[ -f "$sums" ] && [ -f "$sums_sig" ] || { echo "error: SHA256SUMS and SHA256SUMS.sig are required" >&2; exit 1; }
+
+openssl pkeyutl -verify -pubin -inkey "$abs_key" -rawin -in "$sums" -sigfile "$sums_sig" >/dev/null 2>&1 || {
+    echo "error: SHA256SUMS signature verification failed" >&2
+    exit 1
+}
+
+(
+    cd "$abs_bundle"
+    sha256sum -c SHA256SUMS >/dev/null
+) || {
+    echo "error: SHA256SUMS checksum verification failed" >&2
+    exit 1
+}
+
+prov_count=0
+for f in "$abs_bundle"/*.provenance.intoto.json; do
+    [ -f "$f" ] || continue
+    prov_file="$f"
+    prov_count=$((prov_count + 1))
+done
+[ "$prov_count" -eq 1 ] || { echo "error: expected exactly 1 *.provenance.intoto.json in $abs_bundle (found $prov_count)" >&2; exit 1; }
+[ -f "${prov_file}.sig" ] || { echo "error: missing provenance signature ${prov_file}.sig" >&2; exit 1; }
+
+openssl pkeyutl -verify -pubin -inkey "$abs_key" -rawin -in "$prov_file" -sigfile "${prov_file}.sig" >/dev/null 2>&1 || {
+    echo "error: provenance signature verification failed" >&2
+    exit 1
+}
+
+jq -e '
+    ._type == "https://in-toto.io/Statement/v1" and
+    .predicateType == "https://slsa.dev/provenance/v1" and
+    (.subject | type == "array" and length >= 1) and
+    (.predicate.buildDefinition.resolvedDependencies | length >= 3)
+' "$prov_file" >/dev/null || {
+    echo "error: provenance JSON does not match in-toto v1 / SLSA v1 requirements" >&2
+    exit 1
+}
+
+sbom_count=0
+for f in "$abs_bundle"/*.sbom.cdx.json; do
+    [ -f "$f" ] || continue
+    sbom_file="$f"
+    sbom_count=$((sbom_count + 1))
+done
+[ "$sbom_count" -eq 1 ] || { echo "error: expected exactly 1 *.sbom.cdx.json in $abs_bundle (found $sbom_count)" >&2; exit 1; }
+jq -e '.bomFormat == "CycloneDX" and (.components | length >= 8)' "$sbom_file" >/dev/null || {
+    echo "error: SBOM invalid or has fewer than 8 components" >&2
+    exit 1
+}
+
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/loinc-verify.XXXXXX")
+trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+check_blob() {
+    root="$1"
+    digest="$2"
+    label="$3"
+    case "$digest" in
+        sha256:*) hex=${digest#sha256:} ;;
+        *) echo "error: unsupported digest algorithm '$digest' for $label" >&2; exit 1 ;;
+    esac
+    blob="${root}/blobs/sha256/${hex}"
+    [ -f "$blob" ] || { echo "error: missing blob for $label: $digest" >&2; exit 1; }
+    actual=$(sha256sum "$blob" | awk '{ print $1 }')
+    [ "$actual" = "$hex" ] || { echo "error: corrupted blob for $label (expected $hex, got $actual)" >&2; exit 1; }
+}
+
+archive_count=0
+for archive in "$abs_bundle"/*.oci.tar; do
+    [ -f "$archive" ] || continue
+    archive_count=$((archive_count + 1))
+    name=$(basename "$archive")
+    extract="${tmp_dir}/${archive_count}"
+    mkdir -p "$extract"
+    tar -xf "$archive" -C "$extract"
+
+    [ -f "$extract/oci-layout" ] && [ -f "$extract/index.json" ] || {
+        echo "error: $name is not a valid OCI archive (missing oci-layout or index.json)" >&2
+        exit 1
+    }
+    jq -e '.imageLayoutVersion == "1.0.0"' "$extract/oci-layout" >/dev/null || {
+        echo "error: $name has unexpected oci-layout version" >&2
+        exit 1
+    }
+
+    manifest_digest=$(jq -r '.manifests[0].digest // empty' "$extract/index.json")
+    [ -n "$manifest_digest" ] || { echo "error: $name has no manifest in index.json" >&2; exit 1; }
+
+    archive_sha=$(sha256sum "$archive" | awk '{ print $1 }')
+    jq -e --arg name "$name" --arg sha "$archive_sha" --arg imgd "$manifest_digest" '
+        any(.subject[]; .name == $name and .digest.sha256 == $sha and .annotations.imageDigest == $imgd)
+    ' "$prov_file" >/dev/null || {
+        echo "error: $name does not match signed provenance subject" >&2
+        exit 1
+    }
+
+    # Verify manifest blob, config blob, and every layer blob.
+    check_blob "$extract" "$manifest_digest" "$name manifest"
+    manifest_blob="${extract}/blobs/sha256/${manifest_digest#sha256:}"
+    cfg_digest=$(jq -r '.config.digest // empty' "$manifest_blob")
+    [ -n "$cfg_digest" ] || { echo "error: $name manifest missing config digest" >&2; exit 1; }
+    check_blob "$extract" "$cfg_digest" "$name config"
+    for layer_digest in $(jq -r '.layers[].digest' "$manifest_blob"); do
+        check_blob "$extract" "$layer_digest" "$name layer"
+    done
+    echo "ok - verified $name ($manifest_digest)"
+done
+
+[ "$archive_count" -ge 1 ] || { echo "error: no *.oci.tar archives found in $abs_bundle" >&2; exit 1; }
+echo "PASS: verified $archive_count OCI archive(s), SBOM, provenance, and Ed25519 signatures"

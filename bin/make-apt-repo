@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turn .deb files into a signed apt repository (spec/apt rules 4-5).
-# Needs gpg, and apt-ftparchive (package apt-utils) or else podman or docker
+# Needs gpg, and apt-ftparchive (package apt-utils) or else podman
 # to run it in. Signing always happens here, never in that container.
 #
 # APT_SIGNING_KEY names the secret key in your gpg keyring. It never leaves
@@ -10,13 +10,19 @@
 
 set -eu
 
+DEBIAN_IMAGE="public.ecr.aws/debian/debian@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496" # Debian 13-slim
+
 # Write the Packages and Release files of the repository in this directory.
 index() {
     if ! command -v apt-ftparchive >/dev/null; then
-        engine=${CONTAINER_ENGINE:-$(command -v podman || command -v docker)} ||
-            { echo "error: apt-ftparchive, podman, or docker is required" >&2; exit 1; }
+        engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+        [ -n "$engine" ] || { echo "error: apt-ftparchive or podman is required" >&2; exit 1; }
+        case "$(basename "$engine")" in
+            podman) ;;
+            *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+        esac
         "$engine" run --rm -v "$script:/make-apt-repo:ro" -v "$PWD:/repo" -w /repo \
-            docker.io/library/debian:stable-slim sh -c \
+            "$DEBIAN_IMAGE" sh -c \
             'apt-get -qq update && apt-get -qq install -y apt-utils >/dev/null 2>&1 && /make-apt-repo --index'
         return
     fi

@@ -258,6 +258,7 @@ script_steps() {
     run_step "shell syntax check" check_shell_syntax
     run_step "markdown hygiene check" check_markdown_hygiene
     run_step "GitHub action pins check" "$SCRIPT_DIR/check-action-pins"
+    run_step "container supply-chain pins check" "$SCRIPT_DIR/check-container-pins"
     run_step "ci-local self-tests (bin/test-ci-local)" run_self_tests
 }
 
@@ -292,6 +293,9 @@ case "$mode" in
         fi
         if [ "$docs" = true ] || [ "$site" = true ]; then
             run_step "markdown hygiene check" check_markdown_hygiene
+        fi
+        if [ "$scripts" = true ] || [ "$ci" = true ]; then
+            run_step "container supply-chain pins check" "$SCRIPT_DIR/check-container-pins"
         fi
         if [ "$scripts" = true ]; then
             run_step "shell syntax check" check_shell_syntax

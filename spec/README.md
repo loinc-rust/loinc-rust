@@ -29,3 +29,4 @@ Process and tooling specs:
 - [`homebrew/index.md`](homebrew/index.md): installing `loinc` with Homebrew
 - [`winget/index.md`](winget/index.md): installing `loinc` with winget
 - [`monorepo-github-pages/index.md`](monorepo-github-pages/index.md): publishing `loinc-rust.github.io/`
+- [`containerization-with-podman/index.md`](containerization-with-podman/index.md): building, verifying, and running the OCI container image with rootless Podman

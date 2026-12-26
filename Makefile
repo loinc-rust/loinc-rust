@@ -10,7 +10,7 @@
 PAGES_REMOTE := pages
 PAGES_PREFIX := loinc-rust.github.io
 
-.PHONY: publish publish-tap deb test-deb github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
+.PHONY: publish publish-tap deb test-deb container scan-container test-container github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
 
 # Local CI smoke checks (cheap-first fail-fast). See bin/ci-local.
 smoke:
@@ -59,12 +59,22 @@ publish-tap:
 	git push tap "$$(git subtree split -q --prefix=homebrew-tap)":refs/heads/main
 
 # Debian packages (spec/apt/index.md). deb needs Debian or Ubuntu; test-deb
-# needs only podman or docker.
+# needs only podman.
 deb:
 	bin/make-deb
 
 test-deb:
 	bin/test-deb
+
+# OCI containers with rootless Podman (spec/containerization-with-podman/index.md).
+container:
+	bin/make-container --arch all
+
+scan-container:
+	bin/scan-container
+
+test-container:
+	bin/test-container
 
 # The plain `git subtree push` porcelain: same subtree-split-and-push as
 # `publish` above, but without its dirty-tree guard or `--force-with-lease`.

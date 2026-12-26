@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.6.1"
+version = "0.6.2"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT OR Apache-2.0"
@@ -21,9 +21,9 @@ authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
 # Workspace crates, so members depend on each other by name. The version
 # is what crates.io records; the path is what the workspace builds.
 [workspace.dependencies]
-loinc-cli = { path = "loinc-cli", version = "0.6.1" }
-loinc-core = { path = "loinc-core", version = "0.6.1" }
-loinc-fake = { path = "loinc-fake", version = "0.6.1" }
+loinc-cli = { path = "loinc-cli", version = "0.6.2" }
+loinc-core = { path = "loinc-core", version = "0.6.2" }
+loinc-fake = { path = "loinc-fake", version = "0.6.2" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

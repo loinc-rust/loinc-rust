@@ -129,8 +129,15 @@ $path"
         .github/*)
             ci=true
             ;;
-        bin/*|Makefile|.githooks/*)
+        bin/*|Makefile|.githooks/*|spec/containerization-with-podman/exceptions.json)
             scripts=true
+            case "$path" in
+                spec/*) docs=true ;;
+            esac
+            ;;
+        Containerfile|.containerignore)
+            scripts=true
+            ci=true
             ;;
         spec/*|skills/*|*.md|LICENSE*|NOTICE*|.gitignore|.claude/*)
             docs=true

@@ -1,0 +1,46 @@
+name: Container
+
+# Builds, audits, scans, verifies, and tests the rootless Podman OCI image on
+# both amd64 and arm64 (spec/containerization-with-podman rule 8).
+# Runs on push/PR, weekly to rescan dependencies and check digest updates, and
+# on demand.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    name: Podman independence (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ensure Podman, jq, openssl, and Trivy DB
+        run: |
+          command -v podman >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y podman jq openssl; }
+          command -v jq >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y jq; }
+          podman info --format '{{.Host.Security.Rootless}}'
+      - name: Run independence suite
+        env:
+          TEST_CONTAINER_ARCH: host
+        run: bin/test-container
+      - name: Check pinned image digests (scheduled / manual)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: bin/update-container-pins --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: independence-report-${{ matrix.os }}
+          path: target/container/independence-report.txt
+          if-no-files-found: warn

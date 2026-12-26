@@ -1,0 +1,299 @@
+#!/bin/sh
+# Enforce container supply-chain rules (spec/containerization-with-podman rule 4):
+# - Containerfile uses digest-pinned fully qualified images with version comments,
+#   ends in FROM scratch, uses non-root numeric USER, JSON-array ENTRYPOINT,
+#   and carries no secret ARG/ENV variables.
+# - .containerignore starts with `*` (deny-by-default).
+# - bin/*, Makefile, and .github/workflows/*.yml contain no docker CLI usage,
+#   no Docker/Google registries/services/actions, and pin external image refs by
+#   SHA-256 digest with a version comment.
+#
+# Lines explicitly declaring sinkholes or blocklists carry `# supply-chain-blocklist`
+# or `# sinkhole` so policy enforcement itself is auditable.
+#
+# Usage:
+#   bin/check-container-pins
+#   bin/check-container-pins --containerfile F --containerignore I [--script S...] [--workflow W...]
+
+set -eu
+
+containerfile=""
+containerignore=""
+scripts=""
+workflows=""
+custom=0
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --containerfile)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --containerfile requires a path" >&2; exit 2; }
+            containerfile="$1"
+            custom=1
+            ;;
+        --containerignore)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --containerignore requires a path" >&2; exit 2; }
+            containerignore="$1"
+            custom=1
+            ;;
+        --script)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --script requires a path" >&2; exit 2; }
+            scripts="$scripts $1"
+            custom=1
+            ;;
+        --workflow)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --workflow requires a path" >&2; exit 2; }
+            workflows="$workflows $1"
+            custom=1
+            ;;
+        -h|--help)
+            cat <<'EOF'
+Usage: bin/check-container-pins [--containerfile F] [--containerignore I] [--script S...] [--workflow W...]
+EOF
+            exit 0
+            ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+if [ "$custom" -eq 0 ]; then
+    REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+    cd "$REPO_ROOT"
+    containerfile="Containerfile"
+    containerignore=".containerignore"
+    for f in bin/* Makefile; do
+        [ -f "$f" ] && scripts="$scripts $f"
+    done
+    for f in .github/workflows/*.yml; do
+        [ -f "$f" ] && workflows="$workflows $f"
+    done
+fi
+
+errors=0
+err() {
+    echo "error: $*" >&2
+    errors=$((errors + 1))
+}
+
+# Build forbidden patterns without triggering our own self-scan.
+# supply-chain-blocklist
+FORBID_REG='(docker\.io|gcr\.io|pkg\.dev|googleapis\.com|fulcio\.sigstore\.dev|rekor\.sigstore\.dev)' # supply-chain-blocklist
+FORBID_ACT='uses:[[:space:]]+(docker/|google-github-actions/)' # supply-chain-blocklist
+FORBID_DOCKER_CMD='(command[[:space:]]+-v[[:space:]]+docker|\|\|[[:space:]]*docker([^[:alnum:]_.-]|$)|exec[[:space:]]+docker([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])docker[[:space:]]+(build|run|pull|push|load|save|tag|manifest|login)([^[:alnum:]_.-]|$))' # supply-chain-blocklist
+
+check_containerignore() {
+    file="$1"
+    if [ ! -f "$file" ]; then
+        err "$file is missing"
+        return
+    fi
+    first=$(awk '!/^[[:space:]]*(#|$)/ { print; exit }' "$file")
+    if [ "$first" != "*" ]; then
+        err "$file must start with '*' (deny-by-default; got '$first')"
+    fi
+}
+
+check_containerfile() {
+    file="$1"
+    if [ ! -f "$file" ]; then
+        err "$file is missing"
+        return
+    fi
+    if grep -nE '^[[:space:]]*#[[:space:]]*syntax=' "$file" >/dev/null 2>&1; then
+        err "$file must not set a # syntax= directive"
+    fi
+    if grep -nE "$FORBID_REG" "$file" >/dev/null 2>&1; then
+        err "$file references a forbidden Docker or Google registry/service:"
+        grep -nE "$FORBID_REG" "$file" >&2 || true
+    fi
+
+    # Validate ARG *_IMAGE defaults are fully qualified, digest-pinned, with version comment.
+    awk '
+        {
+            line = $0
+            if (line ~ /^[[:space:]]*ARG[[:space:]]+[A-Z0-9_]*IMAGE=/) {
+                val = line
+                sub(/^[[:space:]]*ARG[[:space:]]+[A-Z0-9_]*IMAGE=/, "", val)
+                comment = ""
+                if (val ~ /#/) {
+                    comment = val
+                    sub(/^[^#]*#[[:space:]]*/, "", comment)
+                    sub(/[[:space:]]*#.*$/, "", val)
+                }
+                gsub(/^["'\'']|["'\'']$/, "", val)
+                if (val !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]{64}$/) {
+                    printf "error: %s:%d: image ARG must be fully qualified and pinned by @sha256: %s\n", FILENAME, NR, val > "/dev/stderr"
+                    bad = 1
+                }
+                if (comment == "" && prev !~ /^[[:space:]]*#/) {
+                    printf "error: %s:%d: image ARG must have a version comment\n", FILENAME, NR > "/dev/stderr"
+                    bad = 1
+                }
+            }
+            if (line ~ /^[[:space:]]*FROM[[:space:]]+/) {
+                rest = line
+                sub(/^[[:space:]]*FROM[[:space:]]+/, "", rest)
+                while (rest ~ /^--[^[:space:]]+[[:space:]]+/) {
+                    sub(/^--[^[:space:]]+[[:space:]]+/, "", rest)
+                }
+                img = rest
+                sub(/[[:space:]].*$/, "", img)
+                alias = ""
+                if (rest ~ /[[:space:]]+[Aa][Ss][[:space:]]+/) {
+                    alias = rest
+                    sub(/^.*[[:space:]]+[Aa][Ss][[:space:]]+/, "", alias)
+                    sub(/[[:space:]].*$/, "", alias)
+                }
+                last_from = img
+                if (img != "scratch" && img !~ /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$/ && !(img in stages)) {
+                    if (img !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]{64}$/) {
+                        printf "error: %s:%d: FROM image must be scratch, stage alias, ARG, or digest-pinned FQIN: %s\n", FILENAME, NR, img > "/dev/stderr"
+                        bad = 1
+                    }
+                    if (line !~ /#[[:space:]]*[^[:space:]]/ && prev !~ /^[[:space:]]*#/) {
+                        printf "error: %s:%d: FROM image must have a version comment\n", FILENAME, NR > "/dev/stderr"
+                        bad = 1
+                    }
+                }
+                if (alias != "") stages[alias] = 1
+            }
+            if (line ~ /^[[:space:]]*(ARG|ENV)[[:space:]]+/) {
+                body = line
+                sub(/^[[:space:]]*(ARG|ENV)[[:space:]]+/, "", body)
+                key = body
+                sub(/[=[:space:]].*$/, "", key)
+                ukey = toupper(key)
+                if (ukey ~ /(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|API_KEY|CREDENTIAL|AUTH)/) {
+                    printf "error: %s:%d: forbidden secret ARG/ENV name: %s\n", FILENAME, NR, key > "/dev/stderr"
+                    bad = 1
+                }
+            }
+            if (line ~ /^[[:space:]]*USER[[:space:]]+/) {
+                u = line
+                sub(/^[[:space:]]*USER[[:space:]]+/, "", u)
+                sub(/[[:space:]]*#.*$/, "", u)
+                sub(/[[:space:]]+$/, "", u)
+                last_user = u
+            }
+            if (line ~ /^[[:space:]]*ENTRYPOINT[[:space:]]+/) {
+                e = line
+                sub(/^[[:space:]]*ENTRYPOINT[[:space:]]+/, "", e)
+                sub(/[[:space:]]+$/, "", e)
+                last_entry = e
+            }
+            prev = line
+        }
+        END {
+            if (last_from != "scratch") {
+                printf "error: %s: final stage must be FROM scratch (got '\''%s'\'')\n", FILENAME, last_from > "/dev/stderr"
+                bad = 1
+            }
+            if (last_user !~ /^[1-9][0-9]*:[1-9][0-9]*$/) {
+                printf "error: %s: final USER must be non-root numeric UID:GID (got '\''%s'\'')\n", FILENAME, last_user > "/dev/stderr"
+                bad = 1
+            }
+            if (last_entry !~ /^\[.*\]$/) {
+                printf "error: %s: ENTRYPOINT must use JSON array exec form (got '\''%s'\'')\n", FILENAME, last_entry > "/dev/stderr"
+                bad = 1
+            }
+            exit bad
+        }
+    ' "$file" || errors=$((errors + 1))
+}
+
+check_script_file() {
+    file="$1"
+    [ -f "$file" ] || { err "$file is missing"; return; }
+    FORBID_REG="$FORBID_REG" FORBID_CMD="$FORBID_DOCKER_CMD" awk '
+        BEGIN {
+            forbid_reg = ENVIRON["FORBID_REG"]
+            forbid_cmd = ENVIRON["FORBID_CMD"]
+        }
+        /#[[:space:]]*(supply-chain-blocklist|sinkhole)/ { prev = $0; next }
+        {
+            line = $0
+            if (line ~ forbid_reg) {
+                printf "error: %s:%d: forbidden Docker or Google registry/service reference\n", FILENAME, NR > "/dev/stderr"
+                bad = 1
+            }
+            if (line !~ /^[[:space:]]*#/ && line ~ forbid_cmd) {
+                printf "error: %s:%d: forbidden docker CLI usage\n", FILENAME, NR > "/dev/stderr"
+                bad = 1
+            }
+            # Check quoted image variable assignments containing registry host/path
+            if (line ~ /^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*_IMAGE=/) {
+                val = line
+                sub(/^.*_IMAGE=/, "", val)
+                comment = ""
+                if (val ~ /#/) {
+                    comment = val
+                    sub(/^[^#]*#[[:space:]]*/, "", comment)
+                    sub(/[[:space:]]*#.*$/, "", val)
+                }
+                gsub(/^[[:space:]]*["'\'']|["'\''][[:space:]]*$/, "", val)
+                if (val != "" && val !~ /^\$/ && val !~ /^localhost\//) {
+                    if (val !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]{64}$/) {
+                        printf "error: %s:%d: image variable must be fully qualified and pinned by @sha256: %s\n", FILENAME, NR, val > "/dev/stderr"
+                        bad = 1
+                    }
+                    if (comment == "" && prev !~ /^[[:space:]]*#/) {
+                        printf "error: %s:%d: image variable must have a version comment\n", FILENAME, NR > "/dev/stderr"
+                        bad = 1
+                    }
+                }
+            }
+            prev = line
+        }
+        END { exit bad }
+    ' "$file" || errors=$((errors + 1))
+}
+
+check_workflow_file() {
+    file="$1"
+    [ -f "$file" ] || { err "$file is missing"; return; }
+    FORBID_REG="$FORBID_REG" FORBID_ACT="$FORBID_ACT" FORBID_CMD="$FORBID_DOCKER_CMD" awk '
+        BEGIN {
+            forbid_reg = ENVIRON["FORBID_REG"]
+            forbid_act = ENVIRON["FORBID_ACT"]
+            forbid_cmd = ENVIRON["FORBID_CMD"]
+        }
+        /#[[:space:]]*(supply-chain-blocklist|sinkhole)/ { next }
+        {
+            line = $0
+            if (line ~ forbid_reg) {
+                printf "error: %s:%d: forbidden Docker or Google registry/service reference\n", FILENAME, NR > "/dev/stderr"
+                bad = 1
+            }
+            if (line ~ forbid_act) {
+                printf "error: %s:%d: forbidden Docker or Google GitHub Action\n", FILENAME, NR > "/dev/stderr"
+                bad = 1
+            }
+            if (line !~ /^[[:space:]]*#/ && line ~ forbid_cmd) {
+                printf "error: %s:%d: forbidden docker CLI usage\n", FILENAME, NR > "/dev/stderr"
+                bad = 1
+            }
+        }
+        END { exit bad }
+    ' "$file" || errors=$((errors + 1))
+}
+
+[ -n "$containerfile" ] && check_containerfile "$containerfile"
+[ -n "$containerignore" ] && check_containerignore "$containerignore"
+for f in $scripts; do
+    check_script_file "$f"
+done
+for f in $workflows; do
+    check_workflow_file "$f"
+done
+
+if [ "$errors" -gt 0 ]; then
+    echo "error: container supply-chain pin check failed ($errors issue(s))" >&2
+    exit 1
+fi

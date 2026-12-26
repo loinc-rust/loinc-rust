@@ -1,0 +1,312 @@
+#!/bin/sh
+# Build portable OCI archives of `loinc` with rootless Podman, emit a CycloneDX
+# SBOM and SLSA v1 provenance, and optionally sign with an independently
+# controlled OpenSSL Ed25519 key (spec/containerization-with-podman rules 1, 5).
+#
+# Usage:
+#   bin/make-container [--arch ARCH[,ARCH...]|all] [--output DIR] [--tag PREFIX]
+#                      [--cache-inputs] [--offline] [--no-cache]
+#
+# Environment:
+#   CONTAINER_SIGNING_KEY      Path to Ed25519 private key PEM (never logged or copied)
+#   CONTAINER_ALLOW_ROOTFUL=1  Override rootless check (not recommended)
+#   CONTAINER_SOURCE_EPOCH     Optional SOURCE_DATE_EPOCH timestamp
+
+set -eu
+
+REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$REPO_ROOT"
+
+arches=""
+out_dir=""
+tag_prefix="localhost/loinc-rust/loinc"
+cache_inputs=0
+offline=0
+no_cache=0
+
+usage() {
+    cat <<'EOF'
+Usage: bin/make-container [--arch ARCH[,ARCH...]|all] [--output DIR] [--tag PREFIX] [--cache-inputs] [--offline] [--no-cache]
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --arch)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --arch requires a value" >&2; exit 2; }
+            arches="$1"
+            ;;
+        --arch=*)
+            arches="${1#--arch=}"
+            ;;
+        --output)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --output requires a directory" >&2; exit 2; }
+            out_dir="$1"
+            ;;
+        --output=*)
+            out_dir="${1#--output=}"
+            ;;
+        --tag)
+            shift
+            [ "$#" -gt 0 ] || { echo "error: --tag requires a prefix" >&2; exit 2; }
+            tag_prefix="$1"
+            ;;
+        --tag=*)
+            tag_prefix="${1#--tag=}"
+            ;;
+        --cache-inputs)
+            cache_inputs=1
+            ;;
+        --offline)
+            offline=1
+            ;;
+        --no-cache)
+            no_cache=1
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "error: unknown option: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
+[ -n "$engine" ] || { echo "error: podman is required" >&2; exit 1; }
+case "$(basename "$engine")" in
+    podman) ;;
+    *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
+esac
+
+if [ "${CONTAINER_ALLOW_ROOTFUL:-0}" != "1" ]; then
+    rootless=$("$engine" info --format '{{.Host.Security.Rootless}}' 2>/dev/null || echo "unknown")
+    if [ "$rootless" != "true" ]; then
+        echo "error: rootless Podman is required (got Rootless='$rootless')" >&2
+        exit 1
+    fi
+fi
+
+# Workspace version and pinned Rust toolchain.
+version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+[ -n "$version" ] || { echo "error: no version in Cargo.toml" >&2; exit 1; }
+rust_channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+[ -n "$rust_channel" ] || { echo "error: no channel in rust-toolchain.toml" >&2; exit 1; }
+base_digest=$(sed -n 's/^ARG BASE_IMAGE=\(.*@sha256:[0-9a-f]\{64\}\).*$/\1/p' Containerfile)
+[ -n "$base_digest" ] || { echo "error: no pinned BASE_IMAGE in Containerfile" >&2; exit 1; }
+
+if [ -z "$out_dir" ]; then
+    out_dir="target/container/$version"
+fi
+mkdir -p "$out_dir"
+
+if [ -z "$arches" ]; then
+    case "$(uname -m)" in
+        x86_64|amd64) arches="amd64" ;;
+        aarch64|arm64) arches="arm64" ;;
+        *) echo "error: unsupported host arch: $(uname -m)" >&2; exit 1 ;;
+    esac
+elif [ "$arches" = "all" ]; then
+    arches="amd64 arm64"
+else
+    arches=$(printf '%s' "$arches" | tr ',' ' ')
+fi
+
+for arch in $arches; do
+    case "$arch" in
+        amd64|arm64) ;;
+        *) echo "error: unsupported arch '$arch' (expected amd64 or arm64)" >&2; exit 2 ;;
+    esac
+done
+
+cache_tag="localhost/loinc-rust/build-cache:$rust_channel"
+
+# Sinkhole Docker and Google hosts so builds fail immediately if anything tries to contact them.
+set --
+set -- "$@" --add-host docker.io:127.0.0.1 # sinkhole
+set -- "$@" --add-host registry-1.docker.io:127.0.0.1 # sinkhole
+set -- "$@" --add-host index.docker.io:127.0.0.1 # sinkhole
+set -- "$@" --add-host auth.docker.io:127.0.0.1 # sinkhole
+set -- "$@" --add-host gcr.io:127.0.0.1 # sinkhole
+set -- "$@" --add-host mirror.gcr.io:127.0.0.1 # sinkhole
+set -- "$@" --add-host pkg.dev:127.0.0.1 # sinkhole
+set -- "$@" --add-host us-docker.pkg.dev:127.0.0.1 # sinkhole
+set -- "$@" --add-host dl.google.com:127.0.0.1 # sinkhole
+set -- "$@" --add-host storage.googleapis.com:127.0.0.1 # sinkhole
+set -- "$@" --add-host fulcio.sigstore.dev:127.0.0.1 # sinkhole
+set -- "$@" --add-host rekor.sigstore.dev:127.0.0.1 # sinkhole
+
+if [ "$no_cache" -eq 1 ]; then
+    set -- "$@" --no-cache
+fi
+if [ "$offline" -eq 1 ]; then
+    "$engine" image exists "$cache_tag" || {
+        echo "error: offline build requires cached input image $cache_tag (run with --cache-inputs first)" >&2
+        exit 1
+    }
+    set -- "$@" --network=none --build-arg "BASE_IMAGE=$cache_tag"
+fi
+
+if [ "$cache_inputs" -eq 1 ]; then
+    echo "== Caching build toolchain and locked Cargo crates to $cache_tag"
+    "$engine" build --format oci "$@" --target deps -t "$cache_tag" -f Containerfile .
+fi
+
+subjects_file=$(mktemp "${TMPDIR:-/tmp}/loinc-subjects.XXXXXX")
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/loinc-oci.XXXXXX")
+trap 'rm -f "$subjects_file"; rm -rf "$tmp_dir"' EXIT INT TERM
+
+for arch in $arches; do
+    img_tag="${tag_prefix}:${version}-linux-${arch}"
+    archive="${out_dir}/loinc-${version}-linux-${arch}.oci.tar"
+    echo "== Building $img_tag (linux/$arch)"
+    "$engine" build --format oci --platform "linux/$arch" "$@" -t "$img_tag" -f Containerfile .
+    rm -f "$archive"
+    "$engine" save --format oci-archive -o "$archive" "$img_tag"
+
+    # Read manifest digest from index.json and verify the blob inside the archive.
+    extract_dir="$tmp_dir/$arch"
+    mkdir -p "$extract_dir"
+    tar -xf "$archive" -C "$extract_dir" oci-layout index.json blobs
+    manifest_digest=$(jq -r '.manifests[0].digest' "$extract_dir/index.json")
+    manifest_hex=${manifest_digest#sha256:}
+    actual_manifest_hex=$(sha256sum "$extract_dir/blobs/sha256/$manifest_hex" | awk '{ print $1 }')
+    [ "$manifest_hex" = "$actual_manifest_hex" ] || {
+        echo "error: manifest digest mismatch inside $archive" >&2
+        exit 1
+    }
+    archive_sha=$(sha256sum "$archive" | awk '{ print $1 }')
+    printf '%s\t%s\t%s\t%s\n' "loinc-${version}-linux-${arch}.oci.tar" "$archive_sha" "$arch" "$manifest_digest" >> "$subjects_file"
+done
+
+# Emit CycloneDX 1.5 SBOM from Cargo.lock.
+sbom_file="${out_dir}/loinc-${version}.sbom.cdx.json"
+awk -v version="$version" '
+    function flush() {
+        if (name != "" && ver != "") {
+            if (count > 0) printf ",\n";
+            count++;
+            printf "    {\n";
+            printf "      \"type\": \"library\",\n";
+            printf "      \"bom-ref\": \"pkg:cargo/%s@%s\",\n", name, ver;
+            printf "      \"name\": \"%s\",\n", name;
+            printf "      \"version\": \"%s\",\n", ver;
+            printf "      \"purl\": \"pkg:cargo/%s@%s\"", name, ver;
+            if (checksum != "") {
+                printf ",\n      \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"%s\"}]", checksum;
+            }
+            printf "\n    }";
+        }
+        name = ""; ver = ""; checksum = "";
+    }
+    BEGIN {
+        printf "{\n";
+        printf "  \"bomFormat\": \"CycloneDX\",\n";
+        printf "  \"specVersion\": \"1.5\",\n";
+        printf "  \"version\": 1,\n";
+        printf "  \"metadata\": {\n";
+        printf "    \"component\": {\n";
+        printf "      \"type\": \"application\",\n";
+        printf "      \"name\": \"loinc\",\n";
+        printf "      \"version\": \"%s\"\n", version;
+        printf "    }\n";
+        printf "  },\n";
+        printf "  \"components\": [\n";
+    }
+    /^\[\[package\]\]$/ { flush(); next }
+    /^name = "/ { s = $0; sub(/^name = "/, "", s); sub(/"$/, "", s); name = s; next }
+    /^version = "/ { s = $0; sub(/^version = "/, "", s); sub(/"$/, "", s); ver = s; next }
+    /^checksum = "/ { s = $0; sub(/^checksum = "/, "", s); sub(/"$/, "", s); checksum = s; next }
+    END { flush(); printf "\n  ]\n}\n"; }
+' Cargo.lock > "$sbom_file"
+jq -e '.components | length >= 8' "$sbom_file" >/dev/null || {
+    echo "error: generated SBOM has fewer than 8 components" >&2
+    exit 1
+}
+
+# Emit SLSA v1 in-toto provenance.
+git_commit=$(GIT_CONFIG_GLOBAL=/dev/null git rev-parse HEAD 2>/dev/null || echo "unknown")
+build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+if [ -n "${CONTAINER_SOURCE_EPOCH:-}" ]; then
+    build_time=$(date -u -d "@$CONTAINER_SOURCE_EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$CONTAINER_SOURCE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
+fi
+prov_file="${out_dir}/loinc-${version}.provenance.intoto.json"
+sbom_sha=$(sha256sum "$sbom_file" | awk '{ print $1 }')
+lock_sha=$(sha256sum Cargo.lock | awk '{ print $1 }')
+cf_sha=$(sha256sum Containerfile | awk '{ print $1 }')
+if [ "$offline" -eq 1 ]; then
+    offline_bool=true
+else
+    offline_bool=false
+fi
+
+jq -nR \
+    --arg version "$version" \
+    --arg commit "$git_commit" \
+    --arg build_time "$build_time" \
+    --arg base_image "$base_digest" \
+    --arg rust_channel "$rust_channel" \
+    --arg sbom_name "loinc-${version}.sbom.cdx.json" \
+    --arg sbom_sha "$sbom_sha" \
+    --arg lock_sha "$lock_sha" \
+    --arg cf_sha "$cf_sha" \
+    --argjson offline "$offline_bool" \
+    '[inputs | select(length > 0) | split("\t") | {
+        name: .[0],
+        digest: { sha256: .[1] },
+        annotations: { architecture: .[2], imageDigest: .[3] }
+    }] as $subjects | {
+        _type: "https://in-toto.io/Statement/v1",
+        subject: $subjects,
+        predicateType: "https://slsa.dev/provenance/v1",
+        predicate: {
+            buildDefinition: {
+                buildType: "https://loinc-rust.github.io/container-build/v1",
+                externalParameters: {
+                    source: "https://github.com/loinc-rust/loinc-rust",
+                    commit: $commit,
+                    version: $version,
+                    offline: $offline
+                },
+                resolvedDependencies: [
+                    { uri: ("oci://" + $base_image), digest: { sha256: ($base_image | split("@sha256:")[1]) } },
+                    { uri: "file://Containerfile", digest: { sha256: $cf_sha } },
+                    { uri: "file://Cargo.lock", digest: { sha256: $lock_sha } },
+                    { uri: ("file://" + $sbom_name), digest: { sha256: $sbom_sha } }
+                ]
+            },
+            runDetails: {
+                builder: { id: ("podman/rootless/" + $rust_channel) },
+                metadata: { finishedOn: $build_time }
+            }
+        }
+    }' < "$subjects_file" > "$prov_file"
+
+# Write checksums for all artifacts in the bundle.
+(
+    cd "$out_dir"
+    rm -f SHA256SUMS SHA256SUMS.sig "loinc-${version}.provenance.intoto.json.sig" signer.pub.pem
+    set -- *.oci.tar "loinc-${version}.sbom.cdx.json" "loinc-${version}.provenance.intoto.json"
+    sha256sum "$@" > SHA256SUMS
+)
+
+if [ -n "${CONTAINER_SIGNING_KEY:-}" ]; then
+    [ -f "$CONTAINER_SIGNING_KEY" ] || { echo "error: CONTAINER_SIGNING_KEY file not found" >&2; exit 1; }
+    openssl pkeyutl -sign -inkey "$CONTAINER_SIGNING_KEY" -rawin \
+        -in "$prov_file" -out "${prov_file}.sig"
+    openssl pkeyutl -sign -inkey "$CONTAINER_SIGNING_KEY" -rawin \
+        -in "${out_dir}/SHA256SUMS" -out "${out_dir}/SHA256SUMS.sig"
+    openssl pkey -in "$CONTAINER_SIGNING_KEY" -pubout -out "${out_dir}/signer.pub.pem"
+    echo "== Signed provenance and SHA256SUMS with independent Ed25519 key"
+else
+    echo "note: CONTAINER_SIGNING_KEY unset; bundle is unsigned" >&2
+fi
+
+echo "== Built release bundle in $out_dir"
+ls -lh "$out_dir"
