@@ -43,6 +43,7 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt
 make ci-minimum-supported-rust-version  # Rust N-2 and N-1
+make test-container                     # rootless Podman OCI build, scan, verify, smoke tests
 make test-coverage                      # cargo-llvm-cov
 make test-benchmarks                    # see BENCHMARKS.md
 cargo run --release --example check_release -- VERSION path/to/Loinc.csv

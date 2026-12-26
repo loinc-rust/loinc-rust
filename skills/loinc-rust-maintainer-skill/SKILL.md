@@ -36,6 +36,9 @@ workflow.
 | `bin/ci-local --full` | adds `--all-features` clippy, site build, and MSRV |
 | `make ci-minimum-supported-rust-version` | `cargo check` on Rust N-2 (MSRV) and N-1 |
 | `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`); CI fails below 99% of lines |
+| `make container` | build multi-arch static `FROM scratch` OCI archives with rootless Podman (`bin/make-container --arch all`) |
+| `make scan-container` | scan `Cargo.lock` and OCI archives with coverage and exception gates (`bin/scan-container`) |
+| `make test-container` | run all four Podman independence checks (`bin/test-container`, `spec/containerization-with-podman/`) |
 | `make test-benchmarks` | release search benchmark; record in `BENCHMARKS.md` |
 | `cargo mutants --profile mutants` | mutation testing |
 | `cargo run -p loinc-cli -- fake release ./fake` | fictional test release (spec/10) to exercise the readers and CLI |
@@ -72,6 +75,11 @@ together.
 7. winget: `gh workflow run winget.yml -f version=X.Y.Z`. When it passes,
    `bin/make-winget-manifest X.Y.Z` and open the pull request to
    `microsoft/winget-pkgs` (`spec/winget`).
+8. Container (OCI, rootless Podman): `CONTAINER_SIGNING_KEY=/path/to/ed25519.key.pem make container`,
+   `bin/scan-container target/container/X.Y.Z/*.oci.tar`,
+   `bin/verify-container --public-key /path/to/ed25519.pub.pem target/container/X.Y.Z`,
+   and optionally `bin/publish-container --public-key /path/to/ed25519.pub.pem --registry REGISTRY/REPO target/container/X.Y.Z`
+   (`spec/containerization-with-podman/`).
 
 If a publish login is missing or fails, stop and report; do not work around it.
 
