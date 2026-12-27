@@ -3,7 +3,9 @@
 
 use std::error::Error;
 use std::fmt;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Read};
+
+const RECORD_BYTES: u64 = 1_048_576;
 
 /// One CSV record and the line it started on (1-based).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +42,11 @@ pub enum CsvError {
         /// The line on which the record started.
         line: usize,
     },
+    /// The raw record exceeded 1 MiB (spec/05 rule 10).
+    RecordTooLarge {
+        /// The first physical line of the record.
+        line: usize,
+    },
     /// More lines than a `usize` can count.
     LineOverflow,
 }
@@ -56,6 +63,7 @@ impl fmt::Display for CsvError {
                 write!(f, "line {line}: text after a closing '\"'")
             }
             Self::InvalidUtf8 { line } => write!(f, "line {line}: not valid UTF-8"),
+            Self::RecordTooLarge { line } => write!(f, "line {line}: CSV record exceeds 1 MiB"),
             Self::LineOverflow => f.write_str("too many lines to count"),
         }
     }
@@ -77,6 +85,7 @@ impl CsvError {
             Self::UnterminatedQuote { line }
             | Self::StrayQuote { line }
             | Self::TextAfterQuote { line }
+            | Self::RecordTooLarge { line }
             | Self::InvalidUtf8 { line } => Some(*line),
             Self::Io(_) | Self::LineOverflow => None,
         }
@@ -88,7 +97,9 @@ impl CsvError {
 /// skipped; `\n` and `\r\n` line endings are both accepted. Empty lines
 /// outside quoted fields are skipped (spec/05 rule 3).
 ///
-/// A bad record gives one error, and reading continues after the end of that
+/// A raw record larger than 1 MiB, including line endings, ends iteration
+/// with [`CsvError::RecordTooLarge`] (spec/05 rule 10).
+/// A syntax error gives one error, and reading continues after the end of that
 /// record (spec/05 rule 8). A quote that is never closed makes the record run
 /// on to the next quote or to the end of the input; compare the error's line
 /// with [`CsvReader::last_line`] to see how many lines it took (rule 9).
@@ -123,24 +134,32 @@ impl<R: BufRead> CsvReader<R> {
 
     /// Read one physical line into `self.buf`, replacing what it held;
     /// `Ok(false)` at end of input.
-    fn read_line(&mut self) -> Result<bool, CsvError> {
+    fn read_line(&mut self, remaining: &mut u64, start: usize) -> Result<bool, CsvError> {
         self.buf.clear();
         let n = self
             .reader
+            .by_ref()
+            .take(remaining.checked_add(1).ok_or(CsvError::LineOverflow)?)
             .read_until(b'\n', &mut self.buf)
             .map_err(CsvError::Io)?;
         if n == 0 {
             return Ok(false);
         }
         self.line = self.line.checked_add(1).ok_or(CsvError::LineOverflow)?;
+        *remaining = remaining
+            .checked_sub(u64::try_from(n).map_err(|_| CsvError::LineOverflow)?)
+            .ok_or(CsvError::RecordTooLarge { line: start })?;
         Ok(true)
     }
 
     fn read_record(&mut self) -> Result<Option<CsvRecord>, CsvError> {
         // Skip blank lines only at record boundaries, before unquoting
         // would make a single quoted empty field indistinguishable.
+        let mut remaining;
         loop {
-            if !self.read_line()? {
+            remaining = RECORD_BYTES;
+            let start = self.line.checked_add(1).ok_or(CsvError::LineOverflow)?;
+            if !self.read_line(&mut remaining, start)? {
                 return Ok(None);
             }
             if self.line == 1 && self.buf.starts_with(BYTE_ORDER_MARK) {
@@ -182,7 +201,7 @@ impl<R: BufRead> CsvReader<R> {
                 fields.push(field);
                 return error.map_or(Ok(Some(CsvRecord { line, fields })), Err);
             }
-            if !self.read_line()? {
+            if !self.read_line(&mut remaining, line)? {
                 return Err(error.unwrap_or(CsvError::UnterminatedQuote { line }));
             }
         }
@@ -209,7 +228,10 @@ impl<R: BufRead> Iterator for CsvReader<R> {
             Err(e) => {
                 // An I/O error may repeat forever; a syntax error is local
                 // to one record, so reading can go on.
-                if matches!(e, CsvError::Io(_) | CsvError::LineOverflow) {
+                if matches!(
+                    e,
+                    CsvError::Io(_) | CsvError::LineOverflow | CsvError::RecordTooLarge { .. }
+                ) {
                     self.done = true;
                 }
                 Some(Err(e))
@@ -297,6 +319,23 @@ mod tests {
 
     fn fields(text: &str) -> Vec<Vec<String>> {
         read(text).into_iter().map(|r| r.unwrap().fields).collect()
+    }
+
+    #[test]
+    fn record_limit_includes_line_endings_and_continuations() {
+        // spec/05 rule 10.
+        let exact = "x".repeat(1_048_576);
+        assert_eq!(fields(&exact), [vec![exact.clone()]]);
+        for input in [
+            format!("\n{exact}\nnext"),
+            format!("\n\"a\n{exact}\"\nnext"),
+        ] {
+            let mut rows = CsvReader::new(input.as_bytes());
+            let error = rows.next().unwrap().unwrap_err();
+            assert_eq!(error.line(), Some(2));
+            assert_eq!(error.to_string(), "line 2: CSV record exceeds 1 MiB");
+            assert!(rows.next().is_none());
+        }
     }
 
     #[test]

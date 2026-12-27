@@ -4,12 +4,12 @@ Local developer feedback and pre-push verification for `loinc-rust` without weak
 
 ## Overview
 
-The repository hosts a zero-dependency Rust workspace (`loinc-rust/`, `loinc-core/`, `loinc-fake/`, `loinc-cli/`) and a SvelteKit static website (`loinc-rust.github.io/`). The unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the three `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the suite three times.
+The repository hosts a four-crate Rust workspace and a SvelteKit static website (`loinc-rust.github.io/`). The only direct external Rust dependency is clap in `loinc-cli`. The unit, integration, and example tests use small hand-typed in-memory fixtures (the `Loinc_2.83/` directory is gitignored and used only for manual release audits and benchmarks). Even on a fast codebase, running every check unconditionally (integration tests, doctests, `rustdoc`, `--all-features` clippy, SvelteKit checks, and MSRV checks across multiple toolchains) adds multi-second overhead on every pre-push hook—especially across the three `origin` push mirrors, where an uncached `pre-push` hook would otherwise repeat the suite three times.
 
 The local CI layer separates cheap fail-fast smoke checks from deeper local suites and hosted CI:
 
 1. **Change classification (`bin/ci-changes`)**: classifies working-tree, staged, untracked, `--base REF`, or `--stdin` paths into `rust`, `crates` (the workspace crates), `docs`, `site`, `scripts`, and `ci`. Docs-only and site-only changes set `rust=false`. An invalid base or failed Git command fails classification.
-2. **Tiered runner (`bin/ci-local`)**: provides `--smoke` (default), `--scripts` (shell, Markdown, and self-test checks with no Cargo), `--changed [BASE]`, `--fast`, and `--full`, plus `--list` and `--keep-going`. Every shell syntax and website command must pass, including intermediate commands. `--keep-going` still reports failure.
+2. **Tiered runner (`bin/ci-local`)**: provides `--smoke` (default), `--scripts` (shell, Markdown, and self-test checks with no Cargo), `--changed [BASE]`, `--fast`, and `--full`, plus `--list` and `--keep-going`. Every shell syntax and website command must pass, including intermediate commands. `--keep-going` still reports failure. Missing required website or MSRV prerequisites fail the selected mode and prevent a success stamp. Repository tests require every input in a workspace and skip only standalone packaged crates.
 3. **Nextest profiles (`.config/nextest.toml`)**:
    - `[profile.default]`: `fail-fast = false`, `retries = 0`, `slow-timeout = { period = "60s" }`.
    - `[profile.ci]`: `retries = 0`, `fail-fast = false`, `slow-timeout = { period = "60s" }`.
@@ -19,11 +19,11 @@ The local CI layer separates cheap fail-fast smoke checks from deeper local suit
 5. **Pre-push deduplication (`.githooks/pre-push`, `bin/install-hooks`)**: checks each distinct commit being pushed. A commit that is `HEAD` of a clean working tree is checked in place; any other is checked in a temporary worktree, so uncommitted edits and the branch checked out never stand in for what is pushed. A commit without `bin/ci-local`, such as a subtree export of the website or tap, has nothing to check. The stamp at `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` holds the last 20 successful checks, each with its `CI_PRE_PUSH_MODE` (`smoke|changed|fast|full|off`). The first mirror runs the check and writes the stamp. Other mirrors reuse matching stamps unless `CI_PRE_PUSH_NO_CACHE=1` is set. Supports `CI_PRE_PUSH_DRY_RUN=1`. In changed mode, each pushed tip is paired with its own resolved comparison commit. Only identical pairs share a stamp. Use smoke checks when no reliable comparison is available.
 6. **Self-tests (`bin/test-ci-local`)**: verifies `bin/ci-changes`, `bin/ci-local --list` and `CARGO_NEXTEST=0`, docs-only zero-Cargo skip via an isolated temp repo with a failing `cargo` trap, 4-mirror `.githooks/pre-push` stamp deduplication, and that the hook checks the commits pushed.
 7. **Action pins (`bin/check-action-pins`)**: every workflow, the website's included, names each action by full commit with its version in a comment (`owner/name@COMMIT # vX.Y.Z`), because a tag can be moved to other code. Dependabot updates both. Rust comes from the runner's own `rustup`, not an action.
-8. **Lost jobs (`bin/retry-lost-jobs`, `retry.yml`)**: GitHub cancels a job that waits 15 minutes for a runner, which happens often on macOS and marks the run as failed though nothing ran. When that happens to `macos.yml`, `homebrew.yml` or `release.yml`, `retry.yml` runs those jobs again, up to 6 times. It never retries a job that started and failed, or a run that somebody cancelled. Status polling stops after three consecutive API failures. A successful poll resets this count independently of the rerun budget.
+8. **Lost jobs (`bin/retry-lost-jobs`, `retry.yml`)**: GitHub cancels a job that waits 15 minutes for a runner, which happens often on macOS and marks the run as failed though nothing ran. When that happens to `macos.yml`, `homebrew.yml` or `release.yml`, `retry.yml` runs those jobs again, up to 6 times. It never retries a job that started and failed, or a run that somebody cancelled. Status polling stops after three consecutive API failures. A successful poll resets this count independently of the rerun budget. Run macOS tests on pull requests, nightly and on demand. Superseded pull request runs may be cancelled.
 
 ## Measured timings
 
-Measured on macOS (`aarch64-apple-darwin`, Rust `1.100.1`, `cargo-nextest 0.9.149`) using `/usr/bin/time -p`:
+Historical measurements on macOS (`aarch64-apple-darwin`, Rust `1.100.1`, `cargo-nextest 0.9.149`) using `/usr/bin/time -p`:
 
 ### Baseline (before)
 
@@ -51,8 +51,8 @@ Measured on macOS (`aarch64-apple-darwin`, Rust `1.100.1`, `cargo-nextest 0.9.14
 To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following checks stay deferred:
 
 - **Deferred from `--smoke` to `--fast` (`make ci-fast`)**:
-  - Integration tests (`loinc-core/tests/main.rs`, 44 tests) and example tests (`examples/check_release.rs`, 6 tests) via `cargo nextest run --profile ci --workspace --all-targets --all-features`.
-  - Doctests (`cargo test --workspace --doc`, 2 tests).
+  - Integration tests (`loinc-core/tests/main.rs`) and example tests (`examples/check_release.rs`) via `cargo nextest run --profile ci --workspace --all-targets --all-features`.
+  - Doctests (`cargo test --workspace --doc`).
   - Documentation build with `-D warnings` (`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace`).
   - Website static checks (`pnpm run check:locales` and `pnpm run check` in `loinc-rust.github.io/`).
 - **Deferred from `--fast` to `--full` (`bin/ci-local --full`)**:
@@ -60,7 +60,7 @@ To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following 
   - Full website generator and production Vite build (`pnpm run gen:crates ..`, `pnpm run check:locales`, `pnpm run check`, `pnpm run build`).
   - Multi-toolchain MSRV check (`bin/make-ci-minimum-supported-rust-version`, checking Rust `N-2` and `N-1`).
 - **Deferred to manual scripts / hosted GitHub Actions CI (`.github/workflows/`)**:
-  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `bin/ci-local --scripts`, line coverage of at least 99% (`bin/test-coverage --fail-under-lines 99`, every feature, pinned toolchain), `MSRV (1.98)`, and `Website (check + build)` on every push to `main` and pull request (`ci.yml`), and the tests on Windows (`windows-latest`).
-  - The tests on macOS, nightly and on demand (`macos.yml`, `gh workflow run macos.yml`). They do not run on every push because GitHub cancels a job that waits 15 minutes for a free macOS runner, which marked `main` as failed with no test run.
+  - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `bin/ci-local --scripts`, line coverage of at least 99% (`bin/test-coverage --fail-under-lines 99`, every feature, pinned toolchain), `MSRV (1.99)`, and `Website (check + build)` on every push to `main` and pull request (`ci.yml`), and the tests on Windows (`windows-latest`).
+  - The tests on macOS for pull requests, nightly and on demand (`macos.yml`, `gh workflow run macos.yml`). They do not run on every push because GitHub cancels a job that waits 15 minutes for a free macOS runner, which marked `main` as failed with no test run.
   - Release-mode search benchmarks (`make test-benchmarks`).
   - Full LOINC release validation (`cargo run --release --example check_release -- VERSION path/to/Loinc.csv [AccessoryFiles]`).

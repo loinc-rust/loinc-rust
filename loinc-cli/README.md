@@ -57,10 +57,12 @@ loinc fake release ./fake --terms 5000 --seed 42
 
 loinc stats  ./fake
 loinc search ./fake glucose serum --limit 10
-loinc lookup ./fake 9000017-3 --format json
+loinc lookup ./fake 9000000-1 --format json
 loinc filter ./fake --system Urine --scale Ord --format tsv > urine.tsv
 loinc filter ./fake --class CHEM --status active
 ```
+
+Search and filter validate the whole table, keep the selected terms in code order, and stream the output. Use `--limit` for a bounded selection. For a full export, increase the container memory limit to fit the table. Even with streamed output, all 112,405 terms in release 2.83 used about 313 MiB in a macOS test. The default 256 MiB container profile is intended for smaller selections. A CSV record larger than 1 MiB stops the reader.
 
 ## Subcommands
 
@@ -90,6 +92,8 @@ The release writer stages all six files in `.loinc-staging` within the
 destination directory and restores replaced files if publication fails.
 An interrupted write can leave this directory behind. Once the writer
 has stopped, inspect it for `old-*` backups before retrying.
+
+Library callers using `loinc_cli::run` should pass `--seed` for reproducible output. To capture an automatically chosen seed, use `run_with_notes` and keep both the summary and the notes.
 
 Each `fake` run picks a random seed and says which, on stderr when stdout is
 the data. To repeat a run exactly, give `--seed` and the same options:

@@ -16,7 +16,6 @@ TRIVY_DB_REPO="ghcr.io/aquasecurity/trivy-db:2"
 
 offline=0
 exceptions_file="spec/containerization-with-podman/exceptions.json"
-archives=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -38,7 +37,7 @@ EOF
             exit 0
             ;;
         *)
-            archives="$archives $1"
+            break
             ;;
     esac
     shift
@@ -61,13 +60,6 @@ jq -e --arg today "$today" '
     )
 ' "$exceptions_file" >/dev/null || {
     echo "error: invalid or expired exception entry in $exceptions_file (checked against $today)" >&2
-    exit 1
-}
-
-# Expected minimum crate count from workspace Cargo.lock.
-expected_crates=$(grep -c '^\[\[package\]\]$' Cargo.lock || echo 0)
-[ "$expected_crates" -ge 8 ] || {
-    echo "error: unexpected Cargo.lock package count: $expected_crates (expected >= 8)" >&2
     exit 1
 }
 
@@ -129,15 +121,16 @@ check_report() {
     label="$1"
     report="$2"
 
-    pkg_count=$(jq '[.Results[]? | select(.Type == "cargo") | .Packages[]?] | length' "$report")
-    if [ "$pkg_count" -lt "$expected_crates" ]; then
-        echo "error: $label: scanner coverage too low ($pkg_count cargo packages, expected >= $expected_crates)" >&2
-        exit 1
-    fi
+    missing=$(jq -esr --slurpfile expected "$tmp_dir/packages" '
+        if length != 1 or (.[0].Results | type != "array") then error("expected one Trivy report") end |
+        [.[0].Results[] | select(.Type == "cargo") | .Packages[]? | "\(.Name)@\(.Version)"] as $seen |
+        ($expected[0] - $seen | join(", "))
+    ' "$report") || { echo "error: $label: invalid scanner report" >&2; exit 1; }
+    [ -z "$missing" ] || { echo "error: $label: missing locked packages: $missing" >&2; exit 1; }
 
     # Check for fixable HIGH/CRITICAL, known exploited vulnerabilities, and
     # unfixable HIGH/CRITICAL without an active exception.
-    violations=$(jq -r --slurpfile exc "$exceptions_file" '
+    violations=$(jq -r --slurpfile exc "$exceptions_file" --slurpfile kev "$tmp_dir/kev-ids" '
         ($exc[0].exceptions | map(.id)) as $allowed |
         [
             .Results[]? | (.Vulnerabilities[]?) |
@@ -145,6 +138,7 @@ check_report() {
             (($v.Severity // "") | ascii_upcase) as $sev |
             (($v.FixedVersion // "") | length > 0) as $fixable |
             (
+                (any(($v.VulnerabilityID, $v.VendorIDs[]?); . as $id | $kev[0][$id] == true)) or
                 ($v.CISAKEV == true) or
                 ($v.KnownExploited == true) or
                 ((($v.Title // "") + " " + ($v.Description // "")) | test("Known Exploited Vulnerability|CISA KEV"; "i"))
@@ -172,12 +166,36 @@ check_report() {
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/loinc-scan.XXXXXX")
 trap 'rm -rf "$tmp_dir"' EXIT INT TERM
 
+bin/container-sbom > "$tmp_dir/inventory"
+jq -e '[.components[] | "\(.name)@\(.version)"] | unique | select(length >= 8)' "$tmp_dir/inventory" > "$tmp_dir/packages"
+pkg_count=$(jq length "$tmp_dir/packages")
+
+# Trivy reports CVEs and vendor aliases. Join them to CISA's public catalog
+# even when Trivy provides no exploitation flags (rule 6).
+catalog=target/container/kev.json
+if [ "$offline" = 1 ]; then
+    cp "$catalog" "$tmp_dir/kev.json"
+else
+    curl -fsSL --retry 2 https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json -o "$tmp_dir/kev.json"
+fi
+jq -e '
+     .count as $count | select($count > 0 and (.vulnerabilities | type == "array" and length == $count)) |
+    [.vulnerabilities[].cveID] |
+    select(all(.[]; test("^CVE-[0-9]{4}-[0-9]{4,}$"))) |
+    map({key:.,value:true}) | from_entries
+' "$tmp_dir/kev.json" > "$tmp_dir/kev-ids" || { echo "error: invalid CISA catalog" >&2; exit 1; }
+if [ "$offline" = 0 ]; then
+    mkdir -p target/container
+    cp "$tmp_dir/kev.json" "$catalog.tmp.$$"
+    mv "$catalog.tmp.$$" "$catalog"
+fi
+
 echo "== Scanning Cargo.lock"
 lock_report="$tmp_dir/cargo-lock.json"
 run_trivy_fs Cargo.lock > "$lock_report"
 check_report "Cargo.lock" "$lock_report"
 
-for archive in $archives; do
+for archive in "$@"; do
     [ -f "$archive" ] || { echo "error: archive not found: $archive" >&2; exit 1; }
     base=$(basename "$archive")
     echo "== Scanning OCI archive $base"

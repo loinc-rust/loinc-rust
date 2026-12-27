@@ -56,9 +56,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Keep in step with rust-version in Cargo.toml; move by hand.
-      - run: rustup toolchain install 1.98 --profile minimal
+      - run: rustup toolchain install 1.99 --profile minimal
       - name: Check with the MSRV toolchain
-        run: RUSTUP_TOOLCHAIN=1.98 cargo check --all-targets --all-features --workspace
+        run: RUSTUP_TOOLCHAIN=1.99 cargo check --all-targets --all-features --workspace
 
   site:
     name: Website (check + build)

@@ -16,7 +16,7 @@ on:
       release:
         description: Create the GitHub release (off only builds, to test this file)
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -28,13 +28,24 @@ env:
 jobs:
   # A published release is never replaced, so a wrong tag must stop here.
   version:
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     name: Tag matches the crate version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ env.TAG }}
-      - run: |
+      - id: source
+        env:
+          PUBLISH: ${{ github.event_name == 'push' || inputs.release }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          if [ "$PUBLISH" = true ] && [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::tag and workflow commits differ"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
           if [ "$TAG" != "v$version" ]; then
             echo "::error::tag $TAG does not match workspace version $version"
@@ -60,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ needs.version.outputs.commit }}
       # Both apply to the version in rust-toolchain.toml.
       - run: rustup toolchain install
       - run: rustup target add ${{ matrix.targets }}
@@ -120,9 +131,9 @@ jobs:
 
   release:
     name: Attach to the GitHub release
-    needs: build
+    needs: [version, build]
     # A pushed tag has no inputs.
-    if: github.event_name == 'push' || inputs.release
+    if: (github.event_name == 'push' || inputs.release) && needs.version.outputs.commit == github.sha
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -133,6 +144,12 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          ref: refs/tags/${{ env.TAG }}
+      - name: Confirm the release tag still names the build
+        run: test "$(git -C source rev-parse HEAD)" = "$GITHUB_SHA"
       - name: List the checksums
         run: |
           cd dist

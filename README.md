@@ -55,7 +55,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 ## Publish
 
 - Crates, in dependency order: `cargo publish -p loinc-core`, then
-  `-p loinc-fake`, then `-p loinc-cli` (`make publish-crate`)
+  `-p loinc-fake`, `-p loinc-cli`, then `-p loinc-rust` (`make publish-crate`)
 - Website: `make publish` (git subtree split of `loinc-rust.github.io/`,
   pushed to the `pages` remote)
 

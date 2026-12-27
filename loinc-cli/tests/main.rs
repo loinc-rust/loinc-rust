@@ -114,7 +114,15 @@ fn help_exits_zero() {
 fn dependencies_are_clap_and_workspace_crates_only() {
     // CLAUDE.md rule 2 and spec/11 rule 1: clap is the workspace's one
     // external dependency, and only this crate may use it.
-    let manifest = include_str!("../Cargo.toml");
+    let manifest = if std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("Cargo.toml.orig")
+        .is_file()
+    {
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml.orig"))
+            .expect("packaged source manifest")
+    } else {
+        include_str!("../Cargo.toml").to_owned()
+    };
     let dependencies: Vec<&str> = manifest
         .split("[dependencies]")
         .nth(1)
@@ -148,7 +156,16 @@ fn the_license_texts_are_in_the_crate() {
 
 /// A file elsewhere in the repository; absent from the published crate.
 fn repository_file(path: &str) -> Option<String> {
-    std::fs::read_to_string(format!("{}/../{path}", env!("CARGO_MANIFEST_DIR"))).ok()
+    repository_input(std::path::Path::new(env!("CARGO_MANIFEST_DIR")), path)
+}
+
+fn repository_input(manifest: &std::path::Path, path: &str) -> Option<String> {
+    // Cargo packages contain Cargo.toml.orig. Never silently skip files in
+    // the workspace when an input is unreadable (spec/tests/optimizations rule 2).
+    if manifest.join("Cargo.toml.orig").is_file() && !manifest.join("../Cargo.toml").is_file() {
+        return None;
+    }
+    Some(std::fs::read_to_string(manifest.join("..").join(path)).expect(path))
 }
 
 /// Whether a job of `release.yml` lists `target` among its `targets`.
@@ -180,6 +197,14 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
     }
     // Rule 2: a wrong tag stops the release before anything is built.
     assert!(workflow.contains("needs: version"));
+    assert!(workflow.contains("default: false"));
+    assert!(workflow.contains("needs.version.outputs.commit == github.sha"));
+    assert!(workflow.contains("ref: ${{ needs.version.outputs.commit }}"));
+    let brew = repository_file(".github/workflows/homebrew.yml").expect("workspace workflow");
+    assert!(brew.contains("shasum -a 256 -c -"));
+    assert!(!brew.contains("install/HEAD"));
+    let mac = repository_file(".github/workflows/macos.yml").expect("workspace workflow");
+    assert!(mac.contains("  pull_request:"));
     assert!(workflow.contains(r#"if [ "$TAG" != "v$version" ]"#));
     let digests: Vec<&str> = formula
         .lines()
@@ -252,6 +277,9 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
         assert!(script.contains(&format!("-{target}.zip")), "{target}");
         assert!(builds(&workflow, target), "{target}");
     }
+    let install = repository_file(".github/workflows/winget.yml").expect("workspace workflow");
+    assert!(install.contains("gh release download v"));
+    assert!(install.contains("Get-FileHash -Algorithm SHA256"));
     assert!(workflow.contains("target-feature=+crt-static"));
     assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
 }
@@ -313,9 +341,144 @@ fn containerfile_and_scripts_follow_the_podman_spec() {
     assert!(wf.contains("ubuntu-latest"));
     assert!(wf.contains("ubuntu-24.04-arm"));
     assert!(wf.contains("bin/test-container"));
+    assert!(wf.contains("bin/test-container-runtime"));
+    assert!(wf.contains("bin/rescan-container"));
+    assert!(wf.contains("REQUIRE_FRESH_STORE: '1'"));
+    assert!(wf.contains("needs.container.outputs"));
+    let runtime = repository_file("bin/test-container-runtime").expect("workspace runtime");
+    assert!(runtime.contains("--pull=never"));
     assert!(wf.contains("bin/update-container-pins --check"));
     assert!(!wf.contains("uses: docker/"));
     assert!(!wf.contains("uses: google-github-actions/"));
 
     assert!(exc.contains("\"exceptions\""));
+}
+
+#[test]
+fn readme_examples_resolve() {
+    // spec/11 rules 6, 10 and spec/10 rule 1.
+    let dir = std::env::temp_dir().join(format!("loinc-readme-{}", std::process::id()));
+    let path = dir.to_str().expect("UTF-8 path");
+    assert!(
+        loinc(&["fake", "release", path, "--terms", "5000", "--seed", "42"])
+            .status
+            .success()
+    );
+    let lookup = loinc(&["lookup", path, "9000000-1", "--format", "json"]);
+    std::fs::remove_dir_all(dir).expect("cleanup");
+    assert!(lookup.status.success(), "{}", text(&lookup.stderr));
+    assert!(text(&lookup.stdout).contains("9000000-1"));
+    assert!(include_str!("../README.md").contains("loinc lookup ./fake 9000000-1 --format json"));
+    let Some(readme) = repository_file("loinc-fake/README.md") else {
+        return;
+    };
+    for (options, expected) in [
+        (vec![], "9008383-3"),
+        (vec!["--prefix", "LP"], "LP9008383-0"),
+    ] {
+        let mut args = vec!["fake", "codes", "--seed", "7", "--count", "3"];
+        args.extend(options);
+        assert_eq!(text(&loinc(&args).stdout).lines().next(), Some(expected));
+        assert!(readme.contains(expected));
+    }
+}
+
+#[test]
+fn early_close_does_not_fail_the_producer() {
+    // spec/11 rule 4, container rule 8. Test the CLI directly so the
+    // container engine cannot absorb the broken pipe or its exit status.
+    use std::io::{BufRead, BufReader};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_loinc"))
+        .args(["fake", "codes", "--count", "500000", "--seed", "1"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("start producer");
+    let mut reader = BufReader::new(child.stdout.take().expect("pipe"));
+    let mut first = String::new();
+    reader.read_line(&mut first).expect("read one code");
+    drop(reader);
+    assert!(child.wait().expect("producer status").success());
+    assert_eq!(first.trim().len(), 9);
+}
+
+#[test]
+#[should_panic(expected = "missing-workspace-page")]
+fn missing_workspace_input_is_a_failure() {
+    // spec/tests/optimizations rule 2
+    repository_input(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        "missing-workspace-page",
+    );
+}
+
+#[test]
+fn standalone_crate_has_no_repository_inputs() {
+    // spec/tests/optimizations rule 2
+    let temp = std::env::temp_dir().join(format!("loinc-package-{}", std::process::id()));
+    let package = temp.join("package");
+    std::fs::create_dir_all(&package).expect("create package");
+    std::fs::write(package.join("Cargo.toml.orig"), "").expect("marker");
+    assert_eq!(repository_input(&package, "README.md"), None);
+    std::fs::remove_dir_all(temp).expect("cleanup");
+}
+
+#[cfg(windows)]
+#[test]
+fn suggested_paths_are_literal_in_windows_shells() {
+    // spec/11 rule 7. Run the suggestions in the named shells.
+    let temp = std::env::temp_dir().join(format!("loinc-windows-{}", std::process::id()));
+    std::fs::create_dir(&temp).expect("create fixture");
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_loinc"));
+    let paths = std::env::var_os("PATH").expect("path");
+    let path = std::env::join_paths(
+        std::iter::once(exe.parent().expect("binary directory").to_owned())
+            .chain(std::env::split_paths(&paths)),
+    )
+    .expect("path");
+    for name in ["$HOME's data", "%TEMP% !value!"] {
+        let output = Command::new(exe)
+            .args(["fake", "release", name, "--terms", "1"])
+            .current_dir(&temp)
+            .output()
+            .expect("create data");
+        assert!(output.status.success());
+        let suggestions = text(&output.stdout);
+        let mut ran = 0_usize;
+        let mut ps = false;
+        for line in suggestions.lines() {
+            match line {
+                "PowerShell:" => ps = true,
+                "cmd.exe:" => ps = false,
+                _ if line.starts_with("  loinc stats ") => {
+                    let mut command = if ps {
+                        Command::new("pwsh")
+                    } else {
+                        Command::new("cmd.exe")
+                    };
+                    if ps {
+                        command.args(["-NoProfile", "-Command"]);
+                    } else {
+                        command.args(["/d", "/v:off", "/c"]);
+                    }
+                    if ps {
+                        command.arg(line.trim());
+                    } else {
+                        use std::os::windows::process::CommandExt as _;
+                        command.raw_arg(line.trim());
+                    }
+                    let result = command
+                        .env("PATH", &path)
+                        .current_dir(&temp)
+                        .output()
+                        .expect("run shell");
+                    assert!(result.status.success(), "{}", text(&result.stderr));
+                    assert!(text(&result.stdout).starts_with("terms: 1"));
+                    ran = ran.checked_add(1_usize).expect("two commands");
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(ran, if name.contains('%') { 1 } else { 2 });
+    }
+    std::fs::remove_dir_all(temp).expect("cleanup");
 }

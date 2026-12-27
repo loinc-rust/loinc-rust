@@ -187,6 +187,54 @@ Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` 0.6.2 on 202
 - Published [four Homebrew bottles](https://github.com/loinc-rust/homebrew-tap/releases/tag/loinc-0.6.2) and updated `homebrew-tap/Formula/loinc.rb`. The [winget manifest tests](https://github.com/loinc-rust/loinc-rust/actions/runs/51992561253) passed on x64 and arm64 (rerun of transient `windows-latest` winget install step); generated `target/winget/manifests/l/loinc-rust/loinc/0.6.2`. Kept initial `0.5.1` submission `#515331` untouched while under Microsoft review.
 - Cleaned up merged local branches (`audit-2026-12-25`, `homebrew-0.6.1`). No unused worktrees, fuzz targets, or mutant output directories were present.
 
+## Audit work (2026-12-26)
+
+The [audit report](../../../docs/audits/2026-12-26.md) gives evidence and regression tests for F01–F17.
+
+### P0
+
+- [x] **T25 (F01). Require an image scan before publication.** `make scan-container` scans every current-version archive and rejects an empty set. The publisher verifies and scans a private copy before loading images, changing manifests or pushing. The publication fixture in `bin/test-ci-container.sh` covers a signed two-image bundle, policy and scanner failures, and source replacement during scanning.
+
+### P1
+
+- [x] **T26 (F02). Check scanner coverage by identity.** Compare distinct package names and versions with `Cargo.lock` for both scans. Test known exploited vulnerabilities against real Trivy output.
+- [x] **T27 (F03). Verify build inputs and SBOM contents.** Match pinned inputs and the offline cache to trusted digests. Reject empty dependency and component records.
+- [x] **T28 (F04). Test the intended rejection.** Refresh signed outer metadata after corrupting a layer. Test blocked registries with a valid bundle and assert each diagnostic.
+- [x] **T29 (F05). Add independent transfer and release checks.** A second hosted runner verifies and runs the signed bundle with pulls disabled. Scheduled rescans fetch published digests and compare them with the tagged lockfile. See the hosted verification still pending below.
+- [x] **T30 (F06). Check runtime failures.** Assert exact valid and invalid output, Debian stats and producer exit status. Test early pipe closure and timed shutdown of a live process.
+- [x] **T31 (F07). Enforce container pins consistently.** Reset checks at each build stage and cover workflow services and script image references.
+- [x] **T32 (F08). Prevent false CI cache hits.** Exercise dirty checkouts and missing site or MSRV tools. Never cache a skipped required check as successful.
+- [x] **T33 (F09). Fail on missing workspace inputs.** Report unreadable Homebrew, install, winget and container files by path. Keep standalone crate tests working.
+- [x] **T34 (F10). Reject empty benchmarks.** Fail on a header-only table and calculate timing from completed lookups.
+- [x] **T35 (F11). Test the README examples.** Use `9000000-1` for the CLI seed 42 lookup and verify the seed 7 examples start with `9008383-3` and `LP9008383-0`.
+
+### P2
+
+- [x] **T36 (F12). Bound memory use.** Document the 256 MiB profile, stream large JSON results, and define a size limit for individual CSV records.
+- [x] **T37 (F13). Preserve literal Windows paths.** Give shell-specific suggestions and test variable markers in PowerShell and cmd.exe.
+- [x] **T38 (F14). Keep builds separate.** Stage fresh bundles or reject stale archives when switching from all architectures to one.
+- [x] **T39 (F15). Correct workspace documentation.** Include the wrapper last in publish order, distinguish external and workspace dependencies, and date historical test counts.
+- [x] **T40 (F16). Make installer tests reproducible.** Pin or record Homebrew and winget installer versions and verify downloads.
+- [x] **T41 (F17). Default manual releases to build-only.** Require matching workflow and build commits before publication.
+
+## Review of Claude-coauthored changes (2026-12-13 to 2026-12-27)
+
+T32, T33, T35 and T37 above also cover issues found in this review.
+
+- [x] **T42. Simplify local CI.** Keep the rules for selecting checks and recording successful runs in one place and test them through the pre-push hook.
+- [x] **T43. Split the CLI implementation.** Separate argument parsing, dispatch, rendering and file writes while preserving the public API and diagnostics.
+- [x] **T44. Make generated data reproducible for library callers.** Document and test how callers of `loinc_cli::run` can reproduce a run when the default seed is random. `run_with_notes` and `run_to` preserve the seed note. An explicit `--seed` makes `run` reproducible (`4ea68f7`).
+- [x] **T45. Reassess macOS coverage before merge.** Measure runner availability and restore a reliable pull request check where feasible. Restored the pull request trigger alongside scheduled and manual runs after [December 25](https://github.com/loinc-rust/loinc-rust/actions/runs/51816104272) and [December 26](https://github.com/loinc-rust/loinc-rust/actions/runs/51970249997) each completed in 29 seconds.
+- [x] **T46. Protect concurrent fake-data writes and roll back partial releases.** Fixed in `5d143ed`.
+- [x] **T47. Bound retries after repeated API failures.** `bin/retry-lost-jobs` stops after three consecutive failures (`3288ea3`).
+- [x] **T48. Include the comparison base in changed-mode cache checks.** Fixed in `3288ea3`.
+
+## Verification of the December 26 audit fixes
+
+- The signed two-architecture fixture checks rejection of invalid build inputs, stale archives, incomplete scans, a damaged layer and forbidden registries. Both Debian and Ubuntu installed and removed the ARM64 package and checked the exact term count. The local ARM64 Podman test passed the online build and scan, offline rebuild and scan, and runtime tests. A running process stopped on SIGTERM in four seconds.
+- Full-table JSON output for the 112,405 terms in LOINC 2.83 peaked at 328,040,448 bytes on macOS, down from 714,309,632. A large sorted result can still exceed 256 MiB. Use `--limit` or allocate more memory.
+- Windows command execution, macOS pull request scheduling and the second-host transfer require hosted runners. The registry rescan needs `LOINC_OCI_REPOSITORY` and the first published image. The [container spec](../../containerization-with-podman/index.md) describes setup.
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`.

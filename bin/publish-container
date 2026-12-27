@@ -1,8 +1,8 @@
 #!/bin/sh
 # Verify a signed OCI bundle against a separately trusted Ed25519 public key,
-# load the verified archives, assemble a multi-arch manifest list, and push
+# scan all archives, load them, assemble a multi-arch manifest list, and push
 # to a replaceable non-Docker, non-Google OCI registry such as zot
-# (spec/containerization-with-podman rule 7).
+# (spec/containerization-with-podman rules 6 and 7).
 #
 # Usage:
 #   bin/publish-container --public-key PUB_PEM --registry REGISTRY/REPO [--tls-verify=true|false] BUNDLE_DIR
@@ -64,8 +64,22 @@ case "$reg_host" in
         ;;
 esac
 
-# Always verify signatures, provenance, SBOM, and archive Merkle tree first.
+# Check the key against the original bundle's location before copying.
 "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
+
+# A concurrent rebuild must not change what we load after the scan. Verify
+# the copy too, since the source may have changed during the copy itself.
+snapshot=$(mktemp -d "${TMPDIR:-/tmp}/loinc-publish.XXXXXX")
+trap 'rm -rf "$snapshot"' EXIT
+trap 'exit 1' INT TERM
+cp "$bundle_dir"/SHA256SUMS "$bundle_dir"/SHA256SUMS.sig \
+    "$bundle_dir"/*.provenance.intoto.json "$bundle_dir"/*.provenance.intoto.json.sig \
+    "$bundle_dir"/*.sbom.cdx.json "$bundle_dir"/*.oci.tar "$snapshot/"
+bundle_dir=$(CDPATH='' cd -- "$snapshot" && pwd -P)
+"$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
+
+set -- "$bundle_dir"/*.oci.tar
+"$SCRIPT_DIR/scan-container" "$@"
 
 engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
 [ -n "$engine" ] || { echo "error: podman is required" >&2; exit 1; }
@@ -74,17 +88,16 @@ case "$(basename "$engine")" in
     *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
 esac
 
-prov_file=$(ls "$bundle_dir"/*.provenance.intoto.json | head -n 1)
-version=$(jq -r '.predicate.buildDefinition.externalParameters.version' "$prov_file")
+version=$(jq -r '.predicate.buildDefinition.externalParameters.version' "$bundle_dir"/*.provenance.intoto.json)
 [ -n "$version" ] && [ "$version" != "null" ] || { echo "error: no version in provenance" >&2; exit 1; }
 
 list_ref="${registry}:${version}"
 "$engine" manifest exists "$list_ref" >/dev/null 2>&1 && "$engine" manifest rm "$list_ref" >/dev/null 2>&1 || true
 "$engine" manifest create "$list_ref" >/dev/null
 
-for archive in "$bundle_dir"/*.oci.tar; do
-    [ -f "$archive" ] || continue
-    loaded=$("$engine" load -i "$archive" | sed -n 's/^Loaded image: //p' | head -n 1)
+for archive in "$@"; do
+    load_output=$("$engine" load -i "$archive")
+    loaded=$(printf '%s\n' "$load_output" | sed -n 's/^Loaded image: //p' | head -n 1)
     [ -n "$loaded" ] || { echo "error: failed to read loaded image reference from $archive" >&2; exit 1; }
     "$engine" manifest add "$list_ref" "$loaded" >/dev/null
 done

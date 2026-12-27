@@ -39,7 +39,8 @@ for image in $images; do
         loinc --version
         test "$(loinc check-digit 8480)" = 8480-6
         loinc fake release /tmp/fake --terms 50 >/dev/null
-        loinc stats /tmp/fake | head -1
+        stats=$(loinc stats /tmp/fake)
+        test "$(printf "%s\n" "$stats" | sed -n "1p")" = "terms: 50"
         apt-get -qq remove -y loinc >/dev/null
         test ! -e /usr/bin/loinc
         echo PASS

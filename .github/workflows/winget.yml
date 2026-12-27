@@ -35,7 +35,7 @@ jobs:
         run: bin/make-winget-manifest "$VERSION"
       # The x64 runner has a winget too old for the manifest schema, and the
       # arm64 runner has none. Windows PowerShell has the Appx commands.
-      - name: Install the current winget
+      - name: Install the pinned winget release
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,12 +43,21 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
           $dir = Join-Path $env:RUNNER_TEMP 'winget-cli'
-          gh release download --repo microsoft/winget-cli --dir $dir --pattern '*.msixbundle' --pattern 'DesktopAppInstaller_Dependencies.zip'
+          gh release download v1.30.320 --repo microsoft/winget-cli --dir $dir --pattern '*.msixbundle' --pattern 'DesktopAppInstaller_Dependencies.zip'
           if ($LASTEXITCODE -ne 0) { throw 'cannot download winget' }
+          $pins = @{
+            'DesktopAppInstaller_Dependencies.zip' = '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0'
+            'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle' = 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c'
+          }
+          foreach ($file in $pins.Keys) {
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dir $file)).Hash -ne $pins[$file]) {
+              throw "Checksum mismatch for $file"
+            }
+          }
           Expand-Archive "$dir\DesktopAppInstaller_Dependencies.zip" "$dir\dependencies"
           $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
           $dependencies = (Get-ChildItem "$dir\dependencies\$arch" -Filter *.appx).FullName
-          $bundle = (Get-ChildItem $dir -Filter *.msixbundle).FullName
+          $bundle = Join-Path $dir 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
           Add-AppxPackage -Path $bundle -DependencyPath $dependencies -ForceApplicationShutdown
           $apps = "$env:LOCALAPPDATA\Microsoft\WindowsApps"
           Add-Content -Path $env:GITHUB_PATH -Value $apps
