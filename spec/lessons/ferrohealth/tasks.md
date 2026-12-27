@@ -200,7 +200,7 @@ The [audit report](../../../docs/audits/2026-12-26.md) gives evidence and regres
 - [x] **T26 (F02). Check scanner coverage by identity.** Compare distinct package names and versions with `Cargo.lock` for both scans. Test known exploited vulnerabilities against real Trivy output.
 - [x] **T27 (F03). Verify build inputs and SBOM contents.** Match pinned inputs and the offline cache to trusted digests. Reject empty dependency and component records.
 - [x] **T28 (F04). Test the intended rejection.** Refresh signed outer metadata after corrupting a layer. Test blocked registries with a valid bundle and assert each diagnostic.
-- [x] **T29 (F05). Add independent transfer and release checks.** A second hosted runner verifies and runs the signed bundle with pulls disabled. Scheduled rescans fetch published digests and compare them with the tagged lockfile. See the hosted verification still pending below.
+- [x] **T29 (F05). Add independent transfer and release checks.** A second hosted runner verifies and runs the signed bundle with pulls disabled. Scheduled rescans fetch published digests and compare them with the tagged lockfile. See the [hosted transfer checks](https://github.com/loinc-rust/loinc-rust/actions/runs/52037160301).
 - [x] **T30 (F06). Check runtime failures.** Assert exact valid and invalid output, Debian stats and producer exit status. Test early pipe closure and timed shutdown of a live process.
 - [x] **T31 (F07). Enforce container pins consistently.** Reset checks at each build stage and cover workflow services and script image references.
 - [x] **T32 (F08). Prevent false CI cache hits.** Exercise dirty checkouts and missing site or MSRV tools. Never cache a skipped required check as successful.
@@ -219,7 +219,7 @@ The [audit report](../../../docs/audits/2026-12-26.md) gives evidence and regres
 
 ## Review of Claude-coauthored changes (2026-12-13 to 2026-12-27)
 
-T32, T33, T35 and T37 above also cover issues found in this review.
+Claude-coauthored changes introduced a 1,108-line CLI module (`7a22d85`), moved macOS coverage off pull requests after runner failures (`bd31179`), and made fake data random by default while the convenience API discarded the seed note (`4ea68f7`). Those decisions made maintenance, pre-merge checks and reproduction harder. The review also found that skipped checks could be cached as successful and examples could drift from actual output. T32, T33, T35 and T37 above cover related findings. The commit history supports these observations about behavior and does not establish intent.
 
 - [x] **T42. Simplify local CI.** Keep the rules for selecting checks and recording successful runs in one place and test them through the pre-push hook.
 - [x] **T43. Split the CLI implementation.** Separate argument parsing, dispatch, rendering and file writes while preserving the public API and diagnostics.
@@ -233,12 +233,18 @@ T32, T33, T35 and T37 above also cover issues found in this review.
 
 - The signed two-architecture fixture checks rejection of invalid build inputs, stale archives, incomplete scans, a damaged layer and forbidden registries. Both Debian and Ubuntu installed and removed the ARM64 package and checked the exact term count. The local ARM64 Podman test passed the online build and scan, offline rebuild and scan, and runtime tests. A running process stopped on SIGTERM in four seconds.
 - Full-table JSON output for the 112,405 terms in LOINC 2.83 peaked at 328,040,448 bytes on macOS, down from 714,309,632. A large sorted result can still exceed 256 MiB. Use `--limit` or allocate more memory.
-- Windows command execution, macOS pull request scheduling and the second-host transfer require hosted runners. The registry rescan needs `LOINC_OCI_REPOSITORY` and the first published image. The [container spec](../../containerization-with-podman/index.md) describes setup.
+- Windows tests and the macOS pull request job passed on [PR #26](https://github.com/loinc-rust/loinc-rust/pull/26). Both hosted architectures passed the signed transfer and runtime checks on the pull request and again on [main](https://github.com/loinc-rust/loinc-rust/actions/runs/52037437765). The four pull request runtimes recorded 68–80 ms from start to SIGTERM exit. The registry rescan needs `LOINC_OCI_REPOSITORY` and the first published image. The [container spec](../../containerization-with-podman/index.md) describes setup.
+
+## Release 0.7.0 (2026-12-27)
+
+- [x] Published [six CLI archives](https://github.com/loinc-rust/loinc-rust/releases/tag/v0.7.0) from signed tag `v0.7.0`. Verified every checksum and build attestation against `b31b928`. This release sets a 1 MiB CSV record limit and requires Rust 1.99.
+- [x] Published `loinc-core`, `loinc-fake`, `loinc-cli` and `loinc-rust` and matched their checksums to the crates.io index. Verified the [deployed site](https://loinc-rust.github.io/llms.json) against the release metadata.
+- [x] Published [four Homebrew bottles](https://github.com/loinc-rust/homebrew-tap/releases/tag/loinc-0.7.0) and verified their hashes.
 
 ## Pending
 
-- [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`.
-- [ ] **winget.** The 0.5.1 manifest is submitted: [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331), opened with 0.5.0 on 2026-12-23, changed to 0.5.1 on 2026-12-24, and awaiting review. `winget.yml` passed for it on x64 and arm64. When it is accepted, follow spec/winget to remove the "not yet available" notes.
+- [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans. Free space on the local Podman VM before the next local build. It ran out of space installing Rust 1.101.
+- [ ] **winget.** Microsoft review of [winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331) remains pending. Updated the initial submission to 0.7.0 after [x64 and ARM64 installer tests](https://github.com/loinc-rust/loinc-rust/actions/runs/52037871551) passed. Once the package is live, update the install instructions, metadata and locales per [spec/winget](../../winget/index.md).
 - [ ] **apt repository.** Make a LOINC signing key, create `loinc-rust/apt` with GitHub Pages, and publish (spec/apt).
 - [x] **Run `brew install loinc-rust/tap/loinc` on macOS** from the account that owns Homebrew. Done 2026-12-24 on Apple silicon: it installed 0.5.1 and then upgraded to 0.6.0, each the release's own binary, and `loinc` runs. On Linux arm64 (Homebrew 7.0.22 in a container), install, `loinc`, `brew test`, and uninstall worked on 2026-12-23.
 - [x] **Codeberg mirror.** Dropped on 2026-12-23 in favor of Codefloe: the Codeberg repository had returned “Cannot find repository” since 2026-12-15. The mirrors are GitHub, GitLab, and Codefloe.
