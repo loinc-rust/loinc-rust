@@ -9,7 +9,7 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 ## Start here
 
-- Install: `cargo add loinc-rust` (Rust MSRV `1.98`, Edition 2024, zero dependencies). Features: `fake` (`loinc_rust::fake`), `cli` (`loinc_rust::cli`, brings in clap), `full`. The logic is in [loinc-core](https://crates.io/crates/loinc-core)
+- Install: `cargo add loinc-rust` (Rust MSRV `1.99`, Edition 2024, no external dependencies by default). Features: `fake` (`loinc_rust::fake`), `cli` (`loinc_rust::cli`, brings in clap), `full`. The logic is in [loinc-core](https://crates.io/crates/loinc-core)
 - Fictional test data: `cargo add --dev loinc-fake` ([crates.io](https://crates.io/crates/loinc-fake), [docs.rs](https://docs.rs/loinc-fake)); zero dependencies outside the workspace
 - Command line: installs `loinc`; see [Install the command line](#install-the-command-line) ([crates.io](https://crates.io/crates/loinc-cli), [docs.rs](https://docs.rs/loinc-cli)); its one external dependency is `clap`
 - [crates.io](https://crates.io/crates/loinc-rust): the published crate (`use loinc_rust::prelude::*`)
@@ -23,7 +23,7 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 
 - Homebrew (macOS and Linux, arm64 and x86_64; prebuilt, no Rust needed): `brew install loinc-rust/tap/loinc`; then `brew upgrade loinc`, `brew uninstall loinc`
 - winget (Windows, arm64 and x64; prebuilt, no Rust needed): **not yet available**. It will be `winget install loinc`, or `winget install --id loinc-rust.loinc --exact` in scripts; then `winget upgrade loinc`, `winget uninstall loinc`. Until then use Cargo on Windows
-- Cargo (any system with Rust 1.98 or later): `cargo install loinc-cli`; `cargo uninstall loinc-cli`
+- Cargo (any system with Rust 1.99 or later): `cargo install loinc-cli`; `cargo uninstall loinc-cli`
 
 ## Main types
 
