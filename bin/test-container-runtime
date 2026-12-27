@@ -76,15 +76,19 @@ for archive in "$bundle"/*.oci.tar; do
     "$engine" start "$cid" >/dev/null
     state=$("$engine" inspect --format '{{.State.Status}}' "$cid")
     [ "$state" = running ] || { echo "error: process exited before stop" >&2; exit 1; }
-    started=$(date +%s)
     "$engine" stop --time 5 "$cid" >/dev/null
-    elapsed=$(( $(date +%s) - started ))
-    state=$("$engine" inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$cid")
-    [ "$elapsed" -le 5 ] && [ "$state" = exited:143 ] || {
-        echo "error: unexpected shutdown $state after ${elapsed}s" >&2
+    # The client can still be waiting for cleanup after the process exits.
+    # Measure the entire lifetime on the engine's clock, including startup.
+    timing=$("$engine" inspect --format '{{.State.Status}}:{{.State.ExitCode}} {{.State.StartedAt.UnixNano}} {{.State.FinishedAt.UnixNano}}' "$cid")
+    read -r state started finished <<EOF
+$timing
+EOF
+    elapsed=$((finished - started))
+    [ "$state" = exited:143 ] && [ "$elapsed" -gt 0 ] && [ "$elapsed" -le 5000000000 ] || {
+        echo "error: unexpected shutdown $state after ${elapsed}ns" >&2
         exit 1
     }
     "$engine" rm "$cid" >/dev/null
     cid=""
-    echo "PASS: linux/$arch $digest (SIGTERM in ${elapsed}s)"
+    echo "PASS: linux/$arch $digest (SIGTERM, lifetime ${elapsed}ns)"
 done
