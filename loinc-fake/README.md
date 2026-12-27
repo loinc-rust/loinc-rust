@@ -32,8 +32,8 @@ Just codes:
 use loinc_fake::{loinc_codes, prefixed_codes};
 use loinc_core::CodePrefix;
 
-let terms = loinc_codes(7, 3)?;                       // e.g. 9000017-3, ...
-let parts = prefixed_codes(7, CodePrefix::Part, 3)?;  // e.g. LP9000017-..., ...
+let terms = loinc_codes(7, 3)?;                       // first 9008383-3
+let parts = prefixed_codes(7, CodePrefix::Part, 3)?;  // first LP9008383-0
 assert!(terms.iter().all(|c| c.has_valid_check_digit()));
 assert!(parts.iter().all(|c| c.has_valid_check_digit()));
 # Ok::<(), loinc_fake::FakeError>(())

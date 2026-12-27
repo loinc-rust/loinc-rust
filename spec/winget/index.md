@@ -11,7 +11,7 @@ The install command does not work until they accept it.
 1. The package is `loinc-rust.loinc`, with the moniker `loinc`. It is a portable program in a zip, for x64 and arm64, pinned by SHA-256. It installs no LOINC content.
 2. `.github/workflows/release.yml` builds both zips with the other archives and lists them in `SHA256SUMS`. The C runtime is linked statically, so `loinc.exe` needs no Visual C++ Redistributable; the build stops if it would.
 3. `bin/make-winget-manifest VERSION` writes the three manifest files from the release's `SHA256SUMS` to `target/winget/manifests/l/loinc-rust/loinc/VERSION/`, the layout winget-pkgs uses. They are not committed here: winget-pkgs holds the published copy.
-4. `.github/workflows/winget.yml`, run by hand for a released version, validates the manifest with winget, installs from it, runs `loinc`, and uninstalls it, on x64 and arm64.
+4. `.github/workflows/winget.yml`, run by hand for a released version, validates the manifest with winget, installs from it, runs `loinc`, and uninstalls it, on x64 and arm64. Pin the installer release and verify both the bundle and dependency archive against recorded SHA-256 values.
 5. CI runs the tests on Windows on every push to `main` and pull request.
 
 ## Publishing

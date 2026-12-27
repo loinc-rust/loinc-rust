@@ -4,9 +4,14 @@ name: macOS
 # macOS runner, which marked main as failed with no test run.
 # On demand: gh workflow run macos.yml
 on:
+  pull_request:
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

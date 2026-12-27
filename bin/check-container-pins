@@ -71,7 +71,7 @@ if [ "$custom" -eq 0 ]; then
     for f in bin/* Makefile; do
         [ -f "$f" ] && scripts="$scripts $f"
     done
-    for f in .github/workflows/*.yml; do
+    for f in .github/workflows/*.yml .github/workflows/*.yaml; do
         [ -f "$f" ] && workflows="$workflows $f"
     done
 fi
@@ -119,6 +119,9 @@ check_containerfile() {
         {
             line = $0
             if (line ~ /^[[:space:]]*ARG[[:space:]]+[A-Z0-9_]*IMAGE=/) {
+                key = $2
+                sub(/=.*/, "", key)
+                pinned[key] = 1
                 val = line
                 sub(/^[[:space:]]*ARG[[:space:]]+[A-Z0-9_]*IMAGE=/, "", val)
                 comment = ""
@@ -128,7 +131,7 @@ check_containerfile() {
                     sub(/[[:space:]]*#.*$/, "", val)
                 }
                 gsub(/^["'\'']|["'\'']$/, "", val)
-                if (val !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]{64}$/) {
+                if (val !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]+$/ || length(val) - index(val, "@sha256:") != 71) {
                     printf "error: %s:%d: image ARG must be fully qualified and pinned by @sha256: %s\n", FILENAME, NR, val > "/dev/stderr"
                     bad = 1
                 }
@@ -143,18 +146,28 @@ check_containerfile() {
                 while (rest ~ /^--[^[:space:]]+[[:space:]]+/) {
                     sub(/^--[^[:space:]]+[[:space:]]+/, "", rest)
                 }
-                img = rest
-                sub(/[[:space:]].*$/, "", img)
+                from_ref = rest
+                sub(/[[:space:]].*$/, "", from_ref)
                 alias = ""
                 if (rest ~ /[[:space:]]+[Aa][Ss][[:space:]]+/) {
                     alias = rest
                     sub(/^.*[[:space:]]+[Aa][Ss][[:space:]]+/, "", alias)
                     sub(/[[:space:]].*$/, "", alias)
                 }
-                last_from = img
-                if (img != "scratch" && img !~ /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$/ && !(img in stages)) {
-                    if (img !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]{64}$/) {
-                        printf "error: %s:%d: FROM image must be scratch, stage alias, ARG, or digest-pinned FQIN: %s\n", FILENAME, NR, img > "/dev/stderr"
+                last_from = from_ref
+                last_user = ""
+                last_entry = ""
+                if (from_ref ~ /^\$/) {
+                    arg = from_ref
+                    gsub(/[\$\{\}]/, "", arg)
+                    if (!(arg in pinned)) {
+                        printf "error: %s:%d: FROM uses an unpinned ARG: %s\n", FILENAME, NR, from_ref > "/dev/stderr"
+                        bad = 1
+                    }
+                }
+                if (from_ref != "scratch" && from_ref !~ /^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$/ && !(from_ref in stages)) {
+                    if (from_ref !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]+$/ || length(from_ref) - index(from_ref, "@sha256:") != 71) {
+                        printf "error: %s:%d: FROM image must be scratch, stage alias, ARG, or digest-pinned FQIN: %s\n", FILENAME, NR, from_ref > "/dev/stderr"
                         bad = 1
                     }
                     if (line !~ /#[[:space:]]*[^[:space:]]/ && prev !~ /^[[:space:]]*#/) {
@@ -228,9 +241,9 @@ check_script_file() {
                 bad = 1
             }
             # Check quoted image variable assignments containing registry host/path
-            if (line ~ /^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*_IMAGE=/) {
+            if (toupper(line) ~ /^[[:space:]]*(EXPORT[[:space:]]+)?([A-Z0-9_]+_)?(IMAGE|IMG)[[:space:]]*:?=/) {
                 val = line
-                sub(/^.*_IMAGE=/, "", val)
+                sub(/^[^=]*=[[:space:]]*/, "", val)
                 comment = ""
                 if (val ~ /#/) {
                     comment = val
@@ -239,7 +252,7 @@ check_script_file() {
                 }
                 gsub(/^[[:space:]]*["'\'']|["'\''][[:space:]]*$/, "", val)
                 if (val != "" && val !~ /^\$/ && val !~ /^localhost\//) {
-                    if (val !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]{64}$/) {
+                    if (val !~ /^[^\/]+\.[^\/]+\/[^@[:space:]]+@sha256:[0-9a-f]+$/ || length(val) - index(val, "@sha256:") != 71) {
                         printf "error: %s:%d: image variable must be fully qualified and pinned by @sha256: %s\n", FILENAME, NR, val > "/dev/stderr"
                         bad = 1
                     }
@@ -253,6 +266,51 @@ check_script_file() {
         }
         END { exit bad }
     ' "$file" || errors=$((errors + 1))
+}
+
+# Check literal image arguments, including commands split with backslashes.
+# Variable assignments for external images are checked above.
+check_literal_images() {
+    awk '
+        function check(ref,    digest) {
+            gsub(/["\047,}]/, "", ref)
+            if (ref ~ /^localhost\//) return
+            digest = ref
+            sub(/^.*@sha256:/, "", digest)
+            if (ref !~ /^[^\/ ]+\.[^\/ ]+\/[^@ ]+@sha256:[0-9a-f]+$/ || length(digest) != 64 ||
+                (line !~ /#[[:space:]]*[^[:space:]]/ && prev !~ /^[[:space:]]*#/)) {
+                printf "error: %s:%d: image must be digest-pinned with a version comment: %s\n", FILENAME, NR, ref > "/dev/stderr"
+                bad = 1
+            }
+        }
+        {
+            line = prefix $0
+            if (sub(/\\[[:space:]]*$/, "", line)) {prefix = line " "; next}
+            prefix = ""
+            if (line ~ /^[[:space:]]*#/) {prev = line; next}
+            code = line
+            sub(/[[:space:]]*#.*/, "", code)
+            if (workflow) {
+                if (match(code, /(^|[ {,])(image|container):[[:space:]]*/)) {
+                    value = substr(code, RSTART+RLENGTH)
+                    if (value ~ /^\{/) sub(/^\{[[:space:]]*image:[[:space:]]*/, "", value)
+                    sub(/[[:space:]].*$/, "", value)
+                    if (value != "") check(value)
+                }
+            }
+            if (match(code, /(^|[[:space:]])(podman|"\$engine")[[:space:]]+(run|create|pull|from)[[:space:]]+/)) {
+                n = split(substr(code,RSTART+RLENGTH),words,/[[:space:]]+/)
+                for (i=1; i<=n; i++) {
+                    if (words[i] ~ /^(-v|-e|-w|--volume|--user|--platform|--name|--network|--env|--workdir|--entrypoint|--pull|--authfile|--tmpfs|--add-host|--security-opt|--cap-drop)$/) { i++; continue }
+                    if (words[i] ~ /^-/) continue
+                    if (words[i] !~ /^["\047]?\$/) check(words[i])
+                    break
+                }
+            }
+            prev = line
+        }
+        END {exit bad}
+    ' workflow="${2:-0}" "$1" || errors=$((errors+1))
 }
 
 check_workflow_file() {
@@ -288,9 +346,11 @@ check_workflow_file() {
 [ -n "$containerignore" ] && check_containerignore "$containerignore"
 for f in $scripts; do
     check_script_file "$f"
+    check_literal_images "$f"
 done
 for f in $workflows; do
     check_workflow_file "$f"
+    check_literal_images "$f" 1
 done
 
 if [ "$errors" -gt 0 ]; then

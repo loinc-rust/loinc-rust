@@ -125,6 +125,24 @@ for arch in $arches; do
     esac
 done
 
+# Reject unrelated artifacts before changing any part of a previous build.
+for previous in "$out_dir"/*.oci.tar "$out_dir"/*.sbom.cdx.json "$out_dir"/*.provenance.intoto.json; do
+    [ -e "$previous" ] || continue
+    case "${previous##*/}" in
+        "loinc-$version.sbom.cdx.json"|"loinc-$version.provenance.intoto.json") continue ;;
+    esac
+    requested=false
+    for arch in $arches; do
+        if [ "$previous" = "$out_dir/loinc-$version-linux-$arch.oci.tar" ]; then requested=true; fi
+    done
+    if [ "$requested" = false ]; then
+        echo "error: unrelated artifact $previous. Use a fresh --output directory." >&2
+        exit 1
+    fi
+done
+
+cache_id=""
+cache_pin="target/container/cache-$rust_channel.id"
 cache_tag="localhost/loinc-rust/build-cache:$rust_channel"
 
 # Sinkhole Docker and Google hosts so builds fail immediately if anything tries to contact them.
@@ -146,16 +164,22 @@ if [ "$no_cache" -eq 1 ]; then
     set -- "$@" --no-cache
 fi
 if [ "$offline" -eq 1 ]; then
-    "$engine" image exists "$cache_tag" || {
-        echo "error: offline build requires cached input image $cache_tag (run with --cache-inputs first)" >&2
-        exit 1
-    }
-    set -- "$@" --network=none --build-arg "BASE_IMAGE=$cache_tag"
+    [ "$cache_inputs" = 0 ] || { echo "error: prepare the cache online first" >&2; exit 2; }
+    cache_id=$(cat "$cache_pin")
+    printf '%s\n' "$cache_id" | grep -Eq '^[0-9a-f]{64}$'
+    actual=$("$engine" image inspect --format '{{.Id}}' "$cache_tag")
+    [ "${actual#sha256:}" = "$cache_id" ] || { echo "error: offline cache identity changed" >&2; exit 1; }
+    set -- "$@" --network=none --pull=never --build-arg "BASE_IMAGE=$cache_id"
 fi
 
 if [ "$cache_inputs" -eq 1 ]; then
     echo "== Caching build toolchain and locked Cargo crates to $cache_tag"
-    "$engine" build --format oci "$@" --target deps -t "$cache_tag" -f Containerfile .
+    mkdir -p target/container
+    "$engine" build --format oci "$@" --target deps --iidfile "$cache_pin.tmp.$$" -t "$cache_tag" -f Containerfile .
+    sed 's/^sha256://' "$cache_pin.tmp.$$" > "$cache_pin.new.$$"
+    rm -f "$cache_pin.tmp.$$"
+    grep -Eq '^[0-9a-f]{64}$' "$cache_pin.new.$$"
+    mv "$cache_pin.new.$$" "$cache_pin"
 fi
 
 subjects_file=$(mktemp "${TMPDIR:-/tmp}/loinc-subjects.XXXXXX")
@@ -187,44 +211,7 @@ done
 
 # Emit CycloneDX 1.5 SBOM from Cargo.lock.
 sbom_file="${out_dir}/loinc-${version}.sbom.cdx.json"
-awk -v version="$version" '
-    function flush() {
-        if (name != "" && ver != "") {
-            if (count > 0) printf ",\n";
-            count++;
-            printf "    {\n";
-            printf "      \"type\": \"library\",\n";
-            printf "      \"bom-ref\": \"pkg:cargo/%s@%s\",\n", name, ver;
-            printf "      \"name\": \"%s\",\n", name;
-            printf "      \"version\": \"%s\",\n", ver;
-            printf "      \"purl\": \"pkg:cargo/%s@%s\"", name, ver;
-            if (checksum != "") {
-                printf ",\n      \"hashes\": [{\"alg\": \"SHA-256\", \"content\": \"%s\"}]", checksum;
-            }
-            printf "\n    }";
-        }
-        name = ""; ver = ""; checksum = "";
-    }
-    BEGIN {
-        printf "{\n";
-        printf "  \"bomFormat\": \"CycloneDX\",\n";
-        printf "  \"specVersion\": \"1.5\",\n";
-        printf "  \"version\": 1,\n";
-        printf "  \"metadata\": {\n";
-        printf "    \"component\": {\n";
-        printf "      \"type\": \"application\",\n";
-        printf "      \"name\": \"loinc\",\n";
-        printf "      \"version\": \"%s\"\n", version;
-        printf "    }\n";
-        printf "  },\n";
-        printf "  \"components\": [\n";
-    }
-    /^\[\[package\]\]$/ { flush(); next }
-    /^name = "/ { s = $0; sub(/^name = "/, "", s); sub(/"$/, "", s); name = s; next }
-    /^version = "/ { s = $0; sub(/^version = "/, "", s); sub(/"$/, "", s); ver = s; next }
-    /^checksum = "/ { s = $0; sub(/^checksum = "/, "", s); sub(/"$/, "", s); checksum = s; next }
-    END { flush(); printf "\n  ]\n}\n"; }
-' Cargo.lock > "$sbom_file"
+bin/container-sbom > "$sbom_file"
 jq -e '.components | length >= 8' "$sbom_file" >/dev/null || {
     echo "error: generated SBOM has fewer than 8 components" >&2
     exit 1
@@ -256,6 +243,7 @@ jq -nR \
     --arg sbom_sha "$sbom_sha" \
     --arg lock_sha "$lock_sha" \
     --arg cf_sha "$cf_sha" \
+    --arg cache_id "$cache_id" \
     --argjson offline "$offline_bool" \
     '[inputs | select(length > 0) | split("\t") | {
         name: .[0],
@@ -274,12 +262,12 @@ jq -nR \
                     version: $version,
                     offline: $offline
                 },
-                resolvedDependencies: [
+                resolvedDependencies: ([
                     { uri: ("oci://" + $base_image), digest: { sha256: ($base_image | split("@sha256:")[1]) } },
                     { uri: "file://Containerfile", digest: { sha256: $cf_sha } },
                     { uri: "file://Cargo.lock", digest: { sha256: $lock_sha } },
                     { uri: ("file://" + $sbom_name), digest: { sha256: $sbom_sha } }
-                ]
+                ] + (if $offline then [{uri:"podman:build-cache",digest:{sha256:$cache_id}}] else [] end))
             },
             runDetails: {
                 builder: { id: ("podman/rootless/" + $rust_channel) },

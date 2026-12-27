@@ -207,42 +207,20 @@ run_rustdoc() {
 }
 
 run_site_checks() {
-    if [ ! -d loinc-rust.github.io ]; then
-        return 0
-    fi
     if ! command -v pnpm >/dev/null 2>&1; then
-        echo "warning: pnpm not found; skipping site checks" >&2
-        return 0
-    fi
-    if [ ! -d loinc-rust.github.io/node_modules ]; then
-        echo "warning: loinc-rust.github.io/node_modules absent; skipping site checks" >&2
-        return 0
-    fi
-    (
-        cd loinc-rust.github.io &&
-        pnpm run check:locales &&
-        pnpm run check
-    )
-}
-
-run_site_full() {
-    if [ ! -d loinc-rust.github.io ]; then
-        return 0
-    fi
-    if ! command -v pnpm >/dev/null 2>&1; then
-        echo "error: pnpm not found for --full site build" >&2
+        echo "error: pnpm is required to check the website" >&2
         return 1
     fi
     if [ ! -d loinc-rust.github.io/node_modules ]; then
-        echo "error: loinc-rust.github.io/node_modules absent for --full site build" >&2
+        echo "error: loinc-rust.github.io/node_modules absent. Run pnpm install --frozen-lockfile in the site directory" >&2
         return 1
     fi
     (
-        cd loinc-rust.github.io &&
-        pnpm run gen:crates .. &&
-        pnpm run check:locales &&
-        pnpm run check &&
-        pnpm run build
+        cd loinc-rust.github.io || exit 1
+        if [ "$mode" = full ]; then pnpm run gen:crates .. || exit 1; fi
+        pnpm run check:locales || exit 1
+        pnpm run check || exit 1
+        if [ "$mode" = full ]; then pnpm run build || exit 1; fi
     )
 }
 
@@ -250,7 +228,8 @@ run_msrv() {
     if [ -x "$SCRIPT_DIR/make-ci-minimum-supported-rust-version" ] && command -v rustup >/dev/null 2>&1; then
         "$SCRIPT_DIR/make-ci-minimum-supported-rust-version"
     else
-        echo "warning: rustup or MSRV script unavailable; skipping MSRV" >&2
+        echo "error: rustup and the MSRV script are required" >&2
+        return 1
     fi
 }
 
@@ -262,8 +241,7 @@ script_steps() {
     run_step "ci-local self-tests (bin/test-ci-local)" run_self_tests
 }
 
-smoke_steps() {
-    script_steps
+rust_smoke_steps() {
     run_step "cargo fmt --all -- --check" cargo fmt --all -- --check
     run_step "cargo clippy --workspace --all-targets -- -D warnings" cargo clippy --workspace --all-targets -- -D warnings
     if has_nextest; then
@@ -271,6 +249,11 @@ smoke_steps() {
     else
         run_step "cargo test --lib" run_rust_smoke_tests
     fi
+}
+
+smoke_steps() {
+    script_steps
+    rust_smoke_steps
 }
 
 case "$mode" in
@@ -305,13 +288,7 @@ case "$mode" in
             run_step "site checks" run_site_checks
         fi
         if [ "$rust" = true ] || [ "$ci" = true ]; then
-            run_step "cargo fmt --all -- --check" cargo fmt --all -- --check
-            run_step "cargo clippy --workspace --all-targets -- -D warnings" cargo clippy --workspace --all-targets -- -D warnings
-            if has_nextest; then
-                run_step "cargo nextest run --profile smoke --lib" run_rust_smoke_tests
-            else
-                run_step "cargo test --lib" run_rust_smoke_tests
-            fi
+            rust_smoke_steps
         else
             echo "[ci-local --changed] no Rust or CI changes (rust=$rust, ci=$ci); skipping Cargo"
         fi
@@ -337,7 +314,7 @@ case "$mode" in
         fi
         run_step "cargo test --workspace --doc" cargo test --workspace --doc
         run_step "cargo doc --no-deps --workspace" run_rustdoc
-        run_step "site full build" run_site_full
+        run_step "site full build" run_site_checks
         run_step "MSRV check" run_msrv
         ;;
 esac

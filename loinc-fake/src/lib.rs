@@ -37,7 +37,7 @@
 //!
 //! | Function | Output |
 //! |---|---|
-//! | [`loinc_codes`] | distinct term codes such as `9000017-3` |
+//! | [`loinc_codes`] | distinct term codes such as `9008383-3` |
 //! | [`prefixed_codes`] | distinct `LP`, `LA`, `LL`, or `LG` codes |
 //! | [`generate`] | a [`FakeRelease`]: terms, Parts, answer lists, links |
 //! | [`FakeRelease::loinc_table_csv`] and friends | each release file as CSV text |
@@ -54,11 +54,11 @@
 //! urinalysis strips, microbiology, serology, vital signs, clinical notes,
 //! and survey questions). Each term's parts fit together: a `PrThr` property
 //! goes with the `Ord` scale, `MRat` with `24H`, units match the property.
-//! Its names follow LOINC's patterns:
+//! This example comes from 5,000 terms generated with seed 42.
 //!
 //! | Field | Example |
 //! |---|---|
-//! | `LOINC_NUM` | `9004113-1` |
+//! | `LOINC_NUM` | `9023199-4` |
 //! | Fully specified name | `Glucose:MCnc:Pt:Ser/Plas:Qn` |
 //! | `LONG_COMMON_NAME` | `Glucose [Mass/volume] in Serum or Plasma` |
 //! | `SHORTNAME` | `Glucose SerPl-mCnc` |

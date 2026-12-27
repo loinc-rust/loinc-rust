@@ -1,0 +1,90 @@
+#!/bin/sh
+# Run signed archives by immutable image ID without a registry (rules 3, 7, 8).
+set -eu
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+engine=${CONTAINER_ENGINE:-podman}
+[ "$(basename "$engine")" = podman ]
+[ "$("$engine" info --format '{{.Host.Security.Rootless}}')" = true ]
+bundle=$2
+"$script_dir/verify-container" --public-key "$1" "$bundle"
+version=$(jq -er '.predicate.buildDefinition.externalParameters.version' "$bundle"/*.provenance.intoto.json)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/loinc-runtime.XXXXXX")
+volume="loinc-test-$$"
+cid=""
+cleanup() {
+    if [ -n "$cid" ]; then "$engine" rm -f "$cid" >/dev/null; fi
+    "$engine" volume rm -f "$volume" >/dev/null
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+"$engine" volume create "$volume" >/dev/null
+
+hardened() {
+    operation=$1
+    shift
+    "$engine" "$operation" --pull=never --init --platform "linux/$arch" \
+        --user 65532:65532 --read-only --cap-drop=ALL \
+        --security-opt=no-new-privileges --network=none \
+        --cpus=1 --memory=256m --memory-swap=256m --pids-limit=32 \
+        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 "$@"
+}
+run() { hardened run --rm "$id" "$@"; }
+
+for archive in "$bundle"/*.oci.tar; do
+    layout="$tmp/${archive##*/}"
+    mkdir "$layout"
+    tar -xf "$archive" -C "$layout"
+    digest=$(jq -er '.manifests[0].digest' "$layout/index.json")
+    config=$(jq -er '.config.digest' "$layout/blobs/sha256/${digest#sha256:}")
+    id=${config#sha256:}
+    arch=$(jq -er '.architecture' "$layout/blobs/sha256/$id")
+    if [ "${REQUIRE_FRESH_STORE:-0}" = 1 ]; then
+        if "$engine" image exists "$id"; then
+            echo "error: test image already present before transfer" >&2
+            exit 1
+        else
+            [ "$?" = 1 ] || { echo "error: cannot inspect image store" >&2; exit 1; }
+        fi
+    fi
+    "$engine" load -i "$archive" >/dev/null
+    loaded=$("$engine" image inspect --format '{{.Id}}' "$id")
+    [ "${loaded#sha256:}" = "$id" ]
+    echo "Testing linux/$arch manifest $digest, image $id"
+    run > "$tmp/help"
+    grep -q 'Usage: loinc' "$tmp/help"
+    actual=$(run --version)
+    [ "$actual" = "loinc $version" ]
+    actual=$(run check-digit 8480)
+    [ "$actual" = 8480-6 ]
+    actual=$(run code 8480-6 LP14082-9)
+    [ "$actual" = "$(printf '8480-6\tterm\tvalid\nLP14082-9\tpart\tvalid')" ]
+    if actual=$(run code 8480-5 2>"$tmp/error"); then exit 1; else [ "$?" = 1 ]; fi
+    [ "$actual" = "$(printf '8480-5\tterm\tinvalid: LOINC check digit is 5, expected 6')" ]
+    if run fake table --terms 1 --seed 1 --output /usr/should-fail.csv > /dev/null 2>"$tmp/error"; then
+        echo "error: wrote to read-only rootfs" >&2
+        exit 1
+    fi
+    grep -q '/usr/should-fail.csv' "$tmp/error"
+    run fake table --terms 5 --seed 1 --output /tmp/scratch.csv >/dev/null
+    hardened run --rm -v "$volume:/work:U" "$id" fake release "/work/fake-$arch" --terms 20 --seed 7 >/dev/null
+    hardened run --rm -v "$volume:/data:ro" "$id" stats "/data/fake-$arch" > "$tmp/stats"
+    [ "$(sed -n '1p' "$tmp/stats")" = "terms: 20" ]
+
+    # With an open stdin the reader cannot finish before SIGTERM.
+    cid=$(hardened create -i "$id" stats /dev/stdin)
+    "$engine" start "$cid" >/dev/null
+    state=$("$engine" inspect --format '{{.State.Status}}' "$cid")
+    [ "$state" = running ] || { echo "error: process exited before stop" >&2; exit 1; }
+    started=$(date +%s)
+    "$engine" stop --time 5 "$cid" >/dev/null
+    elapsed=$(( $(date +%s) - started ))
+    state=$("$engine" inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$cid")
+    [ "$elapsed" -le 5 ] && [ "$state" = exited:143 ] || {
+        echo "error: unexpected shutdown $state after ${elapsed}s" >&2
+        exit 1
+    }
+    "$engine" rm "$cid" >/dev/null
+    cid=""
+    echo "PASS: linux/$arch $digest (SIGTERM in ${elapsed}s)"
+done

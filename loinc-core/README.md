@@ -19,7 +19,7 @@ observations, and documents.
   `Glucose:MCnc:Pt:Ser/Plas:Qn`.
 - **`LoincTerm`**: one LOINC table row, with `Status` and `ClassType`.
 - **`LoincTableReader`**: streams terms from `Loinc.csv`, finding columns
-  by header name, with line-numbered errors.
+  by header name, with line-numbered errors. A CSV record larger than 1 MiB, including line endings, stops iteration.
 - **`LoincStore` / `SearchIndex`**: in-memory, code-ordered lookup, axis
   and class filters, and case-insensitive multi-word search over names and
   synonyms, plus an opt-in trigram `SearchIndex`.

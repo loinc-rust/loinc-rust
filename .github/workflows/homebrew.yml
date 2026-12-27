@@ -31,7 +31,10 @@ jobs:
       - name: Find or install Homebrew
         run: |
           if ! command -v brew && [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
-            NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+            revision=1df8e3f87f3a84ebc3ec2ebde1e17fcd44909b68
+            curl -fsSL "https://raw.githubusercontent.com/Homebrew/install/$revision/install.sh" -o install.sh
+            echo '1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b  install.sh' | shasum -a 256 -c -
+            NONINTERACTIVE=1 /bin/bash install.sh
           fi
           command -v brew || echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
       - name: Install, test, and uninstall

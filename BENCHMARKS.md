@@ -6,6 +6,17 @@ search cost, and whether a search index is worth it. Re-run with
 `cargo run --release --example search_bench -- path/to/Loinc.csv` (a real
 release). Prefix `/usr/bin/time -l` for peak memory on macOS.
 
+## 2026-12-27 full JSON export on LOINC 2.83
+
+For `loinc filter TABLE --format json` with 112,405 terms, the
+[December 26 audit](docs/audits/2026-12-26.md) measured a peak of
+714,309,632 bytes (681.2 MiB) on macOS. The release build with streamed
+output peaked at 328,040,448 bytes (312.8 MiB) in one run of
+`/usr/bin/time -l target/release/loinc filter TABLE --format json >/dev/null`.
+The CLI now writes each term as it renders it. Sorting still requires the
+selected terms in memory. Use a limit or raise the container memory budget
+for a large export. These are host measurements.
+
 ## 2026-12-25 limited CLI queries on LOINC 2.83
 
 The [audit](docs/audits/2026-12-25.md#memory-use) measured the locked release

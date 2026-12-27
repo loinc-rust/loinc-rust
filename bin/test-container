@@ -41,14 +41,12 @@ case "$arch_mode" in
 esac
 
 tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/loinc-container-test.XXXXXX")
-vol_name="loinc-rust-test-$$"
 tag_prefix="localhost/loinc-rust/test-$$"
 report_dir="target/container"
 report_file="${report_dir}/independence-report.txt"
 mkdir -p "$report_dir"
 
 cleanup() {
-    "$engine" volume rm -f "$vol_name" >/dev/null 2>&1 || true
     for a in amd64 arm64; do
         "$engine" rmi -f "${tag_prefix}:${version}-linux-${a}" >/dev/null 2>&1 || true
     done
@@ -122,12 +120,7 @@ for a in $arches; do
 done
 record_pass "Minimal FROM scratch image config and filesystem audit ($arches)"
 
-scan_args=""
-for a in $arches; do
-    scan_args="$scan_args ${bundle_online}/loinc-${version}-linux-${a}.oci.tar"
-done
-# shellcheck disable=SC2086
-"$SCRIPT_DIR/scan-container" $scan_args
+"$SCRIPT_DIR/scan-container" "$bundle_online"/*.oci.tar
 record_pass "Vulnerability scan with package coverage gate"
 
 echo "== Step 2: offline --no-cache rebuild with --network=none"
@@ -138,18 +131,11 @@ else
     CONTAINER_SIGNING_KEY="$priv_key" \
         "$SCRIPT_DIR/make-container" --arch "$make_arch" --output "$bundle_offline" --tag "$tag_prefix" --offline --no-cache
     "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_offline"
-    offline_scan_args=""
-    for a in $arches; do
-        offline_scan_args="$offline_scan_args ${bundle_offline}/loinc-${version}-linux-${a}.oci.tar"
-    done
-    # shellcheck disable=SC2086
-    "$SCRIPT_DIR/scan-container" --offline $offline_scan_args
+    "$SCRIPT_DIR/scan-container" --offline "$bundle_offline"/*.oci.tar
     record_pass "Offline --no-cache rebuild (--network=none), scan, and verification"
 fi
 
 echo "== Step 3: transfer bundle, tamper test, verify, load, and hardened runtime smoke tests"
-transfer_dir="$tmp_root/transferred"
-cp -R "$bundle_online" "$transfer_dir"
 
 # Confirm tampering is rejected.
 tamper_dir="$tmp_root/tampered"
@@ -161,105 +147,19 @@ if "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$tamper_dir" >/dev/nu
 fi
 record_pass "Tampered release bundle rejected"
 
-# Verify transferred bundle against separately trusted key and load without registry.
-"$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$transfer_dir"
-for a in $arches; do
-    "$engine" load -i "${transfer_dir}/loinc-${version}-linux-${a}.oci.tar" >/dev/null
-done
-record_pass "Transferred bundle verified against separate Ed25519 key and loaded offline"
+# Hosted CI sends only the signed bundle through artifact storage. The
+# second job obtains its trust anchor from a separate workflow output.
+if [ -n "${TEST_CONTAINER_EXPORT:-}" ]; then
+    [ ! -e "$TEST_CONTAINER_EXPORT" ] || { echo "error: export already exists" >&2; exit 1; }
+    cp -R "$bundle_online" "$TEST_CONTAINER_EXPORT"
+    echo "key_$host_arch=$(base64 < "$pub_key" | tr -d '\n')" >> "$GITHUB_OUTPUT"
+    record_pass "Exported signed $host_arch bundle for the separate runtime job"
+else
+    record_skip "Separate-host transfer requires the hosted runtime job"
+fi
 
-# Hardened runtime flags (spec/containerization-with-podman rule 3).
-FEDORA_IMAGE="registry.fedoraproject.org/fedora@sha256:e8f557c53f9cf21c1d1ee7a48630a1ab719ce43e3d3685b3c09ece33954eae8e" # Fedora 45
-
-run_hardened() {
-    arch="$1"
-    shift
-    "$engine" run --rm --init \
-        --platform "linux/$arch" \
-        --user 65532:65532 \
-        --read-only \
-        --cap-drop=ALL \
-        --security-opt=no-new-privileges \
-        --network=none \
-        --cpus=1 \
-        --memory=256m \
-        --memory-swap=256m \
-        --pids-limit=32 \
-        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
-        "${tag_prefix}:${version}-linux-${arch}" "$@"
-}
-
-"$engine" volume create "$vol_name" >/dev/null
-# Ensure volume root is writable by UID/GID 65532 in rootless userns.
-"$engine" run --rm --user 0:0 --network=none -v "${vol_name}:/work" \
-    "$FEDORA_IMAGE" \
-    chown 65532:65532 /work
-
-for a in $arches; do
-    echo "-- Runtime checks for linux/$a"
-    run_hardened "$a" | grep -q 'Usage: loinc'
-    test "$(run_hardened "$a" --version)" = "loinc ${version}"
-    test "$(run_hardened "$a" check-digit 8480)" = "8480-6"
-    run_hardened "$a" code 8480-6 LP14082-9 | grep -q 'valid'
-
-    # Read-only rootfs must reject writing outside /tmp or mounted volume.
-    if run_hardened "$a" fake table --terms 1 --seed 1 --output /usr/should-fail.csv >/dev/null 2>&1; then
-        echo "error: read-only rootfs allowed write to /usr" >&2
-        exit 1
-    fi
-
-    # /tmp tmpfs scratch write succeeds.
-    run_hardened "$a" fake table --terms 5 --seed 1 --output /tmp/scratch.csv >/dev/null 2>&1
-
-    # Persistent volume write then read-only /data query.
-    "$engine" run --rm --init \
-        --platform "linux/$a" \
-        --user 65532:65532 \
-        --read-only \
-        --cap-drop=ALL \
-        --security-opt=no-new-privileges \
-        --network=none \
-        --cpus=1 --memory=256m --memory-swap=256m --pids-limit=32 \
-        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
-        -v "${vol_name}:/work" \
-        "${tag_prefix}:${version}-linux-${a}" \
-        fake release "/work/fake-$a" --terms 20 --seed 7 --force >/dev/null
-
-    stats_out=$("$engine" run --rm --init \
-        --platform "linux/$a" \
-        --user 65532:65532 \
-        --read-only \
-        --cap-drop=ALL \
-        --security-opt=no-new-privileges \
-        --network=none \
-        --cpus=1 --memory=256m --memory-swap=256m --pids-limit=32 \
-        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
-        -v "${vol_name}:/data:ro" \
-        "${tag_prefix}:${version}-linux-${a}" \
-        stats "/data/fake-$a")
-    printf '%s\n' "$stats_out" | grep -q '20'
-
-    # Closed pipe (BrokenPipe) must not fail.
-    first_code=$(run_hardened "$a" fake codes --count 50 --seed 1 2>/dev/null | head -n 1)
-    [ -n "$first_code" ]
-
-    # Verify --init + SIGTERM graceful shutdown finishes promptly.
-    stop_cid=$("$engine" create --init \
-        --platform "linux/$a" \
-        --user 65532:65532 \
-        --read-only \
-        --cap-drop=ALL \
-        --security-opt=no-new-privileges \
-        --network=none \
-        -v "${vol_name}:/data:ro" \
-        "${tag_prefix}:${version}-linux-${a}" \
-        stats "/data/fake-$a")
-    "$engine" start "$stop_cid" >/dev/null
-    "$engine" stop --time 5 "$stop_cid" >/dev/null 2>&1 || true
-    "$engine" rm -f "$stop_cid" >/dev/null 2>&1 || true
-
-    record_pass "Hardened runtime smoke tests on linux/$a"
-done
+"$SCRIPT_DIR/test-container-runtime" "$pub_key" "$bundle_online"
+record_pass "Local verified image runtime checks ($arches)"
 
 cat > "$report_file" <<EOF
 # Container Independence Test Report (loinc ${version})
@@ -277,7 +177,7 @@ ${skipped:-none
 ## Remaining provider dependencies
 - Build-time base image: registry.fedoraproject.org (Fedora 45, digest-pinned; replaceable via BASE_IMAGE or local build-cache).
 - Build-time Rust installer/crates: static.rust-lang.org (SHA-256 pinned) and crates.io (Cargo.lock; cacheable for offline builds).
-- Vulnerability DB: ghcr.io/aquasecurity/trivy-db:2 (cacheable for --offline-scan).
+- Vulnerability data comes from ghcr.io/aquasecurity/trivy-db:2 and the CISA KEV catalog. Both are cached for offline checks.
 - Apt helper images (spec/apt only): public.ecr.aws/debian/debian and public.ecr.aws/ubuntu/ubuntu (rebuildable from https://deb.debian.org/debian via mmdebstrap).
 - Hosted CI: GitHub Actions (all build/scan/verify/test scripts live in bin/* and Makefile for portability).
 - Docker and Google dependencies: none.

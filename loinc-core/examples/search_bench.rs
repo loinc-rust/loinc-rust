@@ -137,6 +137,14 @@ fn per(total: Duration, count: u32) -> Duration {
     total.checked_div(count.max(1)).unwrap_or(total)
 }
 
+// spec/06 rule 4. Never time an empty sample.
+fn validate_sample(count: usize) -> Result<u32, Box<dyn Error>> {
+    if count == 0 {
+        return Err("no terms in release".into());
+    }
+    Ok(u32::try_from(count)?)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let with_index = !args.iter().any(|a| a == "--no-index");
@@ -173,14 +181,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     let lookups: Vec<String> = (0..LOOKUPS)
         .filter_map(|_| codes.get(rng.below(codes.len())).map(ToString::to_string))
         .collect();
+    let sampled = validate_sample(lookups.len())?;
     let start = Instant::now();
     let found = lookups
         .iter()
         .filter(|c| store.get_str(c).is_some())
         .count();
+    let elapsed = start.elapsed();
+    if found != lookups.len() || sampled != LOOKUPS {
+        return Err("lookup sample incomplete".into());
+    }
     println!(
-        "get_str: {:?} per lookup ({found} of {LOOKUPS} found)",
-        per(start.elapsed(), LOOKUPS)
+        "get_str: {:?} per lookup ({found} of {sampled} found)",
+        per(elapsed, sampled)
     );
 
     let start = Instant::now();
@@ -242,4 +255,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("the index returned different results from the scan".into());
     }
     Ok(())
+}
+
+#[test]
+fn benchmark_requires_work() {
+    // spec/06 rule 4
+    assert!(validate_sample(0).is_err());
+    assert_eq!(validate_sample(10_000).ok(), Some(LOOKUPS));
 }

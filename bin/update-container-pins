@@ -88,7 +88,7 @@ check_pin() {
 check_pin "Fedora 45" \
     "registry.fedoraproject.org/fedora:45" \
     "sha256:e8f557c53f9cf21c1d1ee7a48630a1ab719ce43e3d3685b3c09ece33954eae8e" \
-    Containerfile bin/make-deb bin/test-container bin/update-container-pins spec/containerization-with-podman/index.md
+    Containerfile bin/make-deb bin/update-container-pins spec/containerization-with-podman/index.md
 
 check_pin "Trivy v0.77.0" \
     "ghcr.io/aquasecurity/trivy:0.77.0" \

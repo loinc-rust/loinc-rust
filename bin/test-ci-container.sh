@@ -1,0 +1,446 @@
+# Sourced by bin/test-ci-local to share its assertions and temporary directory.
+# All signatures use disposable keys. No real registry or container engine is used.
+
+# Container supply-chain pin checks (spec/containerization-with-podman rule 4)
+(
+    check_container="$REPO_ROOT/bin/check-container-pins"
+    "$check_container" || fail "the repository's own container supply-chain files"
+
+    cf="$TMP_BASE/Containerfile.bad"
+    ci="$TMP_BASE/.containerignore.bad"
+    sc="$TMP_BASE/script.bad"
+    wf="$TMP_BASE/workflow.bad"
+
+    printf '*\n!Cargo.toml\n' > "$ci"
+    cat > "$cf" <<'EOF'
+ARG BASE_IMAGE=registry.fedoraproject.org/fedora@sha256:d6fed9d867dfa666f09fb8b1a2447b8e80bc63fefd59c6b2e1860232f19605e3 # Fedora 45
+FROM ${BASE_IMAGE} AS build
+FROM scratch
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/loinc"]
+EOF
+    "$check_container" --containerfile "$cf" --containerignore "$ci" || fail "valid Containerfile fixture rejected"
+
+    printf 'IMG="example.org/db:1"\n' > "$sc"
+    if "$check_container" --script "$sc" >"$sc.log" 2>&1; then fail "unpinned IMG"; fi
+    assert_contains "$(cat "$sc.log")" "image variable" "image assignment"
+
+    # Missing deny-by-default wildcard in .containerignore.
+    printf 'target/\n' > "$ci"
+    if "$check_container" --containerfile "$cf" --containerignore "$ci" >/dev/null 2>&1; then
+        fail ".containerignore without leading '*' must be refused"
+    fi
+    printf '*\n' > "$ci"
+
+    # Unpinned base image, root USER, shell ENTRYPOINT, secret ARG.
+    for bad in \
+        'FROM registry.fedoraproject.org/fedora:45
+FROM scratch
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/loinc"]' \
+        'FROM scratch
+USER 0:0
+ENTRYPOINT ["/usr/bin/loinc"]' \
+        'FROM scratch
+USER 65532:65532
+ENTRYPOINT /usr/bin/loinc' \
+        'ARG API_TOKEN=nope
+FROM scratch
+USER 65532:65532
+ENTRYPOINT ["/usr/bin/loinc"]'; do
+        printf '%s\n' "$bad" > "$cf"
+        if "$check_container" --containerfile "$cf" --containerignore "$ci" >/dev/null 2>&1; then
+            fail "invalid Containerfile fixture must be refused: $bad"
+        fi
+    done
+
+    printf 'FROM scratch AS builder\nUSER 65532:65532\nFROM scratch\nENTRYPOINT ["loinc"]\n' > "$cf"
+    if "$check_container" --containerfile "$cf" >"$cf.log" 2>&1; then fail "inherited builder USER"; fi
+    assert_contains "$(cat "$cf.log")" "final USER" "stage-local USER"
+    printf 'services:\n  db:\n    image: example.org/db:1\n' > "$wf"
+    if "$check_container" --workflow "$wf" >"$wf.log" 2>&1; then fail "unpinned service"; fi
+    assert_contains "$(cat "$wf.log")" "image must be digest-pinned" "service pin"
+    printf 'podman run --rm example.org/db:1\n' > "$sc"
+    if "$check_container" --script "$sc" >"$sc.log" 2>&1; then fail "unpinned run"; fi
+    assert_contains "$(cat "$sc.log")" "image must be digest-pinned" "literal image pin"
+
+    # Forbidden registry and action in scripts/workflows.
+    bad_reg="doc""ker.io/library/alpine:3.20"
+    printf 'IMG=%s\n' "$bad_reg" > "$sc"
+    if "$check_container" --script "$sc" >/dev/null 2>&1; then
+        fail "script referencing forbidden registry must be refused"
+    fi
+    bad_act="doc""ker/build-push-action"
+    printf '      - uses: %s@%s # v6.0.0\n' "$bad_act" "$(printf 'a%.0s' $(seq 40))" > "$wf"
+    if "$check_container" --workflow "$wf" >/dev/null 2>&1; then
+        fail "workflow using forbidden action must be refused"
+    fi
+)
+pass "bin/check-container-pins enforces Podman supply-chain rules"
+
+# Container vulnerability scan coverage and exception gates (spec/containerization-with-podman rule 6)
+(
+    mkdir -p "$TMP_BASE/policy/bin" "$TMP_BASE/policy/target/container"
+    cd "$TMP_BASE/policy"
+    cp "$REPO_ROOT"/bin/scan-container "$REPO_ROOT"/bin/container-sbom bin/
+    cp "$REPO_ROOT/Cargo.lock" "$REPO_ROOT/Cargo.toml" .
+    echo '{"count":1,"vulnerabilities":[{"cveID":"CVE-2099-0003"}]}' > target/container/kev.json
+    mock_bin="$TMP_BASE/mock-trivy"
+    mkdir -p "$mock_bin"
+    cat > "$mock_bin/trivy" <<'EOF'
+#!/bin/sh
+cat "$MOCK_TRIVY_JSON"
+EOF
+    printf '#!/bin/sh\nexit 0\n' > "$mock_bin/cargo-audit"
+    chmod +x "$mock_bin/trivy" "$mock_bin/cargo-audit"
+    report="$TMP_BASE/trivy.json"
+    exc="$TMP_BASE/exceptions.json"
+    printf '{"exceptions":[]}\n' > "$exc"
+
+    # Zero-package report must be rejected (coverage check).
+    printf '{"Results":[{"Type":"cargo","Packages":[]}]}\n' > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "zero-package scanner report must fail coverage check"
+    fi
+
+    pkgs=$(bin/container-sbom | jq -c '[.components[]|{Name:.name,Version:.version}]')
+    for change in 'map(.Name="other")' '.[0]=.[1]' '.[0].Version="0.0.0"'; do
+        bad=$(echo "$pkgs" | jq -c "$change")
+        printf '{"Results":[{"Type":"cargo","Packages":%s}]}\n' "$bad" > "$report"
+        if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >log 2>&1; then
+            fail "accepted incomplete lock coverage"
+        fi
+        assert_contains "$(cat log)" "missing locked packages: anstyle@" "identify missing package"
+    done
+
+    # Complete lockfile report passes.
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[]}]}\n' "$pkgs" > "$report"
+    PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null || fail "clean 8-package report should pass"
+
+    # Fixable HIGH must be blocked even when listed in exceptions.
+    printf '{"exceptions":[{"id":"CVE-2099-0001","reason":"test","owner":"sec","mitigation":"none","expires":"2099-12-31"}]}\n' > "$exc"
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[{"VulnerabilityID":"CVE-2099-0001","Severity":"HIGH","FixedVersion":"1.2.3","PkgName":"clap","InstalledVersion":"1.2.2"}]}]}\n' "$pkgs" > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "fixable HIGH must be blocked even with exception"
+    fi
+
+    # Join a CVE and a RustSec vendor alias to the CISA fixture.
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[{"VulnerabilityID":"CVE-2099-0003","Severity":"MEDIUM","PkgName":"clap","InstalledVersion":"1.2.2"}]}]}\n' "$pkgs" > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "KEV must be blocked even with exception"
+    fi
+
+    sed 's/"VulnerabilityID":"CVE-2099-0003"/"VulnerabilityID":"RUSTSEC-2099-0001","VendorIDs":["CVE-2099-0003"]/' "$report" > aliases
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$PWD/aliases" bin/scan-container --offline --exceptions "$exc" >log 2>&1; then
+        fail "known exploited vendor alias was accepted"
+    fi
+    assert_contains "$(cat log)" "KEV: RUSTSEC" "alias came from catalog"
+    # Unfixable HIGH without exception must be blocked.
+    printf '{"exceptions":[]}\n' > "$exc"
+    printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[{"VulnerabilityID":"CVE-2099-0002","Severity":"HIGH","PkgName":"clap","InstalledVersion":"1.2.2"}]}]}\n' "$pkgs" > "$report"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "unfixable HIGH without exception must be blocked"
+    fi
+
+    # Expired exception must be rejected.
+    printf '{"exceptions":[{"id":"CVE-2099-0002","reason":"test","owner":"sec","mitigation":"none","expires":"2020-01-01"}]}\n' > "$exc"
+    if PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "expired exception must be rejected"
+    fi
+
+    # Valid unexpired exception accepts unfixable HIGH.
+    printf '{"exceptions":[{"id":"CVE-2099-0002","reason":"upstream pending","owner":"sec","mitigation":"isolated","expires":"2099-12-31"}]}\n' > "$exc"
+    PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null || fail "valid unexpired exception should accept unfixable HIGH"
+)
+pass "bin/scan-container enforces coverage and exception gates"
+
+# Container scan and publication (spec/containerization-with-podman rules 6 and 7)
+(
+    vdir="$TMP_BASE/oci-verify"
+    bundle="$vdir/bundle"
+    arc_root="$vdir/arc"
+    mkdir -p "$bundle" "$arc_root/blobs/sha256" "$vdir/keys" "$vdir/wrong-keys"
+
+    openssl genpkey -algorithm ED25519 -out "$vdir/keys/rel.key.pem" >/dev/null 2>&1
+    openssl pkey -in "$vdir/keys/rel.key.pem" -pubout -out "$vdir/keys/rel.pub.pem" >/dev/null 2>&1
+    openssl genpkey -algorithm ED25519 -out "$vdir/wrong-keys/other.key.pem" >/dev/null 2>&1
+    openssl pkey -in "$vdir/wrong-keys/other.key.pem" -pubout -out "$vdir/wrong-keys/other.pub.pem" >/dev/null 2>&1
+    cp "$vdir/keys/rel.pub.pem" "$bundle/signer.pub.pem"
+
+    # Run the real Make target, verifier and scan policy with no network or engine.
+    cd "$vdir"
+    mkdir -p bin spec/containerization-with-podman target/container/old
+    cp "$REPO_ROOT/Makefile" "$REPO_ROOT/Cargo.lock" .
+    cp "$REPO_ROOT/Containerfile" "$REPO_ROOT/rust-toolchain.toml" .
+    for script in scan-container verify-container make-container publish-container container-sbom rescan-container test-container-runtime; do
+        cp "$REPO_ROOT/bin/$script" bin/
+    done
+    mkdir inputs
+    cat >bin/curl <<'EOF'
+#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+echo '{"count":1,"vulnerabilities":[{"cveID":"CVE-2099-0003"}]}' > "$2"
+EOF
+    chmod +x bin/curl
+    printf '[workspace.package]\nversion = "9.9.9"\n' > Cargo.toml
+    printf '{"exceptions":[]}\n' > spec/containerization-with-podman/exceptions.json
+    touch target/container/old/stale.oci.tar
+    export PATH="$vdir/bin:$PATH" CONTAINER_ENGINE="$vdir/bin/podman"
+    export calls="$vdir/calls" clean="$vdir/clean.json"
+    awk -F '"' '/^name = / { name=$2 } /^version = "/ { print name, $2 }' Cargo.lock |
+        jq -Rn '[inputs | split(" ") | {Name:.[0],Version:.[1]}] | {Results:[{Type:"cargo",Packages:.}]}' > "$clean"
+    cat > bin/trivy <<'EOF'
+#!/bin/sh
+set -eu
+case "$1" in
+    fs) target=$2 ;;
+    image)
+        [ "$2" = --input ]
+        manifest=$(jq -r '.manifests[0].digest' "$3/index.json")
+        config=$(jq -r '.config.digest' "$3/blobs/sha256/${manifest#sha256:}")
+        target=$(jq -r '.architecture' "$3/blobs/sha256/${config#sha256:}")
+        ;;
+    *) exit 2 ;;
+esac
+echo "$target" >> "$calls"
+case "$target-${failure:-}" in
+    Cargo.lock-policy-lock|arm64-policy) jq '.Results[0].Vulnerabilities=[{VulnerabilityID:"CVE-2099-0001",Severity:"HIGH",FixedVersion:"1.0"}]' "$clean" ;;
+    arm64-duplicate) jq '.Results[0].Packages[0]=.Results[0].Packages[1]' "$clean" ;;
+    arm64-error) echo "scanner unavailable" >&2; exit 1 ;;
+    arm64-empty) exit 0 ;;
+    arm64-rebuild) printf 'replaced' > "$source_archive"; cat "$clean" ;;
+    *) cat "$clean" ;;
+esac
+EOF
+    cat > bin/podman <<'EOF'
+#!/bin/sh
+case "$1" in
+    info) echo true ;;
+    image) printf '%064d\n' 2 ;;
+    build) exit 0 ;;
+    save) cp "inputs/${5##*/}" "$5" ;;
+    load)
+        echo "load ${3##*/}" >> "$calls"
+        cmp "$3" "target/container/9.9.9/${3##*/}" || exit 1
+        echo "Loaded image: test/${3##*/}"
+        ;;
+    manifest) echo "manifest $2" >> "$calls"; [ "$2" != exists ] ;;
+    *) exit 2 ;;
+esac
+EOF
+    printf '#!/bin/sh\nexit 0\n' > bin/cargo
+    chmod +x bin/trivy bin/podman bin/cargo
+
+    # Sign two distinct archives so that rejection of the last image exercises
+    # the whole bundle before the publisher touches the manifest.
+    printf 'layer-bytes' > "$vdir/layer.tar"
+    layer_sha=$(sha256sum "$vdir/layer.tar" | awk '{ print $1 }')
+    cp "$vdir/layer.tar" "$arc_root/blobs/sha256/$layer_sha"
+    printf '{"imageLayoutVersion":"1.0.0"}' > "$arc_root/oci-layout"
+    for arch in amd64 arm64; do
+        name="loinc-9.9.9-linux-$arch.oci.tar"
+        printf '{"os":"linux","architecture":"%s"}' "$arch" > "$vdir/cfg.json"
+        cfg_sha=$(sha256sum "$vdir/cfg.json" | awk '{ print $1 }')
+        cp "$vdir/cfg.json" "$arc_root/blobs/sha256/$cfg_sha"
+        printf '{"schemaVersion":2,"config":{"digest":"sha256:%s"},"layers":[{"digest":"sha256:%s"}]}' "$cfg_sha" "$layer_sha" > "$vdir/manifest.json"
+        man_sha=$(sha256sum "$vdir/manifest.json" | awk '{ print $1 }')
+        cp "$vdir/manifest.json" "$arc_root/blobs/sha256/$man_sha"
+        printf '{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"}]}' "$man_sha" > "$arc_root/index.json"
+        tar -cf "inputs/$name" -C "$arc_root" oci-layout index.json blobs
+    done
+    export CONTAINER_SIGNING_KEY="$vdir/keys/rel.key.pem"
+    bin/make-container --arch all --output "$bundle" >/dev/null
+    if bin/make-container --arch amd64 --output "$bundle" >output 2>&1; then
+        fail "accepted stale arm64 artifact"
+    fi
+    assert_contains "$(cat output)" "unrelated artifact" "stale archive diagnostic"
+
+    # rule 5. A substituted cache tag must not reach the build.
+    channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+    printf '%064d\n' 1 > "target/container/cache-$channel.id"
+    if bin/make-container --offline --arch amd64 --output offline > output 2>&1; then
+        fail "offline cache substitution accepted"
+    fi
+    assert_contains "$(cat output)" "offline cache identity changed" "substituted cache"
+
+    # Sign deliberately invalid metadata to isolate each inner check.
+    resign() (
+        cd "$bundle"
+        sha256sum *.oci.tar *.sbom.cdx.json *.provenance.intoto.json > SHA256SUMS
+        for file in SHA256SUMS *.provenance.intoto.json; do
+            openssl pkeyutl -sign -inkey "$CONTAINER_SIGNING_KEY" -rawin -in "$file" -out "$file.sig"
+        done
+    )
+    reject_metadata() {
+        cp "$1" original
+        jq "$2" original > "$1"
+        resign
+        if bin/verify-container --public-key keys/rel.pub.pem bundle >output 2>&1; then
+            fail "accepted invalid $1"
+        fi
+        assert_contains "$(cat output)" "$3" "wrong verification failure"
+        mv original "$1"
+        resign
+    }
+    prov="$bundle/loinc-9.9.9.provenance.intoto.json"
+    reject_metadata "$bundle/loinc-9.9.9.sbom.cdx.json" '.components |= map({})' "SBOM components"
+    reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies |= map({})' "signed build inputs"
+    reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies[0].digest.sha256=("a"*64)' "signed build inputs"
+
+    # Valid bundle passes with separate key.
+    bin/verify-container --public-key "$vdir/keys/rel.pub.pem" "$bundle" >/dev/null || fail "valid signed OCI bundle failed verification"
+
+    # Key inside bundle must be rejected.
+    if bin/verify-container --public-key "$bundle/signer.pub.pem" "$bundle" >/dev/null 2>&1; then
+        fail "public key inside bundle must be rejected"
+    fi
+
+    # Wrong key must be rejected.
+    if bin/verify-container --public-key "$vdir/wrong-keys/other.pub.pem" "$bundle" >/dev/null 2>&1; then
+        fail "wrong public key must be rejected"
+    fi
+
+    make_cmd=$(command -v gmake || command -v make)
+    scans=$(printf '%s\n' Cargo.lock amd64 arm64)
+    : > "$calls"
+    if "$make_cmd" scan-container >output 2>&1; then
+        fail "make scan-container accepted a missing archive set"
+    fi
+    assert_contains "$(cat output)" "no OCI archives" "missing archive diagnostic"
+    mkdir target/container/9.9.9
+    cp "$bundle"/*.oci.tar target/container/9.9.9/
+    "$make_cmd" scan-container >/dev/null || fail "scan of current version failed"
+    assert_eq "$scans" "$(cat "$calls")" "make must scan both current archives only"
+    if failure=policy "$make_cmd" scan-container >output 2>&1; then
+        fail "make scan-container ignored an image policy failure"
+    fi
+    assert_contains "$(cat output)" "FIXABLE_HIGH" "make must propagate scan failures"
+
+    export TMPDIR="$vdir/temp with spaces"
+    mkdir "$TMPDIR"
+    publish_fixture() {
+        bin/publish-container --public-key keys/rel.pub.pem --registry example.invalid/loinc bundle
+    }
+    : > "$calls"
+    if failure=policy-lock publish_fixture >output 2>&1; then
+        fail "publisher ignored a lockfile policy failure"
+    fi
+    assert_contains "$(cat output)" "FIXABLE_HIGH" "lockfile policy rejection"
+    assert_eq Cargo.lock "$(cat "$calls")" "stop on lockfile failure"
+    for failure in policy error empty duplicate; do
+        export failure
+        : > "$calls"
+        if publish_fixture >output 2>&1; then
+            fail "publisher accepted arm64 scan failure ($failure)"
+        fi
+        assert_eq "$scans" "$(cat "$calls")" "no engine operations on $failure"
+        case "$failure" in
+            policy) assert_contains "$(cat output)" "FIXABLE_HIGH" "policy rejection" ;;
+            error) assert_contains "$(cat output)" "scanner unavailable" "scanner failure" ;;
+            duplicate) assert_contains "$(cat output)" "missing locked packages: anstyle@" "duplicate image coverage" ;;
+            empty) assert_contains "$(cat output)" "invalid scanner report" "empty report" ;;
+        esac
+    done
+    # Replace an input after scanning it. The engine must load the scanned bytes.
+    export source_archive="$bundle/loinc-9.9.9-linux-arm64.oci.tar"
+    : > "$calls"
+    failure=rebuild publish_fixture >/dev/null || fail "clean signed bundle should publish"
+    assert_eq replaced "$(cat "$source_archive")" "fixture must replace the source archive"
+    cp target/container/9.9.9/*arm64.oci.tar "$source_archive"
+    unset failure
+    assert_eq "$scans
+manifest exists
+manifest create
+load loinc-9.9.9-linux-amd64.oci.tar
+manifest add
+load loinc-9.9.9-linux-arm64.oci.tar
+manifest add
+manifest push" "$(cat "$calls")" "all scans must precede publication"
+
+    : > "$calls"
+    # Rule 8. The transfer runner must reject an existing image and a
+    # failed store inspection before trying to load any archive.
+    (
+        mkdir engine
+        cat >engine/podman <<'EOF'
+#!/bin/sh
+case "$1" in
+    info) echo true ;;
+    volume) exit 0 ;;
+    image) exit "$STORE_STATUS" ;;
+    *) echo unexpected >> "$calls"; exit 1 ;;
+esac
+EOF
+        chmod +x engine/podman
+        export CONTAINER_ENGINE="$vdir/engine/podman" REQUIRE_FRESH_STORE=1
+        for STORE_STATUS in 0 125; do
+            export STORE_STATUS
+            if bin/test-container-runtime keys/rel.pub.pem bundle >output 2>&1; then fail "store accepted"; fi
+            case "$STORE_STATUS" in
+                0) assert_contains "$(cat output)" "already present" "fresh image store" ;;
+                125) assert_contains "$(cat output)" "cannot inspect" "failed store inspection" ;;
+            esac
+        done
+        assert_eq "" "$(cat "$calls")" "load started before store check"
+    )
+
+    # Rule 8. Scan the released digest and tagged lockfile, independently
+    # of the current branch or any rebuild.
+    (
+        git init -q
+        git add Cargo.toml Cargo.lock
+        git -c commit.gpgsign=false -c user.name=Test -c user.email=test@example.invalid commit -qm release
+        git -c tag.gpgsign=false tag v9.9.9
+        export manifest_digest="sha256:$man_sha"
+        cat >bin/skopeo <<'EOF'
+#!/bin/sh
+set -eu
+case "$1" in
+    list-tags) echo '{"Tags":["latest","9.9.9"]}' ;;
+    inspect) echo "{\"manifests\":[{\"digest\":\"$manifest_digest\"}]}" ;;
+    copy)
+        [ "$2" = --preserve-digests ]
+        [ "$3" = "docker://example.invalid/loinc@$manifest_digest" ]
+        cp inputs/*arm64.oci.tar "${4#oci-archive:}"
+        ;;
+    *) exit 1 ;;
+esac
+EOF
+        chmod +x bin/skopeo
+        bin/rescan-container example.invalid/loinc >output
+        assert_contains "$(cat output)" "$manifest_digest" "named released digest"
+        assert_eq "$(printf 'Cargo.lock\narm64')" "$(cat "$calls")" "released image scan"
+    )
+    : > "$calls"
+    # Publish rejects Docker and Google registries before loading anything.
+    for bad_reg in "doc""ker.io/org/loinc" "g""cr.io/proj/loinc" "us-docker.p""kg.dev/proj/repo/loinc"; do
+        if bin/publish-container --public-key "$vdir/keys/rel.pub.pem" --registry "$bad_reg" "$bundle" >output 2>&1; then
+            fail "publish-container must refuse $bad_reg"
+        fi
+        assert_contains "$(cat output)" "refusing forbidden" "specific registry refusal"
+    done
+    assert_eq "" "$(cat "$calls")" "registry refused before engine access"
+
+    printf 'tampered!' >> "$arc_root/blobs/sha256/$layer_sha"
+    tar -cf "$source_archive" -C "$arc_root" oci-layout index.json blobs
+    if bin/verify-container --public-key "$vdir/keys/rel.pub.pem" "$bundle" >/dev/null 2>&1; then
+        fail "tampered OCI archive must be rejected"
+    fi
+    : > "$calls"
+    if publish_fixture >output 2>&1; then
+        fail "publisher accepted a tampered archive"
+    fi
+    assert_contains "$(cat output)" "checksum verification failed" "verify before scan"
+    assert_eq "" "$(cat "$calls")" "unverified archives must never reach scanner or engine"
+
+    # Update both signed outer digests, leaving the layer digest invalid.
+    arc_sha=$(sha256sum "$source_archive" | awk '{print $1}')
+    jq --arg sha "$arc_sha" '(.subject[]|select(.annotations.architecture=="arm64").digest.sha256)=$sha' "$prov" > updated
+    mv updated "$prov"
+    resign
+    if bin/verify-container --public-key keys/rel.pub.pem bundle >output 2>&1; then
+        fail "accepted a corrupt layer"
+    fi
+    assert_contains "$(cat output)" "corrupted blob for loinc-9.9.9-linux-arm64.oci.tar layer" "inner layer diagnostic"
+)
+pass "bin/verify-container and bin/publish-container guardrails"

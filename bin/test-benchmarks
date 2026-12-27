@@ -1,9 +1,8 @@
 #!/bin/sh
 # Run the search benchmark (examples/search_bench.rs) in release mode.
 #
-# The project has zero dependencies, dev-dependencies included (CLAUDE.md
-# rule 2), so the benchmark is a std-only example rather than a criterion
-# bench. Record results in BENCHMARKS.md.
+# loinc-core has no external dependencies (CLAUDE.md rule 2).
+# Record measurements from this std-only example in BENCHMARKS.md.
 #
 #   bin/test-benchmarks                    # synthetic table
 #   bin/test-benchmarks path/to/Loinc.csv  # a real release

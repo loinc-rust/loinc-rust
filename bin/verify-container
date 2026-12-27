@@ -110,13 +110,42 @@ for f in "$abs_bundle"/*.sbom.cdx.json; do
     sbom_count=$((sbom_count + 1))
 done
 [ "$sbom_count" -eq 1 ] || { echo "error: expected exactly 1 *.sbom.cdx.json in $abs_bundle (found $sbom_count)" >&2; exit 1; }
-jq -e '.bomFormat == "CycloneDX" and (.components | length >= 8)' "$sbom_file" >/dev/null || {
-    echo "error: SBOM invalid or has fewer than 8 components" >&2
-    exit 1
-}
-
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/loinc-verify.XXXXXX")
 trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+# Compare signed claims to independent inputs from the trusted checkout.
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+"$root/bin/container-sbom" > "$tmp_dir/expected.json"
+jq -e --slurpfile expected "$tmp_dir/expected.json" '
+    .bomFormat == "CycloneDX" and .specVersion == "1.5" and
+    (.components | sort_by(.purl)) == ($expected[0].components | sort_by(.purl))
+' "$sbom_file" >/dev/null || { echo "error: SBOM components differ from Cargo.lock" >&2; exit 1; }
+
+base=$(sed -n 's/^ARG BASE_IMAGE=\([^ ]*\).*/\1/p' "$root/Containerfile")
+version=$(jq -er '.metadata.component.version' "$tmp_dir/expected.json")
+channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$root/rust-toolchain.toml")
+cache=""
+if jq -e '.predicate.buildDefinition.externalParameters.offline == true' "$prov_file" >/dev/null; then
+    cache=$(cat "$root/target/container/cache-$channel.id")
+    printf '%s\n' "$cache" | grep -Eq '^[0-9a-f]{64}$'
+fi
+digest() {
+    hash=$(sha256sum "$1") || return 1
+    printf '%s\n' "${hash%% *}"
+}
+jq -e --arg version "$version" --arg base "$base" --arg cache "$cache" \
+    --arg cf "$(digest "$root/Containerfile")" --arg lock "$(digest "$root/Cargo.lock")" \
+    --arg sbom "$(digest "$sbom_file")" --arg name "${sbom_file##*/}" '
+    .predicate.buildDefinition as $build |
+    $build.externalParameters.version == $version and
+    $build.externalParameters.offline == ($cache != "") and
+    ($build.resolvedDependencies | sort_by(.uri)) == ([
+        {uri:("oci://" + $base),digest:{sha256:($base | split("@sha256:")[1])}},
+        {uri:"file://Containerfile",digest:{sha256:$cf}},
+        {uri:"file://Cargo.lock",digest:{sha256:$lock}},
+        {uri:("file://" + $name),digest:{sha256:$sbom}}
+    ] + (if $cache == "" then [] else [{uri:"podman:build-cache",digest:{sha256:$cache}}] end) | sort_by(.uri))
+' "$prov_file" >/dev/null || { echo "error: signed build inputs differ from trusted inputs" >&2; exit 1; }
 
 check_blob() {
     root="$1"

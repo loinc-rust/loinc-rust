@@ -1,7 +1,11 @@
 //! Unit tests for every subcommand, run against a fictional release written
 //! to a temporary directory (spec/11).
 
+use super::fake::{posix_quote, powershell_quote, windows_quote, write_table};
+use super::render::TSV_COLUMNS;
 use super::*;
+use loinc_fake::{FakeOptions, generate};
+use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -277,6 +281,7 @@ fn a_fake_run_without_a_seed_is_random_and_can_be_repeated() {
         again.extend(args(&["--seed", seed]));
         let mut no_notes = String::new();
         assert_eq!(run_with_notes(&again, &mut no_notes).unwrap(), first);
+        assert_eq!(run(&again).unwrap(), first);
         assert_eq!(no_notes, "", "the seed was given");
     }
 }
@@ -331,6 +336,11 @@ fn suggested_commands_quote_the_directory() {
     assert_eq!(windows_quote(r"C:\my fake\"), r#""C:\my fake\\""#);
     assert_eq!(windows_quote("it's"), "\"it's\"");
     assert_eq!(windows_quote(""), "\"\"");
+    assert_eq!(
+        powershell_quote("$HOME/it's %TEMP%"),
+        "'$HOME/it''s %TEMP%'"
+    );
+    assert_eq!(powershell_quote("test"), "test");
     let dir = temp_dir("with space");
     let path = dir.display().to_string();
     let out = ok(&["fake", "release", &path, "--terms", "3"]);
@@ -584,4 +594,40 @@ fn claims_attachments_are_named_in_both_reports() {
         ok(&["lookup", &path, &data.terms[0].code.to_string()]).contains("(claims attachments)")
     );
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn streamed_results_match_library_and_propagate_io_failures() {
+    // spec/11 rules 4, 6 and 8.
+    let (dir, path) = release("stream", "100");
+    for format in ["json", "text", "tsv"] {
+        let argv = args(&["filter", &path, "--format", format]);
+        let mut bytes = Vec::new();
+        run_to(&argv, &mut String::new(), &mut bytes).unwrap();
+        assert_eq!(bytes, run(&argv).unwrap().as_bytes());
+        let mut small = [0; 16];
+        let failure = run_to(&argv, &mut String::new(), &mut small.as_mut_slice()).unwrap_err();
+        assert!(failure.to_string().contains("cannot write the output"));
+        assert!(failure.source().is_some());
+        assert_ne!(small, [0; 16]);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn windows_suggestions_distinguish_variable_expansion() {
+    // spec/11 rule 7. Exercise each shell even on non-Windows hosts.
+    let mut output = String::new();
+    fake::suggestions(&mut output, "-plain", true);
+    assert!(output.contains("try:\n  loinc stats -- -plain\n"));
+    output.clear();
+    fake::suggestions(&mut output, "$HOME's data", true);
+    assert!(output.contains("PowerShell:\n  loinc stats '$HOME''s data'\n"));
+    assert!(output.contains("cmd.exe:\n  loinc stats \"$HOME's data\"\n"));
+    for path in ["%TEMP%", "!value!"] {
+        output.clear();
+        fake::suggestions(&mut output, path, true);
+        assert!(output.contains(&format!("PowerShell:\n  loinc stats '{path}'\n")));
+        assert!(!output.contains("cmd.exe"));
+    }
 }

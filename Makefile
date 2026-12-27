@@ -71,7 +71,13 @@ container:
 	bin/make-container --arch all
 
 scan-container:
-	bin/scan-container
+	@set -eu; \
+	version=$$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$$/\1/p' Cargo.toml); \
+	[ -n "$$version" ] || { echo "error: no version in Cargo.toml" >&2; exit 1; }; \
+	dir="target/container/$$version"; \
+	set -- "$$dir"/*.oci.tar; \
+	[ -f "$$1" ] || { echo "error: no OCI archives in $$dir. Run make container first." >&2; exit 1; }; \
+	bin/scan-container "$$@"
 
 test-container:
 	bin/test-container

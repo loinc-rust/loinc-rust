@@ -25,11 +25,11 @@
 //! # Try it without a LOINC account
 //!
 //! ```sh
-//! loinc fake release ./fake --terms 2000 --seed 7   # fictional; the same every time
+//! loinc fake release ./fake --terms 5000 --seed 42   # fictional; the same every time
 //! loinc stats ./fake
 //! loinc search ./fake glucose serum
 //! loinc filter ./fake --system Urine --scale Ord --format tsv
-//! loinc lookup ./fake "$(loinc fake codes --count 1 --seed 7)"   # usually not found: a new code
+//! loinc lookup ./fake 9023199-4
 //! ```
 //!
 //! # Design
@@ -42,7 +42,8 @@
 //! workspace's one external dependency (spec/11 rule 1), with default
 //! features off and no derive macros, so it pulls in no proc-macro crates.
 //!
-//! [`run`] is the single entry point. It returns the output as a `String`
+//! [`run`] collects output for library callers. [`run_to`] streams query rows.
+//! [`run`] returns the output as a `String`
 //! instead of printing, so every subcommand is testable without spawning the
 //! binary:
 //!
@@ -68,18 +69,26 @@
 
 #![forbid(unsafe_code)]
 
+mod args;
+mod fake;
 mod json;
+mod render;
+use args::{
+    command, count, fake_command, fake_options, format, limit, output, prefix, random_seed,
+    strings, table, text,
+};
+use fake::{cmd_fake_codes, cmd_fake_release, cmd_fake_table};
+use render::{Format, render};
 
+use clap::ArgMatches;
 use clap::error::ErrorKind;
-use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use loinc_core::prelude::*;
-use loinc_fake::{FakeError, FakeOptions, LOINC_TABLE_PATH, generate};
+use loinc_fake::{FakeError, LOINC_TABLE_PATH};
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt::{self, Write as _};
-use std::fs::{self, File};
-use std::hash::{BuildHasher, Hasher, RandomState};
-use std::io::{self, BufReader, Write as _};
+use std::fs::File;
+use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 
 /// Exit status for success (spec/11 rule 3).
@@ -108,6 +117,8 @@ pub enum CliError {
         /// One line saying what failed.
         message: String,
     },
+    /// Streaming output failed.
+    Output(io::Error),
     /// A file or directory could not be read or written.
     Io {
         /// The path involved.
@@ -197,6 +208,7 @@ impl fmt::Display for CliError {
                 write!(f, "{} exists; pass --force to replace it", path.display())
             }
             Self::Fake(e) => e.fmt(f),
+            Self::Output(e) => write!(f, "cannot write the output: {e}"),
         }
     }
 }
@@ -207,6 +219,7 @@ impl Error for CliError {
             Self::Io { source, .. } => Some(source),
             Self::Table { source, .. } => Some(source),
             Self::Fake(e) => Some(e),
+            Self::Output(e) => Some(e),
             _ => None,
         }
     }
@@ -219,7 +232,9 @@ impl From<FakeError> for CliError {
 }
 
 /// Run the command line on `args` (without the program name) and return
-/// what it prints on success. `--help` and `--version` succeed with their
+/// what it prints on success. This omits seed notes. Pass `--seed` to
+/// reproduce fake data or use [`run_with_notes`] to capture the chosen seed.
+/// `--help` and `--version` succeed with their
 /// text, and no arguments at all succeed with the help.
 ///
 /// ```
@@ -258,29 +273,65 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 ///
 /// See [`CliError`].
 pub fn run_with_notes(args: &[String], notes: &mut String) -> Result<String, CliError> {
+    let mut result = String::new();
+    dispatch(args, notes, &mut |row| {
+        result.push_str(row);
+        Ok(())
+    })?;
+    Ok(result)
+}
+
+/// Run a command, streaming search and filter results after table validation.
+/// Notes are the same as for [`run_with_notes`]. The caller flushes the writer.
+///
+/// # Errors
+/// Returns [`CliError`] on command failure, including [`CliError::Output`]
+/// when writing fails. A partial lookup report stays in [`CliError::Failed`].
+pub fn run_to(
+    args: &[String],
+    notes: &mut String,
+    out: &mut impl io::Write,
+) -> Result<(), CliError> {
+    dispatch(args, notes, &mut |row| out.write_all(row.as_bytes()))
+}
+
+fn dispatch(
+    args: &[String],
+    notes: &mut String,
+    emit: &mut dyn FnMut(&str) -> io::Result<()>,
+) -> Result<(), CliError> {
     let matches = match command()
         .try_get_matches_from(std::iter::once("loinc").chain(args.iter().map(String::as_str)))
     {
         Ok(matches) => matches,
         Err(e) => {
             return match e.kind() {
-                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => Ok(e.to_string()),
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+                    emit(&e.to_string()).map_err(CliError::Output)
+                }
                 // `loinc` alone asks for nothing wrong (spec/11 rule 3).
-                _ if args.is_empty() => Ok(e.to_string()),
+                _ if args.is_empty() => emit(&e.to_string()).map_err(CliError::Output),
                 _ => Err(CliError::Usage(e.to_string())),
             };
         }
     };
-    match matches.subcommand() {
+    let message = match matches.subcommand() {
         Some(("code", m)) => cmd_code(&strings(m, "codes")),
         Some(("check-digit", m)) => cmd_check_digit(&strings(m, "items"), prefix(m)),
         Some(("lookup", m)) => cmd_lookup(&table(m), &strings(m, "codes"), format(m)),
-        Some(("search", m)) => cmd_search(&table(m), &strings(m, "words"), limit(m), format(m)),
-        Some(("filter", m)) => cmd_filter(&table(m), &Filter::from_matches(m), limit(m), format(m)),
+        Some(("search", m)) => {
+            let store = cmd_search(&table(m), &strings(m, "words"), limit(m))?;
+            return render(store.iter(), format(m), false, emit).map_err(CliError::Output);
+        }
+        Some(("filter", m)) => {
+            let store = cmd_filter(&table(m), &Filter::from_matches(m), limit(m))?;
+            return render(store.iter(), format(m), false, emit).map_err(CliError::Output);
+        }
         Some(("stats", m)) => cmd_stats(&table(m)),
         Some(("fake", m)) => run_fake(m, notes),
         _ => Err(CliError::Usage(command().render_help().to_string())),
-    }
+    }?;
+    emit(&message).map_err(CliError::Output)
 }
 
 /// `loinc fake`, with a random seed unless `--seed` gives one (spec/11
@@ -317,361 +368,6 @@ fn run_fake(m: &ArgMatches, notes: &mut String) -> Result<String, CliError> {
     }
     Ok(out)
 }
-
-// ---------------------------------------------------------------------------
-// The command line definition (spec/11 rule 2).
-
-/// The whole `loinc` command line.
-fn command() -> Command {
-    Command::new("loinc")
-        .version(env!("CARGO_PKG_VERSION"))
-        .about("LOINC® codes, tables, and fictional test data")
-        .long_about(
-            "LOINC® codes, tables, and fictional test data.\n\n\
-             Validate codes and compute check digits with no data at all; look up, search, \
-             filter, and summarize a Loinc.csv you downloaded from https://loinc.org; or \
-             generate a fictional, LOINC-shaped release to try everything without one.",
-        )
-        .after_help(
-            "Examples:\n  \
-             loinc code 8480-6 LP14082-9\n  \
-             loinc check-digit 8480 --prefix LP\n  \
-             loinc fake release ./fake --terms 1000\n  \
-             loinc search ./fake glucose serum\n  \
-             loinc filter ./fake --system Bld --format tsv",
-        )
-        .subcommand_required(true)
-        .arg_required_else_help(true)
-        .subcommand(
-            Command::new("code")
-                .about("Validate LOINC term codes and LP/LA/LL/LG codes")
-                .long_about(
-                    "Validate LOINC term codes (8480-6) and prefixed codes (LP14082-9). \
-                     Prints one line per code: the code, its kind, and 'valid' or why not. \
-                     Exits 1 if any code is invalid.",
-                )
-                .arg(
-                    Arg::new("codes")
-                        .value_name("CODE")
-                        .required(true)
-                        .num_args(1..)
-                        .help("Codes to check"),
-                ),
-        )
-        .subcommand(
-            Command::new("check-digit")
-                .about("Compute the mod-10 check digit for item numbers")
-                .long_about(
-                    "Compute the LOINC mod-10 check digit for item numbers and print each \
-                     complete code. With --prefix, the digit covers the prefix letters too \
-                     (LOINC Users' Guide Appendix C.2).",
-                )
-                .arg(
-                    Arg::new("items")
-                        .value_name("ITEM")
-                        .required(true)
-                        .num_args(1..)
-                        .help("Item numbers, such as 8480"),
-                )
-                .arg(prefix_arg().help("Build LP/LA/LL/LG codes instead of term codes")),
-        )
-        .subcommand(
-            Command::new("lookup")
-                .about("Show every field of terms, by code")
-                .arg(table_arg())
-                .arg(
-                    Arg::new("codes")
-                        .value_name("CODE")
-                        .required(true)
-                        .num_args(1..)
-                        .help("Term codes to look up"),
-                )
-                .arg(format_arg()),
-        )
-        .subcommand(
-            Command::new("search")
-                .about("Find terms matching every word (code, names, synonyms, component)")
-                .arg(table_arg())
-                .arg(
-                    Arg::new("words")
-                        .value_name("WORD")
-                        .required(true)
-                        .num_args(1..)
-                        .help("Words that must all match, ignoring case"),
-                )
-                .arg(limit_arg())
-                .arg(format_arg()),
-        )
-        .subcommand(
-            Command::new("filter")
-                .about("List terms by axis value, class, or status")
-                .long_about(
-                    "List terms whose values match every option given, ignoring ASCII case \
-                     (spec/06 rule 5). With no options, lists every term.",
-                )
-                .arg(table_arg())
-                .args(Axis::ALL.map(|axis| {
-                    Arg::new(axis.name())
-                        .long(axis.name())
-                        .value_name("VALUE")
-                        .help(match axis {
-                            Axis::Component => "COMPONENT, such as Glucose",
-                            Axis::Property => "PROPERTY, such as MCnc",
-                            Axis::Time => "TIME_ASPCT, such as Pt",
-                            Axis::System => "SYSTEM, such as Ser/Plas",
-                            Axis::Scale => "SCALE_TYP, such as Qn",
-                            Axis::Method => "METHOD_TYP; an empty value matches terms without one",
-                        })
-                }))
-                .arg(
-                    Arg::new("class")
-                        .long("class")
-                        .value_name("CLASS")
-                        .help("CLASS, such as CHEM"),
-                )
-                .arg(
-                    Arg::new("status")
-                        .long("status")
-                        .value_name("STATUS")
-                        .value_parser(Status::ALL.map(Status::code))
-                        .ignore_case(true)
-                        .help("STATUS"),
-                )
-                .arg(limit_arg())
-                .arg(format_arg()),
-        )
-        .subcommand(
-            Command::new("stats")
-                .about("Count terms by status, class type, scale, and class")
-                .arg(table_arg()),
-        )
-        .subcommand(fake_command())
-}
-
-/// `loinc fake` and its three subcommands.
-fn fake_command() -> Command {
-    Command::new("fake")
-        .about("Generate fictional, LOINC-shaped codes, tables, and releases")
-        .long_about(
-            "Generate fictional, LOINC-shaped data (spec/10). Each run picks a random seed and \
-             says which; --seed with the same options repeats that run exactly, on any \
-             computer. Every item number is in 9000000..=9999999, which LOINC has never \
-             assigned, and every term carries the synonym 'Synthetic'. Never use it for \
-             patient care.",
-        )
-        .subcommand_required(true)
-        .arg_required_else_help(true)
-        .subcommand(
-            Command::new("codes")
-                .about("Print distinct fictional codes, one per line")
-                .arg(
-                    Arg::new("count")
-                        .long("count")
-                        .short('n')
-                        .value_name("N")
-                        .value_parser(value_parser!(usize))
-                        .default_value("10")
-                        .help("How many codes"),
-                )
-                .arg(prefix_arg().help("Print LP/LA/LL/LG codes instead of term codes"))
-                .arg(seed_arg()),
-        )
-        .subcommand(
-            Command::new("table")
-                .about("Print (or write) a fictional Loinc.csv")
-                .args(generation_args())
-                .arg(
-                    Arg::new("output")
-                        .long("output")
-                        .short('o')
-                        .value_name("FILE")
-                        .help("Write to FILE instead of stdout"),
-                )
-                .arg(force_arg().help("Replace FILE if it exists")),
-        )
-        .subcommand(
-            Command::new("release")
-                .about("Write a fictional release directory: Loinc.csv, Part and answer files")
-                .arg(
-                    Arg::new("dir")
-                        .value_name("DIR")
-                        .required(true)
-                        .help("The directory to write"),
-                )
-                .args(generation_args())
-                .arg(
-                    Arg::new("answer-lists")
-                        .long("answer-lists")
-                        .value_name("N")
-                        .value_parser(value_parser!(usize))
-                        .default_value("8")
-                        .help("How many answer lists to make and bind to ordinal terms"),
-                )
-                .arg(force_arg().help("Write even if DIR is not empty, replacing release files")),
-        )
-}
-
-fn table_arg() -> Arg {
-    Arg::new("table")
-        .value_name("TABLE")
-        .required(true)
-        .help("Loinc.csv, or a release directory holding LoincTable/Loinc.csv")
-}
-
-fn format_arg() -> Arg {
-    Arg::new("format")
-        .long("format")
-        .short('f')
-        .value_name("FORMAT")
-        .value_parser(["text", "tsv", "json"])
-        .default_value("text")
-        .help("Output format")
-}
-
-fn limit_arg() -> Arg {
-    Arg::new("limit")
-        .long("limit")
-        .value_name("N")
-        .value_parser(value_parser!(usize))
-        .default_value("0")
-        .help("Print at most N terms (0: all)")
-}
-
-fn prefix_arg() -> Arg {
-    Arg::new("prefix")
-        .long("prefix")
-        .value_name("PREFIX")
-        .value_parser(CodePrefix::ALL.map(CodePrefix::as_str))
-        .ignore_case(true)
-}
-
-fn force_arg() -> Arg {
-    Arg::new("force").long("force").action(ArgAction::SetTrue)
-}
-
-fn seed_arg() -> Arg {
-    Arg::new("seed")
-        .long("seed")
-        .value_name("SEED")
-        .value_parser(value_parser!(u64))
-        .help("Repeat a run exactly: its seed, with the same options [default: random]")
-}
-
-/// The options `fake table` and `fake release` share.
-fn generation_args() -> [Arg; 4] {
-    let percent = |name: &'static str, default: &'static str, help: &'static str| {
-        Arg::new(name)
-            .long(name)
-            .value_name("PERCENT")
-            .value_parser(value_parser!(u8).range(0..=100))
-            .default_value(default)
-            .help(help)
-    };
-    [
-        Arg::new("terms")
-            .long("terms")
-            .short('n')
-            .value_name("N")
-            .value_parser(value_parser!(usize))
-            .default_value("100")
-            .help("How many terms"),
-        seed_arg(),
-        percent(
-            "method-percent",
-            "30",
-            "Percentage of terms that name a method",
-        ),
-        percent(
-            "inactive-percent",
-            "10",
-            "Percentage of terms that are not ACTIVE",
-        ),
-    ]
-}
-
-// ---------------------------------------------------------------------------
-// Reading matched arguments back out. Every argument read here is declared
-// above, either required or with a default, so the fallbacks never apply;
-// they exist so that a mismatch is a wrong value, never a panic.
-
-fn text(m: &ArgMatches, id: &str) -> String {
-    m.get_one::<String>(id)
-        .map_or_else(String::new, String::clone)
-}
-
-fn strings(m: &ArgMatches, id: &str) -> Vec<String> {
-    m.get_many::<String>(id)
-        .map_or_else(Vec::new, |v| v.cloned().collect())
-}
-
-fn table(m: &ArgMatches) -> PathBuf {
-    PathBuf::from(text(m, "table"))
-}
-
-fn output(m: &ArgMatches) -> Option<PathBuf> {
-    m.get_one::<String>("output").map(PathBuf::from)
-}
-
-fn prefix(m: &ArgMatches) -> Option<CodePrefix> {
-    m.get_one::<String>("prefix")
-        .and_then(|p| p.to_ascii_uppercase().parse().ok())
-}
-
-fn count(m: &ArgMatches) -> usize {
-    m.get_one::<usize>("count").copied().unwrap_or(10)
-}
-
-fn limit(m: &ArgMatches) -> usize {
-    m.get_one::<usize>("limit").copied().unwrap_or(0)
-}
-
-/// A seed for a `fake` run without `--seed`. The standard library keys each
-/// `RandomState` from the operating system's randomness. Half of the hash
-/// keeps the seed short enough to type (spec/11 rule 10).
-fn random_seed() -> u64 {
-    RandomState::new().build_hasher().finish() >> 32
-}
-
-fn format(m: &ArgMatches) -> Format {
-    match m.get_one::<String>("format").map(String::as_str) {
-        Some("tsv") => Format::Tsv,
-        Some("json") => Format::Json,
-        _ => Format::Text,
-    }
-}
-
-fn fake_options(m: &ArgMatches, seed: u64) -> FakeOptions {
-    let defaults = FakeOptions::default();
-    let mut options = FakeOptions::new()
-        .with_seed(seed)
-        .with_terms(
-            m.get_one::<usize>("terms")
-                .copied()
-                .unwrap_or(defaults.terms),
-        )
-        .with_method_percent(
-            m.get_one::<u8>("method-percent")
-                .copied()
-                .unwrap_or(defaults.method_percent),
-        )
-        .with_inactive_percent(
-            m.get_one::<u8>("inactive-percent")
-                .copied()
-                .unwrap_or(defaults.inactive_percent),
-        );
-    // `fake table` writes no answer files, so it makes no lists.
-    options = options.with_answer_lists(
-        m.try_get_one::<usize>("answer-lists")
-            .ok()
-            .flatten()
-            .copied()
-            .unwrap_or(0),
-    );
-    options
-}
-
-// ---------------------------------------------------------------------------
-// Subcommands.
 
 /// `loinc code`: one line per code, `CODE<TAB>KIND<TAB>RESULT` (spec/11 rule 5).
 fn cmd_code(codes: &[String]) -> Result<String, CliError> {
@@ -852,7 +548,12 @@ fn cmd_lookup(path: &Path, codes: &[String], format: Format) -> Result<String, C
             Err(e) => invalid.push(format!("{text:?}: {e}")),
         }
     }
-    let report = render(&found, format, true);
+    let mut report = String::new();
+    render(found, format, true, &mut |row| {
+        report.push_str(row);
+        Ok(())
+    })
+    .map_err(CliError::Output)?;
     let mut problems = Vec::new();
     if !invalid.is_empty() {
         problems.push(format!("not valid: {}", invalid.join("; ")));
@@ -871,16 +572,10 @@ fn cmd_lookup(path: &Path, codes: &[String], format: Format) -> Result<String, C
 }
 
 /// `loinc search` (spec/06 rule 3).
-fn cmd_search(
-    path: &Path,
-    words: &[String],
-    limit: usize,
-    format: Format,
-) -> Result<String, CliError> {
-    let store = load(path, |reader| {
+fn cmd_search(path: &Path, words: &[String], limit: usize) -> Result<LoincStore, CliError> {
+    load(path, |reader| {
         LoincStore::from_reader_search(reader, &words.join(" "), limit)
-    })?;
-    Ok(render(&store.iter().collect::<Vec<_>>(), format, false))
+    })
 }
 
 /// The values `loinc filter` matches on.
@@ -921,16 +616,10 @@ impl Filter {
 }
 
 /// `loinc filter`: terms in code order (spec/06 rule 1).
-fn cmd_filter(
-    path: &Path,
-    filter: &Filter,
-    limit: usize,
-    format: Format,
-) -> Result<String, CliError> {
-    let store = load(path, |reader| {
+fn cmd_filter(path: &Path, filter: &Filter, limit: usize) -> Result<LoincStore, CliError> {
+    load(path, |reader| {
         LoincStore::from_reader_filtered_limit(reader, limit, |t| filter.matches(t))
-    })?;
-    Ok(render(&store.iter().collect::<Vec<_>>(), format, false))
+    })
 }
 
 /// `loinc stats`: counts, in a fixed order so output is stable.
@@ -997,291 +686,6 @@ const fn class_type_name(class_type: ClassType) -> &'static str {
         ClassType::ClaimsAttachments => "claims attachments",
         ClassType::Surveys => "surveys",
     }
-}
-
-/// `loinc fake codes`.
-fn cmd_fake_codes(count: usize, prefix: Option<CodePrefix>, seed: u64) -> Result<String, CliError> {
-    let codes: Vec<String> = match prefix {
-        None => loinc_fake::loinc_codes(seed, count)?
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        Some(p) => loinc_fake::prefixed_codes(seed, p, count)?
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-    };
-    let mut out = codes.join("\n");
-    if !out.is_empty() {
-        out.push('\n');
-    }
-    Ok(out)
-}
-
-/// `loinc fake table`: the CSV itself, or a summary when it went to a file.
-/// It refuses to replace a file without `--force` (spec/11 rule 7).
-fn cmd_fake_table(
-    options: &FakeOptions,
-    output: Option<&Path>,
-    force: bool,
-) -> Result<String, CliError> {
-    let csv = generate(options)?.loinc_table_csv();
-    let Some(path) = output else {
-        return Ok(csv);
-    };
-    write_table(path, csv.as_bytes(), force)?;
-    Ok(format!(
-        "wrote {} fictional terms to {} (seed {})\n",
-        options.terms,
-        path.display(),
-        options.seed
-    ))
-}
-
-// The open itself must decide whether the file exists (spec/11 rule 7).
-fn write_table(path: &Path, data: &[u8], force: bool) -> Result<(), CliError> {
-    let io_error = |source| CliError::Io {
-        path: path.to_owned(),
-        source,
-    };
-    if force {
-        return fs::write(path, data).map_err(io_error);
-    }
-    let mut file = match File::create_new(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && !path.is_dir() => {
-            let exists = || CliError::FileExists {
-                path: path.to_owned(),
-            };
-            if path.is_file() {
-                return Err(exists());
-            }
-            // Allow a pipe or device such as /dev/stdout. Open without
-            // truncation and check the handle in case the path changed.
-            let file = File::options().write(true).open(path).map_err(io_error)?;
-            if file.metadata().map_err(io_error)?.is_file() {
-                return Err(exists());
-            }
-            file
-        }
-        Err(e) => return Err(io_error(e)),
-    };
-    file.write_all(data).map_err(io_error)
-}
-
-/// `loinc fake release`: refuses a non-empty directory without `--force`
-/// (spec/11 rule 7).
-fn cmd_fake_release(options: &FakeOptions, dir: &Path, force: bool) -> Result<String, CliError> {
-    let release = generate(options)?;
-    let written = if force {
-        release.write_release(dir)
-    } else {
-        release.write_new_release(dir)
-    }
-    .map_err(|source| match source.kind() {
-        io::ErrorKind::DirectoryNotEmpty if !force => CliError::NotEmpty {
-            path: dir.to_owned(),
-        },
-        _ => CliError::Io {
-            path: dir.to_owned(),
-            source,
-        },
-    })?;
-    let mut out = format!(
-        "wrote a fictional release to {} (seed {}): {} terms, {} Parts, {} answer lists\n",
-        dir.display(),
-        options.seed,
-        release.terms.len(),
-        release.parts.len(),
-        release.answer_lists.len(),
-    );
-    for path in written {
-        let _ = writeln!(out, "  {}", path.display());
-    }
-    let text = dir.to_string_lossy();
-    let separator = if text.starts_with('-') { "-- " } else { "" };
-    let _ = writeln!(
-        out,
-        "try:\n  loinc stats {separator}{0}\n  loinc search {separator}{0} glucose",
-        shell_quote(&text)
-    );
-    Ok(out)
-}
-
-/// `text` as one word for this system's shell, quoted only when it needs to
-/// be (spec/11 rule 7).
-fn shell_quote(text: &str) -> String {
-    if cfg!(windows) {
-        windows_quote(text)
-    } else {
-        posix_quote(text)
-    }
-}
-
-/// `text` as one POSIX shell word.
-fn posix_quote(text: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+,:@%=".contains(c);
-    if !text.is_empty() && text.chars().all(plain) {
-        text.to_owned()
-    } else {
-        format!("'{}'", text.replace('\'', r"'\''"))
-    }
-}
-
-/// `text`, a Windows path, as one word for `cmd` and PowerShell. A path
-/// cannot contain a double quote.
-fn windows_quote(text: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || r"\/._-+:".contains(c);
-    if !text.is_empty() && text.chars().all(plain) {
-        return text.to_owned();
-    }
-    // A backslash before the closing quote would escape it.
-    let end = if text.ends_with('\\') { r"\" } else { "" };
-    format!("\"{text}{end}\"")
-}
-
-// ---------------------------------------------------------------------------
-// Output (spec/11 rule 6).
-
-/// How to print terms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Format {
-    /// For people: a block per term (lookup) or one line per term.
-    Text,
-    /// Tab-separated values with a header row, for scripts and spreadsheets.
-    Tsv,
-    /// A JSON array of objects.
-    Json,
-}
-
-/// The TSV columns, in order.
-const TSV_COLUMNS: [&str; 11] = [
-    "LOINC_NUM",
-    "STATUS",
-    "CLASS",
-    "CLASSTYPE",
-    "COMPONENT",
-    "PROPERTY",
-    "TIME_ASPCT",
-    "SYSTEM",
-    "SCALE_TYP",
-    "METHOD_TYP",
-    "LONG_COMMON_NAME",
-];
-
-fn render(terms: &[&LoincTerm], format: Format, detailed: bool) -> String {
-    match format {
-        Format::Text if detailed => terms
-            .iter()
-            .map(|t| detail(t))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        Format::Text => terms
-            .iter()
-            .map(|t| {
-                format!(
-                    "{:<10} {:<11} {}\n",
-                    t.code.to_string(),
-                    t.status.code(),
-                    t.long_common_name
-                )
-            })
-            .collect(),
-        Format::Tsv => {
-            let mut out = TSV_COLUMNS.join("\t");
-            out.push('\n');
-            for t in terms {
-                let code = t.code.to_string();
-                let fields = [
-                    code.as_str(),
-                    t.status.code(),
-                    &t.class,
-                    t.class_type.code(),
-                    &t.parts.component,
-                    &t.parts.property,
-                    &t.parts.time,
-                    &t.parts.system,
-                    t.parts.scale.code(),
-                    t.parts.method.as_deref().unwrap_or(""),
-                    &t.long_common_name,
-                ];
-                // A tab or line break inside a value would break the row.
-                let fields: Vec<String> = fields
-                    .iter()
-                    .map(|f| f.replace(['\t', '\n', '\r'], " "))
-                    .collect();
-                out.push_str(&fields.join("\t"));
-                out.push('\n');
-            }
-            out
-        }
-        Format::Json => {
-            let items: Vec<String> = terms.iter().map(|t| term_json(t)).collect();
-            format!("[{}]\n", items.join(","))
-        }
-    }
-}
-
-/// A term as a block of `label: value` lines.
-fn detail(t: &LoincTerm) -> String {
-    let mut out = String::new();
-    let _ = writeln!(out, "{}  {}", t.code, t.long_common_name);
-    let mut line = |label: &str, value: &str| {
-        if !value.is_empty() {
-            let _ = writeln!(out, "  {label:<22} {value}");
-        }
-    };
-    line("fully specified name", &t.fully_specified_name());
-    line("status", t.status.code());
-    line(
-        "class",
-        &format!("{} ({})", t.class, class_type_name(t.class_type)),
-    );
-    for axis in Axis::ALL {
-        line(axis.name(), t.parts.get(axis).unwrap_or(""));
-    }
-    line("short name", t.short_name.as_deref().unwrap_or(""));
-    line("display name", t.display_name.as_deref().unwrap_or(""));
-    line("consumer name", t.consumer_name.as_deref().unwrap_or(""));
-    line(
-        "example units",
-        t.example_ucum_units.as_deref().unwrap_or(""),
-    );
-    line("order/observation", t.order_obs.as_deref().unwrap_or(""));
-    line("synonyms", &t.related_names.join("; "));
-    out
-}
-
-fn term_json(t: &LoincTerm) -> String {
-    json::object(&[
-        ("code", json::string(&t.code.to_string())),
-        ("status", json::string(t.status.code())),
-        ("class", json::string(&t.class)),
-        ("class_type", json::string(t.class_type.code())),
-        ("component", json::string(&t.parts.component)),
-        ("property", json::string(&t.parts.property)),
-        ("time", json::string(&t.parts.time)),
-        ("system", json::string(&t.parts.system)),
-        ("scale", json::string(t.parts.scale.code())),
-        ("method", json::optional(t.parts.method.as_deref())),
-        (
-            "fully_specified_name",
-            json::string(&t.fully_specified_name()),
-        ),
-        ("long_common_name", json::string(&t.long_common_name)),
-        ("short_name", json::optional(t.short_name.as_deref())),
-        ("display_name", json::optional(t.display_name.as_deref())),
-        ("consumer_name", json::optional(t.consumer_name.as_deref())),
-        (
-            "example_ucum_units",
-            json::optional(t.example_ucum_units.as_deref()),
-        ),
-        ("order_obs", json::optional(t.order_obs.as_deref())),
-        (
-            "related_names",
-            json::strings(t.related_names.iter().map(String::as_str)),
-        ),
-    ])
 }
 
 #[cfg(test)]

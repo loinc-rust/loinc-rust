@@ -18,6 +18,9 @@ permissions:
 
 jobs:
   container:
+    outputs:
+      key_amd64: ${{ steps.suite.outputs.key_amd64 }}
+      key_arm64: ${{ steps.suite.outputs.key_arm64 }}
     name: Podman independence (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -32,9 +35,16 @@ jobs:
           command -v jq >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y jq; }
           podman info --format '{{.Host.Security.Rootless}}'
       - name: Run independence suite
+        id: suite
         env:
+          TEST_CONTAINER_EXPORT: ${{ runner.temp }}/transfer
           TEST_CONTAINER_ARCH: host
         run: bin/test-container
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: transfer-${{ matrix.os }}
+          path: ${{ runner.temp }}/transfer
+          if-no-files-found: error
       - name: Check pinned image digests (scheduled / manual)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: bin/update-container-pins --check
@@ -44,3 +54,45 @@ jobs:
           name: independence-report-${{ matrix.os }}
           path: target/container/independence-report.txt
           if-no-files-found: warn
+
+  transferred:
+    name: Verify transferred bundle (${{ matrix.arch }})
+    needs: container
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, arch: amd64}
+          - {os: ubuntu-24.04-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: transfer-${{ matrix.os }}
+          path: transfer
+      - name: Verify and run without pulling
+        env:
+          TRUSTED_KEY: ${{ needs.container.outputs[format('key_{0}', matrix.arch)] }}
+          REQUIRE_FRESH_STORE: '1'
+        run: |
+          command -v podman || { sudo apt-get -qq update && sudo apt-get -qq install -y podman; }
+          test -n "$TRUSTED_KEY"
+          printf '%s' "$TRUSTED_KEY" | base64 -d > "$RUNNER_TEMP/release.pub.pem"
+          bin/test-container-runtime "$RUNNER_TEMP/release.pub.pem" transfer
+
+  # Leave this job visibly skipped until the first registry is configured.
+  rescan:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.LOINC_OCI_REPOSITORY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Rescan published image digests
+        env:
+          REPOSITORY: ${{ vars.LOINC_OCI_REPOSITORY }}
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y skopeo podman
+          bin/rescan-container "$REPOSITORY"
