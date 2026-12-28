@@ -118,8 +118,9 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 "$root/bin/container-sbom" > "$tmp_dir/expected.json"
 jq -e --slurpfile expected "$tmp_dir/expected.json" '
     .bomFormat == "CycloneDX" and .specVersion == "1.5" and
+    .metadata.component == $expected[0].metadata.component and
     (.components | sort_by(.purl)) == ($expected[0].components | sort_by(.purl))
-' "$sbom_file" >/dev/null || { echo "error: SBOM components differ from Cargo.lock" >&2; exit 1; }
+' "$sbom_file" >/dev/null || { echo "error: SBOM components differ from workspace or Cargo.lock" >&2; exit 1; }
 
 base=$(sed -n 's/^ARG BASE_IMAGE=\([^ ]*\).*/\1/p' "$root/Containerfile")
 version=$(jq -er '.metadata.component.version' "$tmp_dir/expected.json")
@@ -133,10 +134,11 @@ digest() {
     hash=$(sha256sum "$1") || return 1
     printf '%s\n' "${hash%% *}"
 }
-jq -e --arg version "$version" --arg base "$base" --arg cache "$cache" \
+jq -e --arg version "$version" --arg base "$base" --arg cache "$cache" --arg channel "$channel" \
     --arg cf "$(digest "$root/Containerfile")" --arg lock "$(digest "$root/Cargo.lock")" \
     --arg sbom "$(digest "$sbom_file")" --arg name "${sbom_file##*/}" '
     .predicate.buildDefinition as $build |
+    .predicate.runDetails.builder.id == ("podman/rootless/" + $channel) and
     $build.externalParameters.version == $version and
     $build.externalParameters.offline == ($cache != "") and
     ($build.resolvedDependencies | sort_by(.uri)) == ([
@@ -213,4 +215,7 @@ for archive in "$abs_bundle"/*.oci.tar; do
 done
 
 [ "$archive_count" -ge 1 ] || { echo "error: no *.oci.tar archives found in $abs_bundle" >&2; exit 1; }
+jq -e --argjson count "$archive_count" '
+    (.subject | length) == $count and (.subject | unique_by(.name) | length) == $count
+' "$prov_file" >/dev/null || { echo "error: signed subjects must match the archive set exactly" >&2; exit 1; }
 echo "PASS: verified $archive_count OCI archive(s), SBOM, provenance, and Ed25519 signatures"

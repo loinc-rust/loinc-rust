@@ -105,6 +105,25 @@ local verification and transfer tests. Before scanning or changing the
 registry, publication requires both `linux/amd64` and `linux/arm64` so a
 single-platform build cannot replace the multi-platform release.
 
+Match the signed subjects one for one with the supplied archives. Check
+the application name and version in the SBOM and the pinned Rust channel
+in the builder identity. After loading an archive, look up its immutable
+image ID from the verified configuration digest. Use that ID for runtime
+checks and manifest assembly. Podman's progress messages and mutable tags
+are not identifiers for this purpose.
+
+Before pushing, inspect the assembled local list. Require exactly the
+signed pairs of Linux platform and manifest digest, in either order.
+
+Use a temporary local manifest list for each publication. Only remove
+lists and runtime test volumes created by the current invocation, including
+on failure. Preserve other builds' lists and volumes in a shared store.
+
+Publication and scheduled checks take a fully qualified `REGISTRY/REPO`
+without a scheme, tag or digest. Require a domain, an IP address,
+`localhost` or a host with an explicit port. Apply the registry exclusions
+to the hostname independently of case and port before any registry access.
+
 ### Dependency inventory and replacement
 
 | Component | Current pinned source | Version | Replacement / offline strategy |

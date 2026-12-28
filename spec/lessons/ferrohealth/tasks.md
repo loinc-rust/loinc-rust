@@ -253,6 +253,11 @@ Claude-coauthored changes introduced a 1,108-line CLI module (`7a22d85`), moved 
 
 Local verification passed with 17 script test groups, 197 Rust tests, 26 doctests, the website build and checks on Rust 1.99 and 1.100. The 21 standalone CLI tests also passed outside the workspace. The OCI checks used disposable keys and a simulated engine.
 
+## Local OCI rehearsal for 0.7.1 (2026-12-28)
+
+- [x] **T54. Verify both platforms with rootless Podman.** Built and signed amd64 and arm64 images with a disposable key, then rebuilt them offline without the layer cache. The binaries matched byte for byte on each platform. The embedded lockfiles and component inventories matched the build inputs. All four fresh loads passed the restricted runtime checks on the same host, including SIGTERM shutdown within five seconds.
+- [x] **T55. Assemble a local multi-platform manifest.** Both platform digests matched signed provenance. Publication now uses verified image IDs and checks the assembled list before pushing. Tests cover mismatched IDs, digests, platforms, registry names and cleanup on failure. Registry writes were simulated. See [rule 7](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

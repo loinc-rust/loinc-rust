@@ -4,9 +4,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 repo=${1:?expected REGISTRY/REPOSITORY}
-case "${repo%%/*}" in
-    docker.io|*.docker.io|gcr.io|*.gcr.io|pkg.dev|*.pkg.dev) exit 2 ;; # supply-chain-blocklist
-esac
+. ./bin/container-image.sh
+check_container_repository "$repo"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/loinc-rescan.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM

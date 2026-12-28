@@ -172,7 +172,7 @@ pass "bin/scan-container enforces coverage and exception gates"
     mkdir -p bin spec/containerization-with-podman target/container/old
     cp "$REPO_ROOT/Makefile" "$REPO_ROOT/Cargo.lock" .
     cp "$REPO_ROOT/Containerfile" "$REPO_ROOT/rust-toolchain.toml" .
-    for script in scan-container verify-container make-container publish-container container-sbom rescan-container test-container-runtime; do
+    for script in scan-container verify-container make-container publish-container container-sbom container-image.sh rescan-container test-container-runtime; do
         cp "$REPO_ROOT/bin/$script" bin/
     done
     mkdir inputs
@@ -215,16 +215,46 @@ EOF
     cat > bin/podman <<'EOF'
 #!/bin/sh
 case "$1" in
-    info) echo true ;;
-    image) printf '%064d\n' 2 ;;
+    info) echo "${ROOTLESS:-true}" ;;
+    image)
+        case "$5" in
+            localhost/*) printf '%064d\n' 2 ;; # substituted build cache
+            *)
+                [ "$5" = "$(cat loaded-id)" ] || exit 1
+                if [ "${wrong_id:-0}" = 1 ]; then printf '%064d\n' 0; else echo "sha256:$5"; fi
+                ;;
+        esac
+        ;;
     build) exit 0 ;;
     save) cp "${SAVE_ARCHIVE:-inputs/${5##*/}}" "$5" ;;
     load)
         echo "load ${3##*/}" >> "$calls"
         cmp "$3" "target/container/9.9.9/${3##*/}" || exit 1
-        echo "Loaded image: test/${3##*/}"
+        cp "inputs/${3##*/}.id" loaded-id || exit 1
+        # Podman output varies by client. A tag here must never select the image.
+        echo "Loaded image: localhost/stale:latest"
         ;;
-    manifest) echo "manifest $2" >> "$calls"; [ "$2" != exists ] ;;
+    manifest)
+        echo "manifest $2" >> "$calls"
+        case "$2" in
+            create)
+                case "$3" in localhost/loinc-rust/publish:loinc-publish.*) ;; *) exit 1 ;; esac
+                [ "${create_error:-0}" = 0 ] || exit 1
+                echo "$3" > local-list ;;
+            add) [ "$3" = "$(cat local-list)" ] && [ "$4" = "$(cat loaded-id)" ] ;;
+            inspect)
+                [ "$3" = "$(cat local-list)" ] || exit 1
+                jq -s --arg change "${list_error:-}" '
+                    reverse |
+                    if $change == "digest" then .[0].digest = .[1].digest
+                    elif $change == "platform" then .[0].platform.architecture = "amd64"
+                    else . end | {manifests: .}
+                ' inputs/*.descriptor ;;
+            push) [ "$5" = "$(cat local-list)" ] && [ "$6" = "docker://example.invalid/loinc:9.9.9" ] ;;
+            rm) [ "$3" = "$(cat local-list)" ] && rm local-list ;;
+            *) exit 1 ;;
+        esac
+        ;;
     *) exit 2 ;;
 esac
 EOF
@@ -241,9 +271,11 @@ EOF
         name="loinc-9.9.9-linux-$arch.oci.tar"
         printf '{"os":"linux","architecture":"%s"}' "$arch" > "$vdir/cfg.json"
         cfg_sha=$(sha256sum "$vdir/cfg.json" | awk '{ print $1 }')
+        echo "$cfg_sha" > "inputs/$name.id"
         cp "$vdir/cfg.json" "$arc_root/blobs/sha256/$cfg_sha"
         printf '{"schemaVersion":2,"config":{"digest":"sha256:%s"},"layers":[{"digest":"sha256:%s"}]}' "$cfg_sha" "$layer_sha" > "$vdir/manifest.json"
         man_sha=$(sha256sum "$vdir/manifest.json" | awk '{ print $1 }')
+        printf '{"digest":"sha256:%s","platform":{"os":"linux","architecture":"%s"}}\n' "$man_sha" "$arch" > "inputs/$name.descriptor"
         cp "$vdir/manifest.json" "$arc_root/blobs/sha256/$man_sha"
         printf '{"schemaVersion":2,"manifests":[{"digest":"sha256:%s"}]}' "$man_sha" > "$arc_root/index.json"
         tar -cf "inputs/$name" -C "$arc_root" oci-layout index.json blobs
@@ -284,6 +316,9 @@ EOF
     }
     prov="$bundle/loinc-9.9.9.provenance.intoto.json"
     reject_metadata "$bundle/loinc-9.9.9.sbom.cdx.json" '.components |= map({})' "SBOM components"
+    reject_metadata "$bundle/loinc-9.9.9.sbom.cdx.json" '.metadata.component.version="9.9.8"' "SBOM components"
+    reject_metadata "$prov" '.predicate.runDetails.builder.id="podman/rootless/old"' "signed build inputs"
+    reject_metadata "$prov" '.subject += [.subject[0] | .name="old.oci.tar"]' "signed subjects"
     reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies |= map({})' "signed build inputs"
     reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies[0].digest.sha256=("a"*64)' "signed build inputs"
     reject_metadata "$prov" '.subject[0].annotations.architecture="arm64"' "platform differs"
@@ -379,13 +414,40 @@ EOF
     cp target/container/9.9.9/*arm64.oci.tar "$source_archive"
     unset failure
     assert_eq "$scans
-manifest exists
 manifest create
 load loinc-9.9.9-linux-amd64.oci.tar
 manifest add
 load loinc-9.9.9-linux-arm64.oci.tar
 manifest add
-manifest push" "$(cat "$calls")" "all scans must precede publication"
+manifest inspect
+manifest push
+manifest rm" "$(cat "$calls")" "all scans must precede publication"
+    [ ! -e local-list ] || fail "temporary manifest left after publication"
+    : > "$calls"
+    if (wrong_id=1 publish_fixture) >output 2>&1; then fail "publisher accepted a different image ID"; fi
+    assert_contains "$(cat output)" "loaded image ID differs" "image ID mismatch"
+    assert_eq "$scans
+manifest create
+load loinc-9.9.9-linux-amd64.oci.tar
+manifest rm" "$(cat "$calls")" "reject mismatched image before manifest add"
+    [ ! -e local-list ] || fail "temporary manifest left after failed publication"
+    : > "$calls"
+    if (create_error=1 publish_fixture) >output 2>&1; then fail "publisher ignored manifest error"; fi
+    assert_eq "$scans
+manifest create" "$(cat "$calls")" "must not remove someone else's manifest"
+    : > "$calls"
+    if (ROOTLESS=false publish_fixture) >output 2>&1; then fail "rootful publication"; fi
+    assert_contains "$(cat output)" "rootless Podman" "rootless check"
+    assert_eq "$scans" "$(cat "$calls")" "no manifest changes in rootful store"
+    for list_error in digest platform; do
+        export list_error
+        : > "$calls"
+        if publish_fixture >output 2>&1; then fail "publisher accepted wrong manifest $list_error"; fi
+        assert_contains "$(cat output)" "assembled manifest differs" "manifest $list_error mismatch"
+        assert_not_contains "$(cat "$calls")" "manifest push" "push after $list_error mismatch"
+        [ ! -e local-list ] || fail "temporary manifest left after $list_error mismatch"
+    done
+    unset list_error
 
     : > "$calls"
     # Rule 8. The transfer runner must reject an existing image and a
@@ -396,23 +458,33 @@ manifest push" "$(cat "$calls")" "all scans must precede publication"
 #!/bin/sh
 case "$1" in
     info) echo true ;;
-    volume) exit 0 ;;
+    volume)
+        echo "volume $2" >> "$calls"
+        case "$2" in
+            create) echo test-volume; exit "${VOLUME_STATUS:-0}" ;;
+            rm) [ "$3" = test-volume ] ;;
+        esac ;;
     image) exit "$STORE_STATUS" ;;
     *) echo unexpected >> "$calls"; exit 1 ;;
 esac
 EOF
         chmod +x engine/podman
         export CONTAINER_ENGINE="$vdir/engine/podman" REQUIRE_FRESH_STORE=1
+        if VOLUME_STATUS=1 bin/test-container-runtime keys/rel.pub.pem bundle >output 2>&1; then fail "volume creation error ignored"; fi
+        assert_eq "volume create" "$(cat "$calls")" "do not remove a volume after creation failed"
         for STORE_STATUS in 0 125; do
+            : > "$calls"
             export STORE_STATUS
             if bin/test-container-runtime keys/rel.pub.pem bundle >output 2>&1; then fail "store accepted"; fi
             case "$STORE_STATUS" in
                 0) assert_contains "$(cat output)" "already present" "fresh image store" ;;
                 125) assert_contains "$(cat output)" "cannot inspect" "failed store inspection" ;;
             esac
+            assert_eq "volume create
+volume rm" "$(cat "$calls")" "only clean up the volume after a failed store check"
         done
-        assert_eq "" "$(cat "$calls")" "load started before store check"
     )
+    : > "$calls"
 
     # Rule 8. Scan the released digest and tagged lockfile, independently
     # of the current branch or any rebuild.
@@ -442,12 +514,23 @@ EOF
         assert_eq "$(printf 'Cargo.lock\narm64')" "$(cat "$calls")" "released image scan"
     )
     : > "$calls"
-    # Publish rejects Docker and Google registries before loading anything.
-    for bad_reg in "doc""ker.io/org/loinc" "g""cr.io/proj/loinc" "us-docker.p""kg.dev/proj/repo/loinc"; do
+    # Apply the same repository rules to publication and scheduled checks.
+    . ./bin/container-image.sh
+    for good_reg in localhost:5000/loinc 127.0.0.1:8080/team/loinc '[::1]:8080/loinc' example.org/team/loinc-cli; do
+        check_container_repository "$good_reg" || fail "rejected $good_reg"
+    done
+    for bad_reg in "doc""ker.io/org/loinc" "g""cr.io/proj/loinc" "us-docker.p""kg.dev/proj/repo/loinc" \
+        "Registry.Doc""ker.io:443/org/loinc" "G""CR.io:5000/project/loinc"; do
         if bin/publish-container --public-key "$vdir/keys/rel.pub.pem" --registry "$bad_reg" "$bundle" >output 2>&1; then
             fail "publish-container must refuse $bad_reg"
         fi
         assert_contains "$(cat output)" "refusing forbidden" "specific registry refusal"
+        if bin/rescan-container "$bad_reg" >output 2>&1; then fail "rescan accepted $bad_reg"; fi
+        assert_contains "$(cat output)" "refusing forbidden" "rescan registry refusal"
+    done
+    for bad_reg in loinc org/loinc example.org/ example.org/loinc:1.0 example.org/loinc@sha256:123 https://example.org/loinc; do
+        if check_container_repository "$bad_reg" >output 2>&1; then fail "accepted $bad_reg"; fi
+        assert_contains "$(cat output)" "fully qualified" "invalid repository"
     done
     assert_eq "" "$(cat "$calls")" "registry refused before engine access"
 
