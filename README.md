@@ -20,12 +20,16 @@ Install the `loinc` command:
 
 ```sh
 brew install loinc-rust/tap/loinc   # macOS, Linux
-winget install loinc                # Windows: not yet available, use Cargo
+sudo apt install loinc              # Debian, Ubuntu (add the apt repository first; see loinc-cli/README.md#install)
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"
+winget install loinc                # Windows: not yet available, use the PowerShell installer or Cargo
 cargo install loinc-cli             # any system with Rust
 ```
 
-The [`loinc-cli` README](loinc-cli/README.md#install) covers upgrading and
-uninstalling. Then:
+The [`loinc-cli` README](loinc-cli/README.md#install) covers adding the
+Debian/Ubuntu `apt` repository (`https://loinc-rust.github.io/apt`), upgrading,
+and uninstalling. Then:
 
 ```sh
 loinc fake release ./fake --terms 2000 --seed 7   # fictional data
@@ -58,6 +62,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
   `-p loinc-fake`, `-p loinc-cli`, then `-p loinc-rust` (`make publish-crate`)
 - Website: `make publish` (git subtree split of `loinc-rust.github.io/`,
   pushed to the `pages` remote)
+- apt repository: `bin/make-deb target/debian/VERSION`,
+  `APT_SIGNING_KEY=82BF111F447042D14B08AF68D2724C1A0E3153FD bin/make-apt-repo target/debian/VERSION ../apt`,
+  and push `loinc-rust/apt` (see [`spec/apt/index.md`](spec/apt/index.md))
+- Shell and PowerShell installers (`cargo-dist`): built and attached by
+  `.github/workflows/release.yml` via `bin/make-dist` (see
+  [`spec/cargo-dist/index.md`](spec/cargo-dist/index.md))
 
 ## License
 

@@ -1,0 +1,205 @@
+#!/bin/sh
+# Build cargo-dist installers, manifest, and repackaged archives from a
+# release's verified binary archives (spec/cargo-dist rules 3-4).
+#
+# Usage:
+#   bin/make-dist VERSION [RELEASE_DIR] [OUT_DIR]
+#
+#   VERSION      such as 0.7.0 (no leading v)
+#   RELEASE_DIR  holds loinc-VERSION-TARGET.{tar.gz,zip} and optional SHA256SUMS
+#                (default: download from GitHub release vVERSION)
+#   OUT_DIR      where to write the 16 cargo-dist files
+#                (default: target/distrib/VERSION, which must not exist yet)
+
+set -eu
+
+[ $# -ge 1 ] && [ $# -le 3 ] || { echo "usage: bin/make-dist VERSION [RELEASE_DIR] [OUT_DIR]" >&2; exit 2; }
+version=$1
+case "$version" in
+    *[!0-9.]*|""|*..*|.*|*.) echo "error: version must be X.Y.Z (got $version)" >&2; exit 2 ;;
+esac
+major=${version%%.*}
+rest=${version#*.}
+case "$rest" in
+    *.*) minor=${rest%%.*}; patch=${rest#*.} ;;
+    *) echo "error: version must be X.Y.Z (got $version)" >&2; exit 2 ;;
+esac
+case "$minor$patch" in
+    *[!0-9]*|"") echo "error: version must be X.Y.Z (got $version)" >&2; exit 2 ;;
+esac
+case "$patch" in
+    *.*) echo "error: version must be X.Y.Z (got $version)" >&2; exit 2 ;;
+esac
+[ -n "$major" ] || { echo "error: version must be X.Y.Z (got $version)" >&2; exit 2; }
+
+REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+dist_bin=${CARGO_DIST_BIN:-$(command -v dist || true)}
+[ -n "$dist_bin" ] && [ -x "$dist_bin" ] || { echo "error: cargo-dist ('dist') is required (set CARGO_DIST_BIN or install cargo-dist)" >&2; exit 1; }
+
+if [ $# -ge 3 ]; then
+    out=$3
+else
+    out=target/distrib/$version
+    [ ! -e "$out" ] || { echo "error: $out exists; remove it only if its artifacts are not published" >&2; exit 1; }
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/loinc-rust-dist.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+base="https://github.com/loinc-rust/loinc-rust/releases/download/v$version"
+UNIX_TARGETS="aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl"
+WIN_TARGETS="aarch64-pc-windows-msvc x86_64-pc-windows-msvc"
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{ print $1 }'
+    else
+        shasum -a 256 "$1" | awk '{ print $1 }'
+    fi
+}
+
+if [ $# -ge 2 ]; then
+    release_dir=$2
+else
+    release_dir=$tmp/release
+    mkdir -p "$release_dir"
+    curl -fsSL -o "$release_dir/SHA256SUMS" "$base/SHA256SUMS"
+    for target in $UNIX_TARGETS; do
+        curl -fsSL -o "$release_dir/loinc-$version-$target.tar.gz" "$base/loinc-$version-$target.tar.gz"
+    done
+    for target in $WIN_TARGETS; do
+        curl -fsSL -o "$release_dir/loinc-$version-$target.zip" "$base/loinc-$version-$target.zip"
+    done
+fi
+
+verify_archive() {
+    archive_name=$1
+    archive_path="$release_dir/$archive_name"
+    [ -f "$archive_path" ] || { echo "error: missing $archive_path" >&2; exit 1; }
+    if [ -f "$release_dir/SHA256SUMS" ]; then
+        listed=$(awk -v f="$archive_name" '$2 == f || $2 == "*"f { print $1 }' "$release_dir/SHA256SUMS")
+        [ "${#listed}" -eq 64 ] || { echo "error: no valid checksum for $archive_name in SHA256SUMS" >&2; exit 1; }
+        actual=$(sha256_of "$archive_path")
+        [ "$actual" = "$listed" ] || { echo "error: $archive_name does not match SHA256SUMS" >&2; exit 1; }
+    fi
+}
+
+for target in $UNIX_TARGETS; do
+    verify_archive "loinc-$version-$target.tar.gz"
+done
+for target in $WIN_TARGETS; do
+    verify_archive "loinc-$version-$target.zip"
+done
+
+stage="$tmp/stage"
+mkdir -p "$stage" "$tmp/target" "$tmp/pkg" "$tmp/win"
+
+# Generate installers and manifest from the workspace using an isolated target dir.
+(
+    cd "$REPO_ROOT"
+    CARGO_TARGET_DIR="$tmp/target" "$dist_bin" build --tag="v$version" --artifacts=global >/dev/null
+    CARGO_TARGET_DIR="$tmp/target" "$dist_bin" manifest --tag="v$version" --artifacts=all --output-format=json --no-local-paths > "$stage/dist-manifest.json"
+)
+cp_installer() {
+    name=$1
+    if [ -f "$tmp/target/distrib/$name" ]; then
+        cp "$tmp/target/distrib/$name" "$stage/$name"
+    elif [ -f "$REPO_ROOT/target/distrib/$name" ]; then
+        cp "$REPO_ROOT/target/distrib/$name" "$stage/$name"
+    else
+        echo "error: cargo-dist did not generate $name" >&2
+        exit 1
+    fi
+}
+cp_installer loinc-cli-installer.sh
+cp_installer loinc-cli-installer.ps1
+
+if tar --version 2>/dev/null | grep -q bsdtar; then
+    anonymous="--uid 0 --gid 0 --numeric-owner"
+else
+    anonymous="--owner=0 --group=0 --numeric-owner"
+fi
+
+# Repackage the 4 Unix targets into loinc-cli-TARGET.tar.xz.
+for target in $UNIX_TARGETS; do
+    pkg_dir="$tmp/pkg/loinc-cli-$target"
+    mkdir -p "$pkg_dir"
+    tar -xzf "$release_dir/loinc-$version-$target.tar.gz" -C "$pkg_dir"
+    [ -f "$pkg_dir/loinc" ] || { echo "error: missing loinc binary in loinc-$version-$target.tar.gz" >&2; exit 1; }
+    chmod 755 "$pkg_dir/loinc"
+    for doc in LICENSE-MIT LICENSE-APACHE; do
+        [ -f "$pkg_dir/$doc" ] && chmod 644 "$pkg_dir/$doc"
+    done
+    if [ -f "$REPO_ROOT/loinc-cli/README.md" ]; then
+        cp "$REPO_ROOT/loinc-cli/README.md" "$pkg_dir/README.md"
+        chmod 644 "$pkg_dir/README.md"
+    fi
+    find "$pkg_dir" -exec env TZ=UTC touch -t 202001010000 {} +
+    out_archive="loinc-cli-$target.tar.xz"
+    # shellcheck disable=SC2086 # several options
+    COPYFILE_DISABLE=1 tar $anonymous -cf - -C "$tmp/pkg" "loinc-cli-$target" | xz -zc > "$stage/$out_archive"
+    printf '%s  %s\n' "$(sha256_of "$stage/$out_archive")" "$out_archive" > "$stage/$out_archive.sha256"
+done
+
+# Repackage the 2 Windows targets into flat loinc-cli-TARGET.zip.
+for target in $WIN_TARGETS; do
+    win_dir="$tmp/win/$target"
+    mkdir -p "$win_dir"
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -q "$release_dir/loinc-$version-$target.zip" -d "$win_dir"
+    elif command -v 7z >/dev/null 2>&1; then
+        7z x -y -o"$win_dir" "$release_dir/loinc-$version-$target.zip" >/dev/null
+    else
+        echo "error: unzip or 7z is required to unpack Windows release archives" >&2
+        exit 1
+    fi
+    [ -f "$win_dir/loinc.exe" ] || { echo "error: missing loinc.exe in loinc-$version-$target.zip" >&2; exit 1; }
+    for doc in LICENSE-MIT LICENSE-APACHE; do
+        [ -f "$win_dir/$doc" ] && chmod 644 "$win_dir/$doc"
+    done
+    if [ -f "$REPO_ROOT/loinc-cli/README.md" ]; then
+        cp "$REPO_ROOT/loinc-cli/README.md" "$win_dir/README.md"
+        chmod 644 "$win_dir/README.md"
+    fi
+    find "$win_dir" -exec env TZ=UTC touch -t 202001010000 {} +
+    out_archive="loinc-cli-$target.zip"
+    if command -v zip >/dev/null 2>&1; then
+        (cd "$win_dir" && zip -q -X "$stage/$out_archive" ./*)
+    elif command -v 7z >/dev/null 2>&1; then
+        (cd "$win_dir" && 7z a -tzip "$stage/$out_archive" ./* >/dev/null)
+    else
+        echo "error: zip or 7z is required to pack Windows cargo-dist archives" >&2
+        exit 1
+    fi
+    printf '%s  %s\n' "$(sha256_of "$stage/$out_archive")" "$out_archive" > "$stage/$out_archive.sha256"
+done
+
+# Write sha256.sum across all cargo-dist archives, installers, and manifest.
+(
+    cd "$stage"
+    : > sha256.sum
+    for f in \
+        loinc-cli-aarch64-apple-darwin.tar.xz \
+        loinc-cli-x86_64-apple-darwin.tar.xz \
+        loinc-cli-aarch64-unknown-linux-musl.tar.xz \
+        loinc-cli-x86_64-unknown-linux-musl.tar.xz \
+        loinc-cli-aarch64-pc-windows-msvc.zip \
+        loinc-cli-x86_64-pc-windows-msvc.zip \
+        loinc-cli-installer.sh \
+        loinc-cli-installer.ps1 \
+        dist-manifest.json
+    do
+        printf '%s  %s\n' "$(sha256_of "$f")" "$f" >> sha256.sum
+    done
+)
+
+# Guard against overwriting existing loinc-VERSION-* archives in OUT_DIR.
+mkdir -p "$out"
+for existing in "$stage"/*; do
+    name=$(basename "$existing")
+    case "$name" in
+        loinc-"$version"-*) echo "error: refusing to emit colliding archive $name" >&2; exit 1 ;;
+    esac
+    cp "$existing" "$out/$name"
+done
+echo "$out"

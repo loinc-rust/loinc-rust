@@ -68,3 +68,8 @@ incremental = false
 
 [profile.release]
 overflow-checks = true
+
+# For cargo-dist (spec/cargo-dist). Inherits release, including overflow-checks.
+[profile.dist]
+inherits = "release"
+lto = "thin"
