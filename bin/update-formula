@@ -12,6 +12,9 @@ set -eu
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || { echo "usage: bin/update-formula VERSION [DIR]" >&2; exit 2; }
 version=$1
+. "$(dirname "$0")/release-archive.sh"
+check_release_version "$version"
+
 base=https://github.com/loinc-rust/loinc-rust/releases/download/v$version
 bottles=target/homebrew/$version
 # Never replace bottles: the published formula pins their checksums.
@@ -31,16 +34,12 @@ else
     done
 fi
 
-digest() {
-    shasum -a 256 "$1" | cut -d ' ' -f 1
-}
-
 # The listed checksum of one archive, which the archive must match.
 sum() {
     archive=loinc-$version-$1.tar.gz
-    listed=$(awk -v f="$archive" '$2 == f { print $1 }' "$dir/SHA256SUMS")
-    [ ${#listed} -eq 64 ] || { echo "error: no checksum for $1" >&2; exit 1; }
-    [ "$(digest "$dir/$archive")" = "$listed" ] || { echo "error: $archive does not match SHA256SUMS" >&2; exit 1; }
+    listed=$(release_checksum "$archive" < "$dir/SHA256SUMS") || return 1
+    actual=$(archive_sha256 "$dir/$archive") || return 1
+    [ "$actual" = "$listed" ] || { echo "error: $archive does not match SHA256SUMS" >&2; exit 1; }
     printf '%s' "$listed"
 }
 
@@ -114,7 +113,8 @@ bottle() {
     # shellcheck disable=SC2086 # several options
     COPYFILE_DISABLE=1 tar $anonymous --no-recursion -cf "$tmp/bottle.tar" -C "$tmp/$1" -T "$tmp/files"
     gzip -nc "$tmp/bottle.tar" >"$file"
-    printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$(digest "$file")"
+    bottle_hash=$(archive_sha256 "$file")
+    printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$bottle_hash"
 }
 
 mkdir "$tmp/bottles"

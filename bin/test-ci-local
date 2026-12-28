@@ -431,7 +431,29 @@ PackageVersion: 9.8.7" "$f"
     if "$make_manifest" 9.8.7 partial >/dev/null 2>&1; then
         fail "a missing checksum must stop the manifest"
     fi
-    for bad in v9.8.7 9.8 ../9.8.7; do
+    # A bad second checksum must leave all three files untouched.
+    cp -R "$dir" before
+    sed '/aarch64-pc-windows/s/^./z/' SHA256SUMS > nonhex
+    cat SHA256SUMS SHA256SUMS > duplicate
+    sed '/aarch64-pc-windows/s/$/ extra/' SHA256SUMS > extra
+    for invalid in nonhex duplicate extra; do
+        if "$make_manifest" 9.8.7 "$invalid" >output 2>&1; then
+            fail "winget accepted $invalid checksums"
+        fi
+        assert_contains "$(cat output)" "expected one valid SHA-256" "winget checksum diagnostic"
+        diff -r before "$dir" || fail "bad checksums changed the manifest"
+    done
+    # Bash clears errexit inside command substitutions by default.
+    if command -v bash >/dev/null && bash "$make_manifest" 9.8.7 nonhex >output 2>&1; then
+        fail "winget ignored a checksum error under Bash"
+    fi
+    diff -r before "$dir" || fail "Bash changed the manifest after a checksum error"
+    # Binary markers, uppercase hashes and Windows line endings are valid.
+    awk '{printf "%s *%s\r\n", toupper($1), $2}' SHA256SUMS > binary
+    "$make_manifest" 9.8.7 binary >/dev/null
+    diff -r before "$dir" || fail "binary checksum format changed the manifest"
+    for bad in v9.8.7 9.8 ../9.8.7 9..7 9.8.7.1 "9.8.7
+1.2.3"; do
         if "$make_manifest" "$bad" SHA256SUMS >/dev/null 2>&1; then
             fail "version '$bad' must be refused"
         fi
@@ -549,6 +571,27 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     "$update" 9.8.7 dist >/dev/null
     cmp "$formula" before.rb || fail "a second run made other bottles"
     rm -r target
+    if "$update" v9.8.7 dist >output 2>&1; then
+        fail "Homebrew accepted a prefixed version"
+    fi
+    assert_contains "$(cat output)" "version must be X.Y.Z" "Homebrew version diagnostic"
+
+    # A hash tool can fail even after writing a valid-looking digest.
+    mkdir hash-bin
+    cat > hash-bin/sha256sum <<'EOF'
+#!/bin/sh
+shasum -a 256 "$@" || exit 1
+case "$*" in
+    *.bottle.tar.gz) echo "bottle hashing failed" >&2; exit 1 ;;
+esac
+EOF
+    chmod +x hash-bin/sha256sum
+    if PATH="$PWD/hash-bin:$PATH" "$update" 9.8.7 dist >output 2>&1; then
+        fail "a failed bottle hash must stop the formula update"
+    fi
+    assert_contains "$(cat output)" "bottle hashing failed" "bottle hash failure"
+    [ ! -e target/homebrew/9.8.7 ] || fail "failed hashing left bottles behind"
+    cmp "$formula" before.rb || fail "failed hashing changed the formula"
     cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
     if "$update" 9.8.7 dist >/dev/null 2>&1; then
         fail "an archive that does not match SHA256SUMS was accepted"
@@ -637,6 +680,8 @@ if [ "${1:-}" = "build" ]; then
         printf '# ps1 installer\n' > target/distrib/loinc-cli-installer.ps1
     fi
 elif [ "${1:-}" = "manifest" ]; then
+    # There is no Git history to archive in the isolated dist workspace.
+    grep -Eq '^source-tarball[[:space:]]*=[[:space:]]*false$' dist-workspace.toml
     awk '{print $2}' "$FIXTURE_SUMS" | sed 's/loinc-9.8.7-/loinc-cli-/;s/tar.gz$/tar.xz/' |
         jq -Rn '{artifacts: (reduce inputs as $name ({}; .[$name] = {}))}'
 fi
@@ -653,6 +698,13 @@ EOF
     if "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null 2>&1; then
         fail "bin/make-dist accepted unchecked archives"
     fi
+    mv "$dist_dir/sums" "$rel_dir/SHA256SUMS"
+    cp "$rel_dir/SHA256SUMS" "$dist_dir/sums"
+    cat "$dist_dir/sums" >> "$rel_dir/SHA256SUMS"
+    if "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >"$dist_dir/error" 2>&1; then
+        fail "cargo-dist accepted duplicate checksums"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "expected one valid SHA-256" "cargo-dist duplicate digest"
     mv "$dist_dir/sums" "$rel_dir/SHA256SUMS"
     "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
     set -- "$out_dir"/*

@@ -17,7 +17,8 @@ usage() {
 
 [ $# -eq 1 ] || [ $# -eq 2 ] || usage
 version=$1
-printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || usage
+. "$(dirname "$0")/release-archive.sh"
+check_release_version "$version"
 
 id=loinc-rust.loinc
 repo=https://github.com/loinc-rust/loinc-rust
@@ -32,9 +33,8 @@ fi
 
 # winget-pkgs writes digests in upper case.
 sum() {
-    digest=$(printf '%s\n' "$sums" | awk -v f="loinc-$version-$1.zip" '$2 == f { print toupper($1) }')
-    [ ${#digest} -eq 64 ] || { echo "error: no checksum for $1 in release $version" >&2; exit 1; }
-    printf '%s' "$digest"
+    digest=$(printf '%s\n' "$sums" | release_checksum "loinc-$version-$1.zip") || return 1
+    printf '%s' "$digest" | tr 'a-f' 'A-F'
 }
 
 x64=$(sum x86_64-pc-windows-msvc)
