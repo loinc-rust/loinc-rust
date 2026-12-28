@@ -25,6 +25,8 @@ jobs:
       # The loinc wrapper's features (spec/12).
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all --all-features
+      - name: Test the four unpacked crates
+        run: bin/test-packages
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
   # The release has Windows binaries (spec/winget rule 5).
