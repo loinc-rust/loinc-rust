@@ -34,6 +34,7 @@ workflow.
 | `bin/ci-local --scripts` | shell, Markdown, and git hook checks, no Cargo |
 | `make ci-fast` | full tests, doctests, rustdoc, and site checks (`bin/ci-local --fast`) |
 | `bin/ci-local --full` | adds `--all-features` clippy, site build, and MSRV |
+| `bin/test-packages` | after `cargo test`, run all targets and doctests from the four crate archives offline |
 | `make ci-minimum-supported-rust-version` | `cargo check` on Rust N-2 (MSRV) and N-1 |
 | `make test-coverage` | cargo-llvm-cov summary (`bin/test-coverage --html`); CI fails below 99% of lines |
 | `make container` | build multi-arch static `FROM scratch` OCI archives with rootless Podman (`bin/make-container --arch all`) |
@@ -51,12 +52,14 @@ together.
 
 ## Release
 
-1. Bump `version` in the workspace `Cargo.toml` (semver; additions are minor
-   before 1.0 only when they break callers).
-2. Tag `vX.Y.Z`, push `main` and the tag to `origin` (GitHub, GitLab,
-   and Codefloe push URLs).
-   Wait for the release workflow to build every binary before publishing:
-   a failed build can be fixed and run again, a published crate cannot.
+1. Bump the workspace version and internal dependency versions in `Cargo.toml`
+   and refresh `Cargo.lock`. Before 1.0, additions are minor only when they
+   break callers. Run `cargo test`, `bin/test-packages` and
+   `cargo publish --workspace --locked --dry-run` before merging.
+2. Merge through a reviewed pull request. Tag the reviewed commit on `main`
+   as `vX.Y.Z` and push the tag to `origin`. Keep the GitLab and Codefloe
+   mirrors in sync with the merged branch.
+   Verify all six release archives before publishing the crates.
    Mac builds that never got a runner run again by themselves (`retry.yml`).
 3. Publish in dependency order, dry run first: `loinc-core`, then
    `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate` does all four). A crate's dry
@@ -88,4 +91,5 @@ If a publish login is missing or fails, stop and report; do not work around it.
 
 ## Open work
 
-`spec/lessons/ferrohealth/tasks.md` lists tasks and what blocks them.
+`tasks.md` records the current release handoff. See
+`spec/lessons/ferrohealth/tasks.md` for the backlog and remaining blockers.
