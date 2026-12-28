@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { CLI_EXAMPLE, CLI_INSTALL, content, INSTALL, LOCALE_PEER_ID, QUICK_START, REPO_URL, type Content } from '../src/lib/content.ts';
 import { CATALOGUES, LOCALES, type Locale } from '../src/lib/locales.ts';
 import { fill } from '../src/lib/markup.ts';
+import { checkCatalogue } from './catalogue.ts';
 
 const check = process.argv.includes('--check');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'locales');
@@ -22,15 +23,12 @@ const used = new Set<string>();
 for (const locale of LOCALES) content(locale, (text) => (used.add(text), text));
 
 for (const locale of LOCALES) {
-	const catalogue = CATALOGUES[locale];
-	if (!catalogue) continue;
-	// en-gb lists only the strings whose spelling differs; every other catalogue lists them all.
-	if (locale !== 'en-gb') {
-		for (const text of used) if (!(text in catalogue)) problems.push(`${locale}: missing translation: ${JSON.stringify(text)}`);
-	}
-	for (const text of Object.keys(catalogue)) {
-		if (!used.has(text)) problems.push(`${locale}: unused (stale) entry: ${JSON.stringify(text)}`);
-	}
+	problems.push(...checkCatalogue(locale, used, CATALOGUES[locale]));
+}
+
+if (problems.length) {
+	console.error(problems.join('\n'));
+	process.exit(1);
 }
 
 function table(header: string[], rows: string[][]): string {

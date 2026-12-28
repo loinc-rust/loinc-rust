@@ -35,6 +35,13 @@ regardless of slug.
 
 Keep proper nouns unconverted. Example: "Hospital Readmissions Reduction Program" (a real United States federal program name).
 
+For this site, `pnpm run check:locales` requires a catalogue for each translated
+locale and the British spelling overrides for `en-gb`. Only `en-us` and `en-001`
+use the source text directly. Each translation must be nonempty and preserve
+placeholders, inline code and link destinations, including repeated occurrences.
+Word order and link labels may change. Run these checks before regenerating
+Markdown so a malformed catalogue leaves the existing pages intact.
+
 ## Verify
 
 For each locale subdirectory:

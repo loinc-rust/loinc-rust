@@ -77,8 +77,10 @@ Each locale directory also has:
    missing or stale. Add the new translations and delete the old keys.
 3. Run `pnpm run locales` to regenerate each `index.md`.
 
-CI runs `pnpm run check:locales`, so an incomplete catalogue or an
-out-of-date `index.md` fails the build.
+CI runs `pnpm run check:locales` to catch missing catalogues, blank translations,
+changes to placeholders, code or link destinations, and stale Markdown.
+You can reorder phrases and translate link labels. A first-language speaker
+still needs to review the wording.
 
 ## Adding a locale
 
