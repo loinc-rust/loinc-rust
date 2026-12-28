@@ -1,0 +1,45 @@
+name: apt
+
+# Installs the published version from the apt repository, on amd64 and arm64
+# (spec/apt rule 7). Run it after pushing loinc-rust/apt.
+#   gh workflow run apt.yml -f version=0.7.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version, such as 0.7.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  EXPECTED_FINGERPRINT: 82BF111F447042D14B08AF68D2724C1A0E3153FD
+
+jobs:
+  install:
+    name: Install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - name: Trust the repository, install, test, and uninstall
+        run: |
+          sudo install -d -m 755 /etc/apt/keyrings
+          sudo curl -fsSL https://loinc-rust.github.io/apt/loinc-archive-keyring.gpg -o /etc/apt/keyrings/loinc.gpg
+          fpr=$(gpg --batch --with-colons --show-keys /etc/apt/keyrings/loinc.gpg | awk -F: '$1 == "fpr" { print $10 }')
+          test "$fpr" = "$EXPECTED_FINGERPRINT"
+          echo "deb [signed-by=/etc/apt/keyrings/loinc.gpg] https://loinc-rust.github.io/apt stable main" | sudo tee /etc/apt/sources.list.d/loinc.list
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y loinc
+          test "$(dpkg-query -W -f='${Version}' loinc)" = "$VERSION-1"
+          test "$(loinc --version)" = "loinc $VERSION"
+          test "$(loinc check-digit 8480)" = 8480-6
+          loinc fake release /tmp/fake --terms 50
+          test "$(loinc stats /tmp/fake | sed -n '1p')" = "terms: 50"
+          sudo apt-get -qq remove -y loinc
+          test ! -e /usr/bin/loinc

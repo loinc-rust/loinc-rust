@@ -9,18 +9,36 @@ LOINC-shaped releases to try it all without a LOINC download.
 | With | On | Command |
 |---|---|---|
 | [Homebrew](https://brew.sh) | macOS, Linux | `brew install loinc-rust/tap/loinc` |
+| [apt](https://loinc-rust.github.io/apt/) | Debian, Ubuntu | `sudo apt install loinc` (after adding the repository below) |
+| [Shell (`cargo-dist`)](https://github.com/loinc-rust/loinc-rust/releases/latest) | macOS, Linux | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh \| sh` |
+| [PowerShell (`cargo-dist`)](https://github.com/loinc-rust/loinc-rust/releases/latest) | Windows | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 \| iex"` |
 | [winget](https://learn.microsoft.com/windows/package-manager/winget/) | Windows | `winget install loinc` (not yet available) |
 | [Cargo](https://doc.rust-lang.org/cargo/) | any, with Rust | `cargo install loinc-cli` |
 
-Each installs the `loinc` command. Homebrew and winget install a prebuilt
-binary, for arm64 and x86_64, so they need no Rust.
+Each installs the `loinc` command. Homebrew, apt, the `cargo-dist`
+installers, and winget install a prebuilt binary, for arm64 and x86_64, so
+they need no Rust.
+
+On Debian and Ubuntu, add the signed apt repository once (OpenPGP fingerprint
+`82BF111F447042D14B08AF68D2724C1A0E3153FD`):
+
+```sh
+sudo install -d -m 755 /etc/apt/keyrings
+sudo curl -fsSL https://loinc-rust.github.io/apt/loinc-archive-keyring.gpg -o /etc/apt/keyrings/loinc.gpg
+echo "deb [signed-by=/etc/apt/keyrings/loinc.gpg] https://loinc-rust.github.io/apt stable main" | sudo tee /etc/apt/sources.list.d/loinc.list
+sudo apt update
+sudo apt install loinc
+```
 
 **winget is not yet available.** The package needs Microsoft's approval
-first. Until then, use Cargo on Windows.
+first. Until then, use the PowerShell installer or Cargo on Windows.
 
 | | Upgrade | Uninstall |
 |---|---|---|
 | Homebrew | `brew upgrade loinc` | `brew uninstall loinc` |
+| apt | `sudo apt update && sudo apt install --only-upgrade loinc` | `sudo apt remove loinc` |
+| Shell (`cargo-dist`) | re-run the installer script | `rm ~/.cargo/bin/loinc` |
+| PowerShell (`cargo-dist`) | re-run the installer script | `Remove-Item "$env:USERPROFILE\.cargo\bin\loinc.exe"` |
 | winget | `winget upgrade loinc` | `winget uninstall loinc` |
 | Cargo | `cargo install loinc-cli` | `cargo uninstall loinc-cli` |
 

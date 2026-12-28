@@ -252,6 +252,9 @@ fn install_directions_agree_everywhere() {
     for (page, text) in pages.iter().zip(&texts) {
         for command in [
             "brew install loinc-rust/tap/loinc",
+            "sudo apt install loinc",
+            "loinc-cli-installer.sh",
+            "loinc-cli-installer.ps1",
             "winget install loinc",
             "cargo install loinc-cli",
         ] {
@@ -262,6 +265,75 @@ fn install_directions_agree_everywhere() {
             assert_eq!(pending(text), text.contains("\"available\": false"));
         }
     }
+}
+
+#[test]
+fn cargo_dist_installers_cover_every_release_target() {
+    // spec/cargo-dist rules 1-5.
+    let (Some(config), Some(cargo_toml), Some(make_dist), Some(release), Some(dist_wf), Some(spec)) = (
+        repository_file("dist-workspace.toml"),
+        repository_file("Cargo.toml"),
+        repository_file("bin/make-dist"),
+        repository_file(".github/workflows/release.yml"),
+        repository_file(".github/workflows/dist.yml"),
+        repository_file("spec/cargo-dist/index.md"),
+    ) else {
+        return;
+    };
+    assert!(config.contains("cargo-dist-version = \"0.33.1\""));
+    assert!(config.contains("allow-dirty = [\"ci\"]"));
+    assert!(cargo_toml.contains("[profile.dist]"));
+    for target in [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "aarch64-unknown-linux-musl",
+        "x86_64-unknown-linux-musl",
+        "aarch64-pc-windows-msvc",
+        "x86_64-pc-windows-msvc",
+    ] {
+        assert!(config.contains(target), "{target}");
+        assert!(make_dist.contains(target), "{target}");
+        assert!(builds(&release, target), "{target}");
+    }
+    let dist_sha = "85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727";
+    assert!(release.contains(dist_sha));
+    assert!(release.contains("bin/make-dist"));
+    assert!(dist_wf.contains("loinc-cli-installer.sh"));
+    assert!(dist_wf.contains("loinc-cli-installer.ps1"));
+    assert!(spec.contains("0.33.1"));
+    assert!(spec.contains(dist_sha));
+}
+
+#[test]
+fn apt_repository_and_packages_follow_the_apt_spec() {
+    // spec/apt rules 1-7.
+    let (Some(make_deb), Some(make_repo), Some(test_deb), Some(spec), Some(workflow)) = (
+        repository_file("bin/make-deb"),
+        repository_file("bin/make-apt-repo"),
+        repository_file("bin/test-deb"),
+        repository_file("spec/apt/index.md"),
+        repository_file(".github/workflows/apt.yml"),
+    ) else {
+        return;
+    };
+    let fingerprint = "82BF111F447042D14B08AF68D2724C1A0E3153FD";
+    for pair in [
+        "amd64:x86_64-unknown-linux-musl",
+        "arm64:aarch64-unknown-linux-musl",
+    ] {
+        assert!(make_deb.contains(pair), "{pair}");
+    }
+    assert!(make_deb.contains("Version: $version-1"));
+    assert!(make_repo.contains(fingerprint));
+    assert!(make_repo.contains("loinc-archive-keyring.gpg"));
+    assert!(make_repo.contains("dists/stable/InRelease"));
+    assert!(make_repo.contains("dists/stable/Release.gpg"));
+    assert!(test_deb.contains("/src/bin/make-apt-repo"));
+    assert!(workflow.contains(fingerprint));
+    assert!(workflow.contains("ubuntu-latest"));
+    assert!(workflow.contains("ubuntu-24.04-arm"));
+    assert!(spec.contains(fingerprint));
+    assert!(!spec.to_lowercase().contains("not yet published"));
 }
 
 #[test]

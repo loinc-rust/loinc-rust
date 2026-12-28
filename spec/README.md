@@ -26,6 +26,7 @@ Process and tooling specs:
 - [`tests/optimizations/index.md`](tests/optimizations/index.md): testing and local CI optimizations
 - [`locales-for-global-sharing-with-svelte/index.md`](locales-for-global-sharing-with-svelte/index.md): site localization rules
 - [`apt/index.md`](apt/index.md): installing `loinc` with apt
+- [`cargo-dist/index.md`](cargo-dist/index.md): prebuilt shell and PowerShell installers with cargo-dist
 - [`homebrew/index.md`](homebrew/index.md): installing `loinc` with Homebrew
 - [`winget/index.md`](winget/index.md): installing `loinc` with winget
 - [`monorepo-github-pages/index.md`](monorepo-github-pages/index.md): publishing `loinc-rust.github.io/`

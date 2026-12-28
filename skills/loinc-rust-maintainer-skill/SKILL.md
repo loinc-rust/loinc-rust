@@ -71,7 +71,10 @@ together.
 5. Homebrew: `bin/update-formula X.Y.Z`, attach its bottles to a release of
    the tap, commit, `make publish-tap`, `gh workflow run homebrew.yml -f
    version=X.Y.Z` (`spec/homebrew`, Publishing).
-6. apt: `bin/make-deb`, `bin/make-apt-repo`, push `loinc-rust/apt` (`spec/apt`).
+6. apt: `bin/make-deb target/debian/X.Y.Z`, `bin/make-apt-repo target/debian/X.Y.Z ../apt`, push `loinc-rust/apt`, `gh workflow run apt.yml -f version=X.Y.Z` (`spec/apt`).
+   `cargo-dist` installers are built and attached automatically by
+   `release.yml` via `bin/make-dist`; verify with
+   `gh workflow run dist.yml -f version=X.Y.Z` (`spec/cargo-dist`).
 7. winget: `gh workflow run winget.yml -f version=X.Y.Z`. When it passes,
    `bin/make-winget-manifest X.Y.Z` and open the pull request to
    `microsoft/winget-pkgs` (`spec/winget`).

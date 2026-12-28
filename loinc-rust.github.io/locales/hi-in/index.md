@@ -74,6 +74,18 @@ cargo install loinc-cli
 # or with Homebrew (macOS, Linux)
 brew install loinc-rust/tap/loinc
 
+# or with apt (Debian, Ubuntu)
+sudo install -d -m 755 /etc/apt/keyrings
+sudo curl -fsSL https://loinc-rust.github.io/apt/loinc-archive-keyring.gpg -o /etc/apt/keyrings/loinc.gpg
+echo "deb [signed-by=/etc/apt/keyrings/loinc.gpg] https://loinc-rust.github.io/apt stable main" | sudo tee /etc/apt/sources.list.d/loinc.list
+sudo apt update && sudo apt install loinc
+
+# or with the prebuilt shell installer (macOS, Linux)
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh
+
+# or with the prebuilt PowerShell installer (Windows)
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"
+
 # or with winget (Windows): not yet available
 winget install loinc
 ```

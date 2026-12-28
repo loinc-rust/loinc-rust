@@ -62,6 +62,7 @@
 				"loinc-core"
 			],
 			"brew": "brew install loinc-rust/tap/loinc",
+			"apt": "sudo apt install loinc",
 			"installers": [
 				{
 					"manager": "Homebrew",
@@ -70,6 +71,33 @@
 					"install": "brew install loinc-rust/tap/loinc",
 					"upgrade": "brew upgrade loinc",
 					"uninstall": "brew uninstall loinc"
+				},
+				{
+					"manager": "apt",
+					"platforms": ["Debian", "Ubuntu"],
+					"available": true,
+					"repository": "https://loinc-rust.github.io/apt",
+					"keyring": "https://loinc-rust.github.io/apt/loinc-archive-keyring.gpg",
+					"signing_key": "82BF111F447042D14B08AF68D2724C1A0E3153FD",
+					"install": "sudo apt install loinc",
+					"upgrade": "sudo apt update && sudo apt install --only-upgrade loinc",
+					"uninstall": "sudo apt remove loinc"
+				},
+				{
+					"manager": "cargo-dist (shell)",
+					"platforms": ["macOS", "Linux"],
+					"available": true,
+					"install": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh",
+					"upgrade": "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh",
+					"uninstall": "rm ~/.cargo/bin/loinc"
+				},
+				{
+					"manager": "cargo-dist (PowerShell)",
+					"platforms": ["Windows"],
+					"available": true,
+					"install": "powershell -ExecutionPolicy Bypass -c \"irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex\"",
+					"upgrade": "powershell -ExecutionPolicy Bypass -c \"irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex\"",
+					"uninstall": "Remove-Item \"$env:USERPROFILE\\.cargo\\bin\\loinc.exe\""
 				},
 				{
 					"manager": "winget",

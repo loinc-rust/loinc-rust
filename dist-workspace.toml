@@ -1,0 +1,23 @@
+[workspace]
+members = ["cargo:."]
+
+# Config for 'dist' (spec/cargo-dist/index.md).
+# .github/workflows/release.yml is maintained in this repository (commit-pinned
+# actions, SLSA build provenance attestations, and Homebrew/winget archives),
+# so allow-dirty = ["ci"] keeps `dist plan` and `dist build` clean without
+# overwriting release.yml.
+[dist]
+cargo-dist-version = "0.33.1"
+hosting = "github"
+allow-dirty = ["ci"]
+installers = ["shell", "powershell"]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+    "aarch64-pc-windows-msvc",
+    "x86_64-pc-windows-msvc",
+]
+install-path = "CARGO_HOME"
+install-updater = false

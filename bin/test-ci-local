@@ -1,7 +1,7 @@
 #!/bin/sh
 # Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push,
-# bin/make-winget-manifest, bin/check-action-pins,
-# bin/retry-lost-jobs, bin/update-formula, and the container scripts.
+# bin/make-winget-manifest, bin/check-action-pins, bin/make-apt-repo,
+# bin/make-dist, bin/retry-lost-jobs, bin/update-formula, and the container scripts.
 
 set -eu
 
@@ -556,6 +556,111 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     cmp -s "$formula" before.rb || fail "a refused run changed the formula"
 )
 pass "bin/update-formula makes a bottle for each platform"
+
+# bin/make-apt-repo signs suite stable, keeps prior versions, and exports public key only (spec/apt rules 4-5)
+if command -v gpg >/dev/null 2>&1; then
+    (
+        apt_dir="$TMP_BASE/apt"
+        apt_bin="$apt_dir/bin"
+        apt_gnupg="$apt_dir/gnupg"
+        mkdir -p "$apt_bin" "$apt_dir/empty" "$apt_dir/debs1" "$apt_dir/debs2" "$apt_dir/repo" "$apt_gnupg"
+        chmod 700 "$apt_gnupg"
+        cat > "$apt_bin/apt-ftparchive" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--arch" ]; then
+    echo "Package: loinc"
+    echo "Architecture: $2"
+else
+    echo "Origin: loinc-rust"
+    echo "Suite: stable"
+    echo "Components: main"
+fi
+EOF
+        chmod +x "$apt_bin/apt-ftparchive"
+        export GNUPGHOME="$apt_gnupg"
+        export PATH="$apt_bin:$PATH"
+        gpg --batch --quiet --passphrase "" --quick-generate-key test@example.invalid ed25519 sign never
+        if APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/empty" "$apt_dir/repo" >/dev/null 2>&1; then
+            fail "missing .deb files must stop bin/make-apt-repo"
+        fi
+        printf 'deb1\n' > "$apt_dir/debs1/loinc_0.6.0-1_amd64.deb"
+        if APT_SIGNING_KEY="" "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs1" "$apt_dir/repo" >/dev/null 2>&1; then
+            fail "empty APT_SIGNING_KEY must stop bin/make-apt-repo"
+        fi
+        APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs1" "$apt_dir/repo" >/dev/null
+        printf 'deb2\n' > "$apt_dir/debs2/loinc_0.7.0-1_amd64.deb"
+        APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs2" "$apt_dir/repo" >/dev/null
+        [ -f "$apt_dir/repo/pool/main/loinc_0.6.0-1_amd64.deb" ] || fail "prior .deb removed from pool"
+        [ -f "$apt_dir/repo/pool/main/loinc_0.7.0-1_amd64.deb" ] || fail "new .deb missing from pool"
+        for f in dists/stable/InRelease dists/stable/Release.gpg loinc-archive-keyring.gpg .nojekyll; do
+            [ -e "$apt_dir/repo/$f" ] || fail "missing $f in apt repo"
+        done
+        [ -s "$apt_dir/repo/dists/stable/InRelease" ] || fail "empty InRelease"
+        [ -s "$apt_dir/repo/dists/stable/Release.gpg" ] || fail "empty Release.gpg"
+        [ -s "$apt_dir/repo/loinc-archive-keyring.gpg" ] || fail "empty keyring"
+        gpg --batch --quiet --verify "$apt_dir/repo/dists/stable/InRelease"
+        gpg --batch --quiet --verify "$apt_dir/repo/dists/stable/Release.gpg" "$apt_dir/repo/dists/stable/Release"
+        if gpg --batch --with-colons --show-keys "$apt_dir/repo/loinc-archive-keyring.gpg" | grep -qE '^(sec|ssb):'; then
+            fail "secret key material exported into keyring"
+        fi
+    )
+    pass "bin/make-apt-repo keeps earlier versions and signs with public keyring only"
+fi
+
+# bin/make-dist packages verified release archives into cargo-dist assets (spec/cargo-dist rules 3-4)
+(
+    dist_dir="$TMP_BASE/make-dist"
+    rel_dir="$dist_dir/release"
+    out_dir="$dist_dir/out"
+    mkdir -p "$rel_dir" "$dist_dir/bin" "$dist_dir/unix" "$dist_dir/win"
+    printf 'fake unix loinc\n' > "$dist_dir/unix/loinc"
+    printf 'mit\n' > "$dist_dir/unix/LICENSE-MIT"
+    printf 'apache\n' > "$dist_dir/unix/LICENSE-APACHE"
+    printf 'fake win loinc\n' > "$dist_dir/win/loinc.exe"
+    printf 'mit\n' > "$dist_dir/win/LICENSE-MIT"
+    printf 'apache\n' > "$dist_dir/win/LICENSE-APACHE"
+    for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+        tar -czf "$rel_dir/loinc-9.8.7-$target.tar.gz" -C "$dist_dir/unix" loinc LICENSE-MIT LICENSE-APACHE
+    done
+    for target in aarch64-pc-windows-msvc x86_64-pc-windows-msvc; do
+        (cd "$dist_dir/win" && zip -q "$rel_dir/loinc-9.8.7-$target.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
+    done
+    (cd "$rel_dir" && shasum -a 256 -- *.tar.gz *.zip > SHA256SUMS)
+    cat > "$dist_dir/bin/dist" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "build" ]; then
+    mkdir -p "$CARGO_TARGET_DIR/distrib"
+    printf '#!/bin/sh\necho installer\n' > "$CARGO_TARGET_DIR/distrib/loinc-cli-installer.sh"
+    printf '# ps1 installer\n' > "$CARGO_TARGET_DIR/distrib/loinc-cli-installer.ps1"
+elif [ "${1:-}" = "manifest" ]; then
+    printf '{"dist_version":"0.33.1"}\n'
+fi
+EOF
+    chmod +x "$dist_dir/bin/dist"
+    for bad in v9.8.7 9.8 ../9.8.7 9.8.7.1; do
+        if CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" "$bad" "$rel_dir" "$out_dir" >/dev/null 2>&1; then
+            fail "bin/make-dist accepted invalid version '$bad'"
+        fi
+    done
+    CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
+    assert_eq 16 "$(ls -1 "$out_dir" | wc -l | tr -d ' ')" "cargo-dist artifact count"
+    for f in dist-manifest.json loinc-cli-installer.sh loinc-cli-installer.ps1 sha256.sum; do
+        [ -s "$out_dir/$f" ] || fail "missing $f in cargo-dist output"
+    done
+    for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+        assert_contains "$(tar -tJf "$out_dir/loinc-cli-$target.tar.xz")" "loinc-cli-$target/loinc" "unix archive layout"
+        [ -s "$out_dir/loinc-cli-$target.tar.xz.sha256" ] || fail "missing .sha256 for $target"
+    done
+    for target in aarch64-pc-windows-msvc x86_64-pc-windows-msvc; do
+        assert_contains "$(unzip -Z1 "$out_dir/loinc-cli-$target.zip")" "loinc.exe" "windows archive layout"
+        [ -s "$out_dir/loinc-cli-$target.zip.sha256" ] || fail "missing .sha256 for $target"
+    done
+    printf 'corrupted archive\n' > "$rel_dir/loinc-9.8.7-aarch64-apple-darwin.tar.gz"
+    if CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" 9.8.7 "$rel_dir" "$dist_dir/bad" >/dev/null 2>&1; then
+        fail "bin/make-dist accepted mismatched SHA256SUMS"
+    fi
+)
+pass "bin/make-dist packages verified release archives for cargo-dist"
 
 . "$SCRIPT_DIR/test-ci-container.sh"
 

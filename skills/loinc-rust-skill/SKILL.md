@@ -72,6 +72,9 @@ Generated item numbers are in `9000000..=9999999` (never assigned by LOINC)
 and every term has the synonym `Synthetic`. Never use it for patient care.
 
 `cargo install loinc-cli`, `brew install loinc-rust/tap/loinc` (macOS, Linux),
+`sudo apt install loinc` (Debian, Ubuntu, after adding `https://loinc-rust.github.io/apt`),
+`curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh` (macOS, Linux),
+`powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"` (Windows),
 or `winget install loinc` (Windows, not yet available) installs the `loinc`
 binary (spec/11): `loinc code 8480-6`,
 `loinc check-digit 8480 --prefix LP`, `loinc search TABLE glucose`,

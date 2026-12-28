@@ -26,8 +26,13 @@ assert_eq!(code.item(), 8480);
 With no features there are no external dependencies.
 
 To install the `loinc` command: `brew install loinc-rust/tap/loinc` (macOS,
-Linux), `winget install loinc` (Windows, not yet available), or
-`cargo install loinc-cli`.
+Linux), `sudo apt install loinc` (Debian, Ubuntu, after adding
+`https://loinc-rust.github.io/apt`),
+`curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh`
+(macOS, Linux),
+`powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"`
+(Windows), `winget install loinc` (Windows, not yet available),
+or `cargo install loinc-cli`.
 
 Up to 0.3.2 this crate held the logic now in `loinc-core`. It re-exports all
 of it, so `use loinc_rust::...` code keeps working.

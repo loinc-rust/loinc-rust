@@ -6,7 +6,8 @@
 # APT_SIGNING_KEY names the secret key in your gpg keyring. It never leaves
 # the keyring; only the public half is written to the repository.
 #
-#   APT_SIGNING_KEY=<key id> bin/make-apt-repo DEB_DIR REPO_DIR
+#   APT_SIGNING_KEY=82BF111F447042D14B08AF68D2724C1A0E3153FD bin/make-apt-repo DEB_DIR REPO_DIR
+#   (defaults to 82BF111F447042D14B08AF68D2724C1A0E3153FD when APT_SIGNING_KEY is unset)
 
 set -eu
 
@@ -55,7 +56,12 @@ fi
 [ $# -eq 2 ] || { echo "usage: bin/make-apt-repo DEB_DIR REPO_DIR" >&2; exit 2; }
 debs=$1
 repo=$2
+DEFAULT_APT_SIGNING_KEY="82BF111F447042D14B08AF68D2724C1A0E3153FD"
+APT_SIGNING_KEY=${APT_SIGNING_KEY-$DEFAULT_APT_SIGNING_KEY}
 : "${APT_SIGNING_KEY:?set APT_SIGNING_KEY to the gpg key that signs the repository}"
+
+set -- "$debs"/*.deb
+[ -f "$1" ] || { echo "error: no .deb files in $debs" >&2; exit 1; }
 
 # The pool keeps earlier versions, so republishing does not remove them.
 mkdir -p "$repo/pool/main"
@@ -67,5 +73,15 @@ gpg --batch --yes --local-user "$APT_SIGNING_KEY" --clearsign \
 gpg --batch --yes --local-user "$APT_SIGNING_KEY" --armor --detach-sign \
     -o dists/stable/Release.gpg dists/stable/Release
 gpg --batch --yes --export -o loinc-archive-keyring.gpg "$APT_SIGNING_KEY"
+[ -s loinc-archive-keyring.gpg ] || {
+    rm -f loinc-archive-keyring.gpg
+    echo "error: gpg exported an empty keyring for $APT_SIGNING_KEY" >&2
+    exit 1
+}
+if gpg --batch --with-colons --show-keys loinc-archive-keyring.gpg | grep -qE '^(sec|ssb):'; then
+    rm -f loinc-archive-keyring.gpg
+    echo "error: keyring contains secret key material" >&2
+    exit 1
+fi
 # GitHub Pages: serve the files as they are.
 touch .nojekyll
