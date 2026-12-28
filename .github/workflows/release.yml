@@ -157,12 +157,13 @@ jobs:
           curl -fsSL "https://github.com/axodotdev/cargo-dist/releases/download/v0.33.1/$archive" -o "$RUNNER_TEMP/$archive"
           echo "85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727  $RUNNER_TEMP/$archive" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/$archive" --strip-components=1 -C "$RUNNER_TEMP"
+          (cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS)
           (cd source && CARGO_DIST_BIN="$RUNNER_TEMP/dist" bin/make-dist "$version" ../dist ../dist)
       - name: List the checksums
         run: |
           cd dist
-          sha256sum *.tar.gz *.zip > SHA256SUMS
-          sha256sum *.tar.xz loinc-cli-installer.sh loinc-cli-installer.ps1 dist-manifest.json sha256.sum >> SHA256SUMS
+          sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS
+          sha256sum --check SHA256SUMS
       # Signs a public record that this workflow built these archives
       # (spec/homebrew rule 5).
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2

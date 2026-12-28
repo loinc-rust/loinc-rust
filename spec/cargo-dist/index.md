@@ -7,8 +7,8 @@ without Rust, Homebrew, apt, or winget.
 
 1. `dist-workspace.toml` and `[profile.dist]` configure `cargo-dist` (`0.33.1`) for `loinc-cli` (`loinc` binary) across the six release targets (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-musl`, `x86_64-unknown-linux-musl`, `aarch64-pc-windows-msvc`, `x86_64-pc-windows-msvc`), installing into `CARGO_HOME` with `install-updater = false` and `allow-dirty = ["ci"]`.
 2. `.github/workflows/release.yml` remains hand-maintained: commit-pinned actions, static musl and static Windows CRT checks, SLSA build provenance attestations, and `loinc-VERSION-TARGET.{tar.gz,zip}` archives for Homebrew and winget.
-3. `bin/make-dist VERSION [RELEASE_DIR] [OUT_DIR]` runs `dist` to generate `loinc-cli-installer.sh`, `loinc-cli-installer.ps1`, and `dist-manifest.json`, and repackages the release's verified binaries into `loinc-cli-TARGET.{tar.xz,zip}` with `.sha256` digests and `sha256.sum`. Every channel ships the identical binary, and `cargo binstall loinc-cli` can discover `dist-manifest.json` and the `loinc-cli-*` archives.
-4. `.github/workflows/release.yml` downloads `cargo-dist` `v0.33.1` verified against its recorded SHA-256 (`85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727`), runs `bin/make-dist`, records all artifacts in `SHA256SUMS` for SLSA provenance attestation, and uploads them to the GitHub release without colliding with `loinc-VERSION-*`.
+3. `bin/make-dist VERSION [RELEASE_DIR] [OUT_DIR]` runs `dist` to generate `loinc-cli-installer.sh`, `loinc-cli-installer.ps1`, and `dist-manifest.json`, and repackages the release's binaries verified against a required `SHA256SUMS` into `loinc-cli-TARGET.{tar.xz,zip}` with `.sha256` digests and `sha256.sum`. Generate installers in a fresh directory, fail on any archiving error and list only shipped assets in the manifest. Record each repackaged archive’s SHA-256 in the manifest and pass those digests to cargo-dist so the shell installer checks downloads when `sha256sum` is available. Every channel ships the identical binary, and `cargo binstall loinc-cli` can discover `dist-manifest.json` and the `loinc-cli-*` archives.
+4. `.github/workflows/release.yml` downloads `cargo-dist` `v0.33.1` verified against its recorded SHA-256 (`85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727`), runs `bin/make-dist`, records all artifacts including the six `.sha256` files in `SHA256SUMS` for SLSA provenance attestation, and uploads them to the GitHub release without colliding with `loinc-VERSION-*`.
 5. `.github/workflows/dist.yml`, run by hand for a published version, verifies `loinc-cli-installer.sh` and `loinc-cli-installer.ps1` against `sha256.sum` and installs and runs `loinc` on macOS, Linux, and Windows (`arm64` and `x86_64`).
 
 ## Publishing
@@ -20,7 +20,7 @@ automatically on every release tag. To verify after a release:
 gh workflow run dist.yml -f version=VERSION
 ```
 
-To backfill or test locally against a published release's verified archives:
+To test locally or backfill a release, install `dist` 0.33.1 and `jq`. Use a checkout with the matching workspace version. The script downloads and verifies the release archives by default. A local release directory must include `SHA256SUMS`.
 
 ```sh
 bin/make-dist VERSION

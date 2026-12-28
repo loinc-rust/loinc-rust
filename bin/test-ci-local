@@ -626,24 +626,43 @@ fi
         (cd "$dist_dir/win" && zip -q "$rel_dir/loinc-9.8.7-$target.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
     done
     (cd "$rel_dir" && shasum -a 256 -- *.tar.gz *.zip > SHA256SUMS)
+    export FIXTURE_SUMS="$rel_dir/SHA256SUMS"
     cat > "$dist_dir/bin/dist" <<'EOF'
 #!/bin/sh
+set -eu
 if [ "${1:-}" = "build" ]; then
-    mkdir -p "$CARGO_TARGET_DIR/distrib"
-    printf '#!/bin/sh\necho installer\n' > "$CARGO_TARGET_DIR/distrib/loinc-cli-installer.sh"
-    printf '# ps1 installer\n' > "$CARGO_TARGET_DIR/distrib/loinc-cli-installer.ps1"
+    cat target/distrib/archives-dist-manifest.json
+    printf '#!/bin/sh\necho installer\n' > target/distrib/loinc-cli-installer.sh
+    if [ -z "${SKIP_POWERSHELL:-}" ]; then
+        printf '# ps1 installer\n' > target/distrib/loinc-cli-installer.ps1
+    fi
 elif [ "${1:-}" = "manifest" ]; then
-    printf '{"dist_version":"0.33.1"}\n'
+    awk '{print $2}' "$FIXTURE_SUMS" | sed 's/loinc-9.8.7-/loinc-cli-/;s/tar.gz$/tar.xz/' |
+        jq -Rn '{artifacts: (reduce inputs as $name ({}; .[$name] = {}))}'
 fi
 EOF
     chmod +x "$dist_dir/bin/dist"
+    export CARGO_DIST_BIN="$dist_dir/bin/dist"
+    make_dist="$REPO_ROOT/bin/make-dist"
     for bad in v9.8.7 9.8 ../9.8.7 9.8.7.1; do
-        if CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" "$bad" "$rel_dir" "$out_dir" >/dev/null 2>&1; then
+        if "$make_dist" "$bad" "$rel_dir" "$out_dir" >/dev/null 2>&1; then
             fail "bin/make-dist accepted invalid version '$bad'"
         fi
     done
-    CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
-    assert_eq 16 "$(ls -1 "$out_dir" | wc -l | tr -d ' ')" "cargo-dist artifact count"
+    mv "$rel_dir/SHA256SUMS" "$dist_dir/sums"
+    if "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null 2>&1; then
+        fail "bin/make-dist accepted unchecked archives"
+    fi
+    mv "$dist_dir/sums" "$rel_dir/SHA256SUMS"
+    "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
+    set -- "$out_dir"/*
+    assert_eq 16 "$#" "cargo-dist artifact count"
+    (cd "$out_dir" && shasum -a 256 -c sha256.sum ./*.sha256 >/dev/null)
+    for digest in "$out_dir"/*.sha256; do
+        read -r hash name < "$digest"
+        recorded=$(jq -er --arg file "$name" '.artifacts[$file].checksums.sha256' "$out_dir/dist-manifest.json")
+        assert_eq "$hash" "$recorded" "cargo-dist manifest digest for $name"
+    done
     for f in dist-manifest.json loinc-cli-installer.sh loinc-cli-installer.ps1 sha256.sum; do
         [ -s "$out_dir/$f" ] || fail "missing $f in cargo-dist output"
     done
@@ -655,8 +674,27 @@ EOF
         assert_contains "$(unzip -Z1 "$out_dir/loinc-cli-$target.zip")" "loinc.exe" "windows archive layout"
         [ -s "$out_dir/loinc-cli-$target.zip.sha256" ] || fail "missing .sha256 for $target"
     done
+    if SKIP_POWERSHELL=1 "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
+        fail "bin/make-dist reused a stale PowerShell installer"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "did not generate loinc-cli-installer.ps1" "missing installer"
+    REAL_TAR=$(command -v tar)
+    export REAL_TAR
+    cat > "$dist_dir/bin/tar" <<'EOF'
+#!/bin/sh
+case " $* " in
+    *" -c"*) echo "tar creation failed" >&2; exit 1 ;;
+esac
+exec "$REAL_TAR" "$@"
+EOF
+    chmod +x "$dist_dir/bin/tar"
+    if PATH="$dist_dir/bin:$PATH" "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
+        fail "bin/make-dist ignored a failed archiver"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "tar creation failed" "archiver failure"
+    [ ! -e "$dist_dir/bad" ] || fail "partial cargo-dist output"
     printf 'corrupted archive\n' > "$rel_dir/loinc-9.8.7-aarch64-apple-darwin.tar.gz"
-    if CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" 9.8.7 "$rel_dir" "$dist_dir/bad" >/dev/null 2>&1; then
+    if "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" >/dev/null 2>&1; then
         fail "bin/make-dist accepted mismatched SHA256SUMS"
     fi
 )

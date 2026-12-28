@@ -21,3 +21,5 @@ targets = [
 ]
 install-path = "CARGO_HOME"
 install-updater = false
+# Only publish prebuilt archives and their installers and checksums.
+source-tarball = false
