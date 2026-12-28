@@ -79,6 +79,11 @@ bundle_dir=$(CDPATH='' cd -- "$snapshot" && pwd -P)
 "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
 
 set -- "$bundle_dir"/*.oci.tar
+# Verification binds each filename to the signed version and image platform.
+if [ "$#" -ne 2 ]; then
+    echo "error: publication requires both linux/amd64 and linux/arm64 archives" >&2
+    exit 1
+fi
 "$SCRIPT_DIR/scan-container" "$@"
 
 engine=${CONTAINER_ENGINE:-$(command -v podman || true)}

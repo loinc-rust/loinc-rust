@@ -218,7 +218,7 @@ case "$1" in
     info) echo true ;;
     image) printf '%064d\n' 2 ;;
     build) exit 0 ;;
-    save) cp "inputs/${5##*/}" "$5" ;;
+    save) cp "${SAVE_ARCHIVE:-inputs/${5##*/}}" "$5" ;;
     load)
         echo "load ${3##*/}" >> "$calls"
         cmp "$3" "target/container/9.9.9/${3##*/}" || exit 1
@@ -286,6 +286,36 @@ EOF
     reject_metadata "$bundle/loinc-9.9.9.sbom.cdx.json" '.components |= map({})' "SBOM components"
     reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies |= map({})' "signed build inputs"
     reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies[0].digest.sha256=("a"*64)' "signed build inputs"
+    reject_metadata "$prov" '.subject[0].annotations.architecture="arm64"' "platform differs"
+
+    # Rule 7 allows a single platform for transfer tests, but never for publication.
+    bin/make-container --arch amd64 --output single >/dev/null
+    bin/verify-container --public-key keys/rel.pub.pem single >/dev/null
+    : > "$calls"
+    if bin/publish-container --public-key keys/rel.pub.pem --registry example.invalid/loinc single >output 2>&1; then
+        fail "publisher accepted a single platform"
+    fi
+    assert_contains "$(cat output)" "requires both linux/amd64 and linux/arm64" "incomplete platform set"
+    assert_eq "" "$(cat "$calls")" "incomplete bundle reached the scanner or engine"
+
+    # The build requested arm64 but the engine returned another amd64 image.
+    SAVE_ARCHIVE=inputs/loinc-9.9.9-linux-amd64.oci.tar bin/make-container --arch arm64 --output wrong-platform >/dev/null
+    if bin/verify-container --public-key keys/rel.pub.pem wrong-platform >output 2>&1; then
+        fail "accepted a signed arm64 archive containing an amd64 image"
+    fi
+    assert_contains "$(cat output)" "platform differs" "wrong image architecture"
+
+    # One archive represents one image, even when every listed digest is valid.
+    (
+        cp -R "$arc_root" multiple
+        jq '.manifests += .manifests' "$arc_root/index.json" > multiple/index.json
+        tar -cf multiple.tar -C multiple oci-layout index.json blobs
+        SAVE_ARCHIVE=multiple.tar bin/make-container --arch arm64 --output multiple-images >/dev/null
+        if bin/verify-container --public-key keys/rel.pub.pem multiple-images >output 2>&1; then
+            fail "accepted multiple manifests in one archive"
+        fi
+        assert_contains "$(cat output)" "exactly one image manifest" "ambiguous manifest"
+    )
 
     # Valid bundle passes with separate key.
     bin/verify-container --public-key "$vdir/keys/rel.pub.pem" "$bundle" >/dev/null || fail "valid signed OCI bundle failed verification"

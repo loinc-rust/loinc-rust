@@ -179,13 +179,16 @@ for archive in "$abs_bundle"/*.oci.tar; do
         exit 1
     }
 
-    manifest_digest=$(jq -r '.manifests[0].digest // empty' "$extract/index.json")
-    [ -n "$manifest_digest" ] || { echo "error: $name has no manifest in index.json" >&2; exit 1; }
+    manifest_digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$extract/index.json") || {
+        echo "error: $name must contain exactly one image manifest" >&2
+        exit 1
+    }
 
     archive_sha=$(sha256sum "$archive" | awk '{ print $1 }')
-    jq -e --arg name "$name" --arg sha "$archive_sha" --arg imgd "$manifest_digest" '
-        any(.subject[]; .name == $name and .digest.sha256 == $sha and .annotations.imageDigest == $imgd)
-    ' "$prov_file" >/dev/null || {
+    arch=$(jq -er --arg name "$name" --arg sha "$archive_sha" --arg imgd "$manifest_digest" '
+        .subject[] | select(.name == $name and .digest.sha256 == $sha and .annotations.imageDigest == $imgd)
+        | .annotations.architecture
+    ' "$prov_file") || {
         echo "error: $name does not match signed provenance subject" >&2
         exit 1
     }
@@ -196,6 +199,13 @@ for archive in "$abs_bundle"/*.oci.tar; do
     cfg_digest=$(jq -r '.config.digest // empty' "$manifest_blob")
     [ -n "$cfg_digest" ] || { echo "error: $name manifest missing config digest" >&2; exit 1; }
     check_blob "$extract" "$cfg_digest" "$name config"
+    if [ "$name" != "loinc-$version-linux-$arch.oci.tar" ] ||
+       ! jq -e --arg arch "$arch" '
+           .os == "linux" and .architecture == $arch and ($arch == "amd64" or $arch == "arm64")
+       ' "$extract/blobs/sha256/${cfg_digest#sha256:}" >/dev/null; then
+        echo "error: $name platform differs from signed architecture linux/$arch" >&2
+        exit 1
+    fi
     for layer_digest in $(jq -r '.layers[].digest' "$manifest_blob"); do
         check_blob "$extract" "$layer_digest" "$name layer"
     done

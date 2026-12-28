@@ -97,6 +97,14 @@ available locally and in continuous integration (CI).
 7. `bin/verify-container` requires a separately trusted Ed25519 `--public-key` outside the bundle directory, verifies Ed25519 signatures on `SHA256SUMS` and provenance, checks provenance subjects and pinned inputs, and verifies the internal OCI archive Merkle tree (`index.json` -> manifest blob -> config and layer blobs) before `podman load` or `bin/publish-container`. `bin/publish-container` verifies the bundle, then requires a passing rule 6 scan of the lockfile and every verified archive before any image load, manifest operation or push. It uses those same archives when pushing multi-arch OCI manifests to a replaceable non-Docker, non-Google OCI registry (such as `zot`, `ghcr.io/project-zot/zot-minimal@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430`, `v2.1.24`). Compare base, Containerfile, lockfile and SBOM digests against the trusted checkout and bundle. Require all locked components and the independently recorded image ID for offline builds.
 8. `bin/test-container` (`make test-container`) runs the build and local runtime checks. Local results go to `target/container/independence-report.txt`. The separate-host check runs in `.github/workflows/container.yml` on `amd64` and `arm64`. Weekly runs also check pins with `bin/update-container-pins --check`. Hosted tests transfer signed archives to a separate runner, pass the verification key separately, disable pulls and assert the loaded image ID. After the first registry publication, set the repository variable `LOINC_OCI_REPOSITORY` to the same `REGISTRY/REPO` used for publishing. The scheduled job runs `bin/rescan-container` with Skopeo to scan each versioned manifest by digest against its tagged lockfile and current policy. An unconfigured repository reports a skip. Local smoke tests check exact output, early pipe closure and a live process stopping on SIGTERM within five seconds. Measure the full process lifetime from Podman’s start and finish timestamps, excluding client and cleanup delays.
 
+### Platform checks for rule 7
+
+Each archive contains one Linux image. Its configuration, signed architecture
+and versioned filename must agree. A single architecture is sufficient for
+local verification and transfer tests. Before scanning or changing the
+registry, publication requires both `linux/amd64` and `linux/arm64` so a
+single-platform build cannot replace the multi-platform release.
+
 ### Dependency inventory and replacement
 
 | Component | Current pinned source | Version | Replacement / offline strategy |
