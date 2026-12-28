@@ -74,7 +74,14 @@ fn a_written_release_loads_like_a_real_one() {
 #[test]
 fn dependencies_are_workspace_crates_only() {
     // CLAUDE.md rule 2: no external dependencies, dev-dependencies included.
-    let manifest = include_str!("../Cargo.toml");
+    // Cargo expands workspace dependencies into separate tables when packaging.
+    // Check the same source declarations in a checkout and an unpacked crate.
+    let original = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml.orig");
+    let manifest = if original.is_file() {
+        std::fs::read_to_string(original).expect("packaged source manifest")
+    } else {
+        include_str!("../Cargo.toml").to_owned()
+    };
     let dependencies: Vec<&str> = manifest
         .split("[dependencies]")
         .nth(1)

@@ -32,7 +32,14 @@ fn cli_is_behind_its_feature() {
 #[test]
 fn features_add_workspace_crates_only() {
     // spec/12 rules 1 and 3.
-    let manifest = include_str!("../Cargo.toml");
+    // Cargo expands workspace dependencies into separate tables when packaging.
+    // Check the same source declarations in a checkout and an unpacked crate.
+    let original = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml.orig");
+    let manifest = if original.is_file() {
+        std::fs::read_to_string(original).expect("packaged source manifest")
+    } else {
+        include_str!("../Cargo.toml").to_owned()
+    };
     let table = |name: &str| -> Vec<&str> {
         manifest
             .split(name)
