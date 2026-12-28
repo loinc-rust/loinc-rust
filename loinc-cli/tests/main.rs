@@ -319,6 +319,10 @@ fn cargo_dist_installers_cover_every_release_target() {
     let dist_sha = "85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727";
     assert!(release.contains(dist_sha));
     assert!(release.contains("bin/make-dist"));
+    assert!(release.contains("checker=bin/check-release-binary"));
+    for binary in ["loinc", "loinc.exe"] {
+        assert!(release.contains(&format!(r#"sh "$checker" "$target" "$stage/{binary}""#)));
+    }
     assert!(release.contains("sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS"));
     assert!(dist_wf.contains("loinc-cli-installer.sh"));
     assert!(dist_wf.contains("loinc-cli-installer.ps1"));
@@ -368,16 +372,22 @@ fn apt_repository_and_packages_follow_the_apt_spec() {
 
 #[test]
 fn the_release_builds_the_archives_the_winget_manifest_pins() {
-    // spec/winget rules 1-2.
+    // spec/winget rules 1-2 and 5.
     let (Some(script), Some(workflow)) = (
         repository_file("bin/make-winget-manifest"),
         repository_file(".github/workflows/release.yml"),
     ) else {
         return;
     };
+    let ci = repository_file(".github/workflows/ci.yml").expect("workspace CI");
+    assert!(ci.contains("target-feature=+crt-static"));
+    assert!(
+        ci.contains(r#"bin/check-release-binary "$target" "target/$target/release/loinc.exe""#)
+    );
     for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
         assert!(script.contains(&format!("-{target}.zip")), "{target}");
         assert!(builds(&workflow, target), "{target}");
+        assert!(ci.contains(target), "{target}");
     }
     let install = repository_file(".github/workflows/winget.yml").expect("workspace workflow");
     assert!(install.contains("gh release download v"));

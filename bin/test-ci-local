@@ -650,6 +650,63 @@ EOF
     pass "bin/make-apt-repo keeps earlier versions and signs with public keyring only"
 fi
 
+# Cross-compiled binaries must pass inspection too (spec/cargo-dist rule 2).
+(
+    mkdir "$TMP_BASE/binaries"
+    cd "$TMP_BASE/binaries"
+    check="$REPO_ROOT/bin/check-release-binary"
+    export LLVM_READOBJ="$PWD/llvm-readobj"
+    cat > llvm-readobj <<'EOF'
+#!/bin/sh
+set -eu
+[ "$1 $2 $3 $4" = "--file-header --program-headers --needed-libs --coff-imports" ]
+cat "$5"
+exit "${INSPECT_STATUS:-0}"
+EOF
+    chmod +x llvm-readobj
+    reject_binary() {
+        if "$check" "$1" "$2" >output 2>&1; then fail "accepted $1 from $2"; fi
+        assert_contains "$(cat output)" "$3" "binary inspection diagnostic"
+    }
+    printf 'Format: Mach-O arm64\nArch: aarch64\nAddressSize: 64bit\n  FileType: Executable (0x2)\n' > mac
+    "$check" aarch64-apple-darwin mac >/dev/null
+    reject_binary x86_64-apple-darwin mac 'unexpected CPU'
+    reject_binary aarch64-unknown-linux-musl mac 'Linux ELF'
+    reject_binary aarch64-pc-windows-msvc mac 'Windows console'
+    cat > elf <<'EOF'
+Format: elf64-x86-64
+Arch: x86_64
+AddressSize: 64bit
+  Type: SharedObject (0x3)
+  Entry: 0x40EF0
+    Type: PT_LOAD (0x1)
+NeededLibraries [
+]
+EOF
+    "$check" x86_64-unknown-linux-musl elf >/dev/null
+    reject_binary x86_64-apple-darwin elf 'Mach-O'
+    sed '$d' elf > truncated
+    reject_binary x86_64-unknown-linux-musl truncated 'Linux ELF'
+    sed '/PT_LOAD/p; s/PT_LOAD/PT_INTERP/' elf > interpreter
+    reject_binary x86_64-unknown-linux-musl interpreter 'static musl'
+    { cat truncated; printf '  libc.so.6\n]\n'; } > linked
+    reject_binary x86_64-unknown-linux-musl linked 'static musl'
+    printf '%s\r\n' 'Format: COFF-ARM64' 'Arch: aarch64' 'AddressSize: 64bit' \
+        '    IMAGE_FILE_EXECUTABLE_IMAGE (0x2)' '  Subsystem: IMAGE_SUBSYSTEM_WINDOWS_CUI (0x3)' \
+        'NeededLibraries [' '  KERNEL32.dll' ']' '  Name: KERNEL32.dll' > win
+    "$check" aarch64-pc-windows-msvc win >/dev/null
+    reject_binary x86_64-pc-windows-msvc win 'unexpected CPU'
+    for dll in VCRUNTIME140_1.dll MSVCP140.dll ucrtbase.dll api-ms-win-crt-runtime-l1-1-0.dll; do
+        sed "s/KERNEL32.dll/$dll/" win > linked
+        reject_binary aarch64-pc-windows-msvc linked 'dynamic runtime import'
+    done
+    # A delay import can appear outside the ordinary dependency list.
+    printf '  Name: vcruntime140.dll\r\n' >> win
+    reject_binary aarch64-pc-windows-msvc win 'dynamic runtime import'
+    INSPECT_STATUS=1 reject_binary x86_64-unknown-linux-musl elf 'cannot inspect'
+)
+pass "bin/check-release-binary checks platform and static runtime linkage"
+
 # bin/make-dist packages verified release archives into cargo-dist assets (spec/cargo-dist rules 3-4)
 (
     dist_dir="$TMP_BASE/make-dist"

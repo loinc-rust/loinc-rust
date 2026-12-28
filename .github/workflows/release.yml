@@ -96,6 +96,14 @@ jobs:
       - name: Package
         run: |
           version=${TAG#v}
+          checker=bin/check-release-binary
+          # Manual build-only runs can target tags older than the checker.
+          if [ ! -f "$checker" ]; then
+            git fetch --depth=1 origin "$GITHUB_SHA"
+            checker="$RUNNER_TEMP/check-release-binary"
+            git show "$GITHUB_SHA:bin/check-release-binary" > "$checker"
+            rustup component add llvm-tools
+          fi
           mkdir dist
           for target in ${{ matrix.targets }}; do
             name=loinc-$version-$target
@@ -106,14 +114,12 @@ jobs:
             case "$target" in
               *-windows-*)
                 cp "$out/loinc.exe" "$stage/"
-                if grep -aqi 'vcruntime140' "$stage/loinc.exe"; then
-                  echo "::error::loinc.exe needs the Visual C++ Redistributable"
-                  exit 1
-                fi
+                sh "$checker" "$target" "$stage/loinc.exe"
                 (cd "$stage" && 7z a -tzip "../../dist/$name.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
                 ;;
               *)
                 cp "$out/loinc" "$stage/"
+                sh "$checker" "$target" "$stage/loinc"
                 tar -czf "dist/$name.tar.gz" -C "$stage" loinc LICENSE-MIT LICENSE-APACHE
                 ;;
             esac

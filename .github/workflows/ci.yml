@@ -36,6 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo test --all --all-features
+      - name: Check both Windows release binaries
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static -C strip=symbols
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+            cargo build --release --locked -p loinc-cli --target "$target"
+            bin/check-release-binary "$target" "target/$target/release/loinc.exe"
+          done
 
   scripts:
     name: Scripts, git hook, and Markdown
