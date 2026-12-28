@@ -243,6 +243,16 @@ Claude-coauthored changes introduced a 1,108-line CLI module (`7a22d85`), moved 
 - [x] Published `loinc` `0.7.0-1` `amd64` and `arm64` Debian packages to [`loinc-rust/apt`](https://github.com/loinc-rust/apt) (`https://loinc-rust.github.io/apt/`), signed with OpenPGP key `82BF111F447042D14B08AF68D2724C1A0E3153FD`.
 - [x] Added `cargo-dist` (`0.33.1`) configuration (`dist-workspace.toml`, `[profile.dist]`, `bin/make-dist`, `spec/cargo-dist`, `.github/workflows/dist.yml`, and `release.yml` integration), and published non-colliding `loinc-cli-*` shell and PowerShell installers and `dist-manifest.json` to `v0.7.0`.
 
+## Post-release review (2026-12-28)
+
+- [x] **T49. Verify the standalone CLI package.** Check release overflow checks in both manifests and exercise the missing-workspace-input test in a packaged crate. All 21 integration tests passed after unpacking a fresh local package. The published 0.7.0 crate predates this change.
+- [x] **T50. Match cargo-dist metadata to the release.** Require checksums for input archives, isolate generation, drop the two unshipped source entries, and include all six checksum files in the next release's attestation. Repackaging 0.7.0 preserved all six binaries byte for byte. On Apple silicon, the rebuilt shell installer accepted the local archive and refused a changed copy with a checksum mismatch. Published assets remain unchanged. See [cargo-dist](../../cargo-dist/index.md).
+- [x] **T51. Retry missed installer jobs.** The [apt checks](https://github.com/loinc-rust/loinc-rust/actions/runs/52332269340) passed on both architectures. Five [installer jobs](https://github.com/loinc-rust/loinc-rust/actions/runs/52332291082) passed on the first attempt. The Apple silicon job received no runner on either attempt. The published installer passed locally on Apple silicon using the checksum-verified release archive. Future cargo-dist checks use the existing retry workflow under [rule 8](../../tests/optimizations/index.md).
+- [x] **T52. Check translation catalogues before writing pages.** Test missing catalogues, blank translations, placeholders, inline code and link destinations. Checked 82 source strings across 52 locales, plus the rendered language, direction, headline, installer links and sitemaps. Editorial review remains open.
+- [x] **T53. Check OCI release platforms.** Match each Linux image configuration to its filename and signed architecture. Keep single-image transfers available and require both architectures for publication. See [rule 7](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
+
+Local verification passed with 17 script test groups, 197 Rust tests, 26 doctests, the website build and checks on Rust 1.99 and 1.100. The 21 standalone CLI tests also passed outside the workspace. The OCI checks used disposable keys and a simulated engine.
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.
