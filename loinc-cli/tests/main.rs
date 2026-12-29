@@ -331,6 +331,10 @@ fn cargo_dist_installers_cover_every_release_target() {
     }
     assert!(spec.contains("0.33.1"));
     assert!(spec.contains(dist_sha));
+    assert!(
+        dist_wf
+            .contains("check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH")
+    );
     // spec/tests/optimizations rule 8. Installer jobs also use macOS runners.
     let retry = repository_file(".github/workflows/retry.yml").expect("workspace");
     assert!(dist_wf.lines().any(|line| line == "name: cargo-dist"));
@@ -396,6 +400,16 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
         assert!(ci.contains(target), "{target}");
     }
     let install = repository_file(".github/workflows/winget.yml").expect("workspace workflow");
+    let checker = repository_file(".github/scripts/check-windows-architecture.ps1")
+        .expect("workspace installer architecture check");
+    assert!(checker.contains("PEHeaders.CoffHeader.Machine"));
+    assert!(ci.contains("check-windows-architecture.ps1"));
+    assert!(
+        install
+            .contains("check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH")
+    );
+    assert!(install.contains("MANIFEST: ${{ steps.manifest.outputs.directory }}"));
+    assert!(install.contains("path: ${{ steps.manifest.outputs.directory }}"));
     assert!(install.contains("gh release download v"));
     assert!(install.contains("Get-FileHash -Algorithm SHA256"));
     assert!(install.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));

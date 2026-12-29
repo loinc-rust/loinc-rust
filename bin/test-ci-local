@@ -452,6 +452,56 @@ PackageVersion: 9.8.7" "$f"
     awk '{printf "%s *%s\r\n", toupper($1), $2}' SHA256SUMS > binary
     "$make_manifest" 9.8.7 binary >/dev/null
     diff -r before "$dir" || fail "binary checksum format changed the manifest"
+    # A generation failure must leave a complete, usable previous manifest
+    # even when the new checksums differ (spec/winget rule 3).
+    work=target/winget/.manifest-9.8.7
+    sed "s/$arm64/$other/" SHA256SUMS > changed
+    mkdir "$work"
+    if "$make_manifest" 9.8.7 changed >output 2>&1; then fail "concurrent manifest write"; fi
+    assert_contains "$(cat output)" "cannot reserve" "concurrent manifest diagnostic"
+    rmdir "$work" || fail "removed another manifest writer's files"
+    echo keep > "$dir/.notes"
+    if "$make_manifest" 9.8.7 changed >output 2>&1; then fail "discarded unrelated files"; fi
+    assert_contains "$(cat output)" "unexpected file" "unrelated manifest file diagnostic"
+    assert_eq keep "$(cat "$dir/.notes")" "preserve unrelated file"
+    rm "$dir/.notes"
+    mkdir wrappers
+    cat > wrappers/cat <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = write ] && [ $# -eq 0 ]; then
+    IFS= read -r header
+    printf '%s\n' "$header"
+    case "$header" in
+        *winget-manifest.installer.*) echo "write failed" >&2; exit 1 ;;
+    esac
+fi
+exec /bin/cat "$@"
+EOF
+    cat > wrappers/mv <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = rename ] && [ "$1" = target/winget/.manifest-9.8.7/new ]; then
+    test -d target/winget/.manifest-9.8.7/old || exit 2
+    echo "rename failed" >&2
+    exit 1
+fi
+exec /bin/mv "$@"
+EOF
+    chmod +x wrappers/*
+    for step in write rename; do
+        if FAIL_STEP=$step PATH="$PWD/wrappers:$PATH" "$make_manifest" 9.8.7 changed >output 2>&1; then
+            fail "accepted manifest $step failure"
+        fi
+        assert_contains "$(cat output)" "$step failed" "manifest $step failure"
+        diff -r before "$dir" || fail "$step failure changed the manifest"
+        [ ! -e "$work" ] || fail "failed manifest left staging files"
+    done
+    sed 's/9\.8\.7/9.8.6/g' SHA256SUMS > previous
+    sibling=$("$make_manifest" 9.8.6 previous)
+    cp -R "$sibling" saved
+    assert_eq "$dir" "$("$make_manifest" 9.8.7 changed)" "manifest retry directory"
+    assert_contains "$(cat "$dir/loinc-rust.loinc.installer.yaml")" \
+        "InstallerSha256: $(printf '%s' "$other" | tr 'c' 'C')" "updated installer checksum"
+    diff -r saved "$sibling" || fail "manifest update changed another version"
     for bad in v9.8.7 9.8 ../9.8.7 9..7 9.8.7.1 "9.8.7
 1.2.3"; do
         if "$make_manifest" "$bad" SHA256SUMS >/dev/null 2>&1; then

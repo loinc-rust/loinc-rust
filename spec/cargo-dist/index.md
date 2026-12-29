@@ -20,6 +20,10 @@ Stop on a missing digest, unavailable tool, failed hash command or mismatch.
 If the pinned cargo-dist templates change and the checks cannot be inserted
 unambiguously before extraction, stop packaging before copying any output.
 
+For rule 5, check the installed Windows executable's PE machine type
+against the runner architecture before executing it. This catches an x64
+build running under emulation on an ARM64 machine.
+
 ## Publishing
 
 `.github/workflows/release.yml` builds and attaches the `cargo-dist` artifacts

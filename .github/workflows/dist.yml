@@ -63,6 +63,7 @@ jobs:
           $env:LOINC_CLI_NO_MODIFY_PATH = '1'
           & $script
           $bin = Join-Path $env:CARGO_HOME 'bin\loinc.exe'
+          ./.github/scripts/check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH
           if ((& $bin --version) -ne "loinc $env:VERSION") { throw 'wrong version installed' }
           if ((& $bin check-digit 8480) -ne '8480-6') { throw 'check-digit failed' }
           Remove-Item -Recurse -Force $env:CARGO_HOME

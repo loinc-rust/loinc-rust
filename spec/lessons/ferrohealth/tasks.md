@@ -282,6 +282,11 @@ Local verification passed with 17 script test groups, 197 Rust tests, 26 doctest
 - [x] **T63. Preserve the formula and bottles on failed updates.** A failed file listing produced four bottles without executables. A separate formula write failure left the bottles in place and blocked a retry. Stage both outputs, package only the verified input copies, check each packed executable and withdraw the new bottles if the formula rename fails. Two simultaneous builds in one checkout produced only the first build's files. See [Homebrew rules 3 and 6](../../homebrew/index.md).
 - [x] **T64. Verify the Homebrew download and local archive paths.** Rebuilding from the 0.7.0 GitHub release on macOS reproduced the formula and all four published bottles byte for byte. The four local 0.7.1 bottles matched the previous rehearsal. Their extracted arm64 and x86_64 executables passed the version check and both formula examples on macOS and in offline Linux containers, using emulation for x86_64.
 
+## Windows installer review (2026-12-29)
+
+- [x] **T65. Keep winget submissions to one complete version.** A simulated write failure truncated the previous installer YAML. Stage all three files and restore the previous directory on a failed rename. With four versions present, the workflow selected only the three 0.7.0 files. All three matched the Git blobs in [winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331). See [winget rules 3 and 4](../../winget/index.md).
+- [x] **T66. Check the installed Windows architecture.** Both winget and cargo-dist check the executable's PE header before running it. The Windows CI test accepted the two published 0.7.0 executables and rejected both swaps when replayed using PowerShell 7.7.1 on macOS. Native installation of 0.7.1 still requires the Windows jobs.
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

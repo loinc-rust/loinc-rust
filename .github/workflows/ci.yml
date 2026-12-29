@@ -46,6 +46,21 @@ jobs:
             cargo build --release --locked -p loinc-cli --target "$target"
             bin/check-release-binary "$target" "target/$target/release/loinc.exe"
           done
+      - name: Test the Windows installer architecture check
+        shell: pwsh
+        run: |
+          $check = './.github/scripts/check-windows-architecture.ps1'
+          foreach ($cpu in 'x86_64', 'aarch64') {
+            $bin = (Resolve-Path "target/$cpu-pc-windows-msvc/release/loinc.exe").Path
+            $native, $other = if ($cpu -eq 'x86_64') { 'X64', 'ARM64' } else { 'ARM64', 'X64' }
+            & $check -Path $bin -Architecture $native
+            try {
+              & $check -Path $bin -Architecture $other
+              throw "Accepted $cpu on $other"
+            } catch {
+              if ($_.Exception.Message -notlike 'Expected *, found *') { throw }
+            }
+          }
 
   scripts:
     name: Scripts, git hook, and Markdown

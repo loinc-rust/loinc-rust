@@ -25,25 +25,53 @@ repo=https://github.com/loinc-rust/loinc-rust
 base=$repo/releases/download/v$version
 schema=1.28.0
 
+dir=target/winget/manifests/l/loinc-rust/loinc/$version
+work=target/winget/.manifest-$version
+mkdir -p "${dir%/*}"
+mkdir -m 700 "$work" || { echo "error: cannot reserve $work for manifest generation" >&2; exit 1; }
+cleanup() {
+    # A failed second rename leaves the incoming directory in staging.
+    if [ -d "$work/old" ] && [ -d "$work/new" ]; then
+        mv "$work/old" "$dir" || exit 1
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+# Only replace directories containing our own generated files.
+if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
+    echo "error: expected a version directory at $dir" >&2
+    exit 1
+fi
+for file in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [ -e "$file" ] || [ -L "$file" ] || continue
+    case "${file##*/}" in
+        "$id.yaml"|"$id.installer.yaml"|"$id.locale.en-US.yaml")
+            [ -f "$file" ] && [ ! -L "$file" ] && continue ;;
+    esac
+    echo "error: unexpected file in manifest directory: $file" >&2
+    exit 1
+done
+
 if [ $# -eq 2 ]; then
-    sums=$(cat "$2")
+    cp "$2" "$work/SHA256SUMS"
 else
-    sums=$(curl -fsSL "$base/SHA256SUMS")
+    curl -fsSL "$base/SHA256SUMS" -o "$work/SHA256SUMS"
 fi
 
 # winget-pkgs writes digests in upper case.
 sum() {
-    digest=$(printf '%s\n' "$sums" | release_checksum "loinc-$version-$1.zip") || return 1
+    digest=$(release_checksum "loinc-$version-$1.zip" < "$work/SHA256SUMS") || return 1
     printf '%s' "$digest" | tr 'a-f' 'A-F'
 }
 
 x64=$(sum x86_64-pc-windows-msvc)
 arm64=$(sum aarch64-pc-windows-msvc)
 
-dir=target/winget/manifests/l/loinc-rust/loinc/$version
-mkdir -p "$dir"
+mkdir "$work/new"
 
-cat >"$dir/$id.yaml" <<MANIFEST
+cat >"$work/new/$id.yaml" <<MANIFEST
 # yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.$schema.schema.json
 
 PackageIdentifier: $id
@@ -53,7 +81,7 @@ ManifestType: version
 ManifestVersion: $schema
 MANIFEST
 
-cat >"$dir/$id.installer.yaml" <<MANIFEST
+cat >"$work/new/$id.installer.yaml" <<MANIFEST
 # yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.$schema.schema.json
 
 PackageIdentifier: $id
@@ -76,7 +104,7 @@ ManifestType: installer
 ManifestVersion: $schema
 MANIFEST
 
-cat >"$dir/$id.locale.en-US.yaml" <<MANIFEST
+cat >"$work/new/$id.locale.en-US.yaml" <<MANIFEST
 # yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.$schema.schema.json
 
 PackageIdentifier: $id
@@ -112,4 +140,6 @@ ManifestType: defaultLocale
 ManifestVersion: $schema
 MANIFEST
 
+if [ -d "$dir" ]; then mv "$dir" "$work/old"; fi
+mv "$work/new" "$dir"
 echo "$dir"
