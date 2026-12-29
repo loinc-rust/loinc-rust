@@ -361,11 +361,14 @@ fn apt_repository_and_packages_follow_the_apt_spec() {
         assert!(make_deb.contains(pair), "{pair}");
     }
     assert!(make_deb.contains("Version: $version-1"));
+    assert!(make_deb.contains(r#"bin/check-release-binary "$triple" "$root/usr/bin/loinc""#));
     assert!(make_repo.contains(fingerprint));
     assert!(make_repo.contains("loinc-archive-keyring.gpg"));
     assert!(make_repo.contains("dists/stable/InRelease"));
     assert!(make_repo.contains("dists/stable/Release.gpg"));
     assert!(test_deb.contains("/src/bin/make-apt-repo"));
+    assert!(test_deb.contains(r#"dpkg-query -W -f="\${Version}" loinc)" = "$VERSION-1""#));
+    assert!(test_deb.contains(r#"test "$(loinc --version)" = "loinc $VERSION""#));
     assert!(workflow.contains(fingerprint));
     assert!(workflow.contains("ubuntu-latest"));
     assert!(workflow.contains("ubuntu-24.04-arm"));

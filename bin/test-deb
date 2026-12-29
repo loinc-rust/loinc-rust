@@ -18,25 +18,29 @@ case "$(basename "$engine")" in
     *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
 esac
 images=${IMAGES:-"$DEBIAN_IMAGE $UBUNTU_IMAGE"}
-mkdir -p target/debian
-rm -f target/debian/*.deb
-
-bin/make-deb target/debian
+version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+[ -n "$version" ] || { echo "error: missing workspace version" >&2; exit 1; }
+mkdir -p target
+debs=$(mktemp -d target/test-deb.XXXXXX)
+trap 'rm -rf "$debs"' EXIT
+trap 'exit 1' INT TERM
+bin/make-deb "$debs"
 
 for image in $images; do
     echo "== apt install loinc on $image"
-    "$engine" run --rm -v "$PWD:/src:ro" "$image" sh -euc '
+    "$engine" run --rm -v "$PWD:/src:ro" -e "DEBS=/src/$debs" -e "VERSION=$version" "$image" sh -euc '
         export DEBIAN_FRONTEND=noninteractive GNUPGHOME=$(mktemp -d)
         apt-get -qq update
         apt-get -qq install -y apt-utils gnupg >/dev/null
         gpg --batch --quiet --passphrase "" --quick-generate-key test@example.invalid ed25519 sign never
-        APT_SIGNING_KEY=test@example.invalid /src/bin/make-apt-repo /src/target/debian /repo
+        APT_SIGNING_KEY=test@example.invalid /src/bin/make-apt-repo "$DEBS" /repo
         install -D -m 644 /repo/loinc-archive-keyring.gpg /etc/apt/keyrings/loinc.gpg
         echo "deb [signed-by=/etc/apt/keyrings/loinc.gpg] file:/repo stable main" >/etc/apt/sources.list.d/loinc.list
         apt-get -qq update
         apt-get -qq install -y loinc >/dev/null
         dpkg -s loinc | grep -E "^(Version|Architecture|Status)"
-        loinc --version
+        test "$(dpkg-query -W -f="\${Version}" loinc)" = "$VERSION-1"
+        test "$(loinc --version)" = "loinc $VERSION"
         test "$(loinc check-digit 8480)" = 8480-6
         loinc fake release /tmp/fake --terms 50 >/dev/null
         stats=$(loinc stats /tmp/fake)

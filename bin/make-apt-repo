@@ -34,7 +34,7 @@ index() {
         gzip -9nc "$dir/Packages" >"$dir/Packages.gz"
     done
     rm -f dists/stable/Release dists/stable/Release.gpg dists/stable/InRelease
-    release=$(mktemp)
+    release=Release.tmp
     apt-ftparchive \
         -o APT::FTPArchive::Release::Origin=loinc-rust \
         -o APT::FTPArchive::Release::Label=loinc-rust \
@@ -54,7 +54,7 @@ if [ "${1:-}" = --index ]; then
 fi
 
 [ $# -eq 2 ] || { echo "usage: bin/make-apt-repo DEB_DIR REPO_DIR" >&2; exit 2; }
-debs=$1
+debs=$(cd "$1" && pwd -P)
 repo=$2
 DEFAULT_APT_SIGNING_KEY="82BF111F447042D14B08AF68D2724C1A0E3153FD"
 APT_SIGNING_KEY=${APT_SIGNING_KEY-$DEFAULT_APT_SIGNING_KEY}
@@ -63,11 +63,79 @@ APT_SIGNING_KEY=${APT_SIGNING_KEY-$DEFAULT_APT_SIGNING_KEY}
 set -- "$debs"/*.deb
 [ -f "$1" ] || { echo "error: no .deb files in $debs" >&2; exit 1; }
 
-# The pool keeps earlier versions, so republishing does not remove them.
-mkdir -p "$repo/pool/main"
-cp "$debs"/*.deb "$repo/pool/main/"
-cd "$repo"
+# Keep the checkout intact until indexing, signing and export all succeed.
+# Staging inside the checkout makes the final renames local to one filesystem.
+mkdir -p "$repo"
+repo=$(cd "$repo" && pwd -P)
+work="$repo/.loinc-apt-update"
+mkdir -m 700 "$work" || {
+    echo "error: cannot reserve $work for an apt update" >&2
+    exit 1
+}
+publishing=false
+cleanup() {
+    if [ "$publishing" = true ]; then
+        # A missing staged file means its rename completed. Restore only
+        # those files, retaining the backups if recovery itself fails.
+        for file do
+            [ ! -e "$work/next/$file" ] || continue
+            if [ -f "$work/old/$file" ]; then
+                mv -f "$work/old/$file" "$repo/$file" || exit 1
+            else
+                rm -f "$repo/$file" || exit 1
+            fi
+        done
+    fi
+    rm -rf "$work"
+}
+trap 'cleanup "$@"' EXIT
+trap 'exit 1' INT TERM
+mkdir -p "$work/next/pool/main"
+cd "$work/next"
+for package in "$repo"/pool/main/*.deb; do
+    [ -f "$package" ] || continue
+    cp "$package" pool/main/
+done
+for package in "$debs"/*.deb; do
+    dest="pool/main/${package##*/}"
+    if [ -f "$dest" ]; then
+        cmp -s "$package" "$dest" || {
+            echo "error: refusing to replace published package $dest with different bytes" >&2
+            exit 1
+        }
+    else
+        cp "$package" "$dest"
+    fi
+done
 index
+# apt-ftparchive selects by filename even when the control fields disagree.
+# Compare the complete pool with the entries from both architecture indexes.
+printf '%s\n\n' pool/main/*.deb > "$work/pool"
+awk '
+    BEGIN { RS = ""; FS = "\n" }
+    FILENAME == ARGV[1] { expected[$0] = 1; next }
+    {
+        package = version = arch = file = ""
+        for (i = 1; i <= NF; i++) {
+            if (sub(/^Package: /, "", $i)) package = $i
+            else if (sub(/^Version: /, "", $i)) version = $i
+            else if (sub(/^Architecture: /, "", $i)) arch = $i
+            else if (sub(/^Filename: /, "", $i)) file = $i
+        }
+        if (package != "loinc" || version == "" ||
+            FILENAME != "dists/stable/main/binary-" arch "/Packages" ||
+            file != "pool/main/loinc_" version "_" arch ".deb" || !(file in expected)) {
+            print "error: unexpected package entry in " FILENAME ": " file
+            failed = 1
+            exit 1
+        }
+        delete expected[file]
+    }
+    END {
+        if (failed) exit 1
+        for (file in expected) { print "error: missing " file " in package indexes"; exit 1 }
+    }
+' "$work/pool" dists/stable/main/binary-amd64/Packages dists/stable/main/binary-arm64/Packages >&2
 gpg --batch --yes --local-user "$APT_SIGNING_KEY" --clearsign \
     -o dists/stable/InRelease dists/stable/Release
 gpg --batch --yes --local-user "$APT_SIGNING_KEY" --armor --detach-sign \
@@ -78,10 +146,39 @@ gpg --batch --yes --export -o loinc-archive-keyring.gpg "$APT_SIGNING_KEY"
     echo "error: gpg exported an empty keyring for $APT_SIGNING_KEY" >&2
     exit 1
 }
-if gpg --batch --with-colons --show-keys loinc-archive-keyring.gpg | grep -qE '^(sec|ssb):'; then
-    rm -f loinc-archive-keyring.gpg
-    echo "error: keyring contains secret key material" >&2
+gpg --batch --with-colons --show-keys loinc-archive-keyring.gpg > "$work/keys"
+if ! grep -q '^pub:' "$work/keys" || grep -qE '^(sec|ssb):' "$work/keys"; then
+    echo "error: expected a public signing key only" >&2
     exit 1
 fi
-# GitHub Pages: serve the files as they are.
-touch .nojekyll
+
+# Put new packages in place before the indexes that reference them.
+# Preserve unrelated files (including the checkout's .git directory).
+set --
+for file in pool/main/*.deb; do
+    [ -f "$repo/$file" ] || set -- "$@" "$file"
+done
+if [ ! -e "$repo/.nojekyll" ]; then
+    touch .nojekyll
+    set -- "$@" .nojekyll
+fi
+set -- "$@" loinc-archive-keyring.gpg
+for arch in amd64 arm64; do
+    dir=dists/stable/main/binary-$arch
+    set -- "$@" "$dir/Packages" "$dir/Packages.gz"
+done
+set -- "$@" dists/stable/Release dists/stable/Release.gpg dists/stable/InRelease
+for file do
+    [ -f "$file" ] || { echo "error: missing staged file $file" >&2; exit 1; }
+    dir=$(dirname "$file")
+    mkdir -p "$repo/$dir" "$work/old/$dir"
+    if [ -e "$repo/$file" ]; then
+        [ -f "$repo/$file" ] || { echo "error: expected regular file $repo/$file" >&2; exit 1; }
+        cp -p "$repo/$file" "$work/old/$file"
+    fi
+done
+publishing=true
+for file do
+    mv -f "$file" "$repo/$file"
+done
+publishing=false

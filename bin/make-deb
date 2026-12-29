@@ -54,6 +54,9 @@ maintainer=$(field authors | sed 's/^\["//; s/".*//')
 [ -n "$version" ] && [ -n "$maintainer" ] || { echo "error: no version or authors in Cargo.toml" >&2; exit 1; }
 
 mkdir -p "$out"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 1' INT TERM
 for pair in amd64:x86_64-unknown-linux-musl arm64:aarch64-unknown-linux-musl; do
     arch=${pair%%:*}
     triple=${pair#*:}
@@ -61,10 +64,11 @@ for pair in amd64:x86_64-unknown-linux-musl arm64:aarch64-unknown-linux-musl; do
     RUSTFLAGS="-C linker=rust-lld -C strip=symbols" \
         cargo build --release --locked -p loinc-cli --target "$triple"
 
-    stage=$(mktemp -d)
-    chmod 755 "$stage"
-    install -D -m 755 "$target_dir/$triple/release/loinc" "$stage/usr/bin/loinc"
-    mkdir -p "$stage/usr/share/doc/loinc" "$stage/DEBIAN"
+    root="$stage/$arch"
+    install -D -m 755 "$target_dir/$triple/release/loinc" "$root/usr/bin/loinc"
+    bin/check-release-binary "$triple" "$root/usr/bin/loinc"
+    mkdir -p "$root/usr/share/doc/loinc" "$root/DEBIAN"
+    chmod 755 "$root"
     {
         echo "loinc-rust: https://github.com/loinc-rust/loinc-rust"
         echo "License: MIT OR Apache-2.0"
@@ -73,9 +77,9 @@ for pair in amd64:x86_64-unknown-linux-musl arm64:aarch64-unknown-linux-musl; do
         cat LICENSE-MIT
         echo
         echo "The Apache-2.0 text is in /usr/share/common-licenses/Apache-2.0."
-    } >"$stage/usr/share/doc/loinc/copyright"
-    chmod 644 "$stage/usr/share/doc/loinc/copyright"
-    cat >"$stage/DEBIAN/control" <<CONTROL
+    } >"$root/usr/share/doc/loinc/copyright"
+    chmod 644 "$root/usr/share/doc/loinc/copyright"
+    cat >"$root/DEBIAN/control" <<CONTROL
 Package: loinc
 Version: $version-1
 Architecture: $arch
@@ -87,6 +91,5 @@ Description: command line for LOINC codes and tables
  Validate LOINC codes, compute check digits, search and filter a Loinc.csv,
  and generate fictional test data. Ships no LOINC content.
 CONTROL
-    dpkg-deb --root-owner-group --build "$stage" "$out/loinc_${version}-1_$arch.deb"
-    rm -rf "$stage"
+    dpkg-deb --root-owner-group --build "$root" "$out/loinc_${version}-1_$arch.deb"
 done

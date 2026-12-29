@@ -1,6 +1,6 @@
 #!/bin/sh
 # Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push,
-# bin/make-winget-manifest, bin/check-action-pins, bin/make-apt-repo,
+# bin/make-winget-manifest, bin/check-action-pins, bin/make-apt-repo, bin/test-deb,
 # bin/make-dist, bin/retry-lost-jobs, bin/update-formula, and the container scripts.
 
 set -eu
@@ -611,8 +611,19 @@ if command -v gpg >/dev/null 2>&1; then
         cat > "$apt_bin/apt-ftparchive" <<'EOF'
 #!/bin/sh
 if [ "${1:-}" = "--arch" ]; then
-    echo "Package: loinc"
-    echo "Architecture: $2"
+    for file in pool/main/*_"$2".deb; do
+        [ -f "$file" ] && [ "$file" != "${SKIP_PACKAGE:-}" ] || continue
+        version=${file#pool/main/loinc_}
+        echo "Package: ${INDEX_NAME:-loinc}"
+        echo "Version: ${INDEX_VERSION:-${version%_*}}"
+        echo "Architecture: ${INDEX_ARCH:-$2}"
+        echo "Filename: $file"
+        echo
+    done
+    if [ "${DUPLICATE_INDEX:-}" = "$2" ]; then
+        DUPLICATE_INDEX= "$0" "$@"
+    fi
+    if [ "${FAIL_INDEX:-}" = "$2" ]; then echo "index failed" >&2; exit 1; fi
 else
     echo "Origin: loinc-rust"
     echo "Suite: stable"
@@ -632,7 +643,60 @@ EOF
         fi
         APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs1" "$apt_dir/repo" >/dev/null
         printf 'deb2\n' > "$apt_dir/debs2/loinc_0.7.0-1_amd64.deb"
+        printf 'preserve me\n' > "$apt_dir/repo/README.md"
+        # An identical re-run is safe. Every failed update must leave the
+        # entire old repository, including both signatures, byte identical.
+        export APT_SIGNING_KEY=test@example.invalid
+        update="$REPO_ROOT/bin/make-apt-repo"
+        "$update" "$apt_dir/debs1" "$apt_dir/repo"
+        cp -R "$apt_dir/repo" "$apt_dir/before"
+        reject_update() {
+            if "$update" "$1" "$apt_dir/repo" >"$apt_dir/log" 2>&1; then fail "accepted $2"; fi
+            diff -qr "$apt_dir/before" "$apt_dir/repo" || fail "$2 changed existing apt files"
+        }
+        (
+            printf 'replacement\n' > "$apt_dir/debs1/loinc_0.6.0-1_amd64.deb"
+            reject_update "$apt_dir/debs1" "changed package"
+            assert_contains "$(cat "$apt_dir/log")" "refusing to replace" "published bytes"
+        )
+        (
+            export FAIL_INDEX=arm64
+            reject_update "$apt_dir/debs2" "index failure"
+            assert_contains "$(cat "$apt_dir/log")" "index failed" "failed during second index"
+        )
+        (
+            export SKIP_PACKAGE=pool/main/loinc_0.6.0-1_amd64.deb
+            reject_update "$apt_dir/debs2" "incomplete index"
+            assert_contains "$(cat "$apt_dir/log")" "missing $SKIP_PACKAGE" "prior version omitted"
+        )
+        for mismatch in INDEX_NAME=other INDEX_VERSION=9.9.9-1 INDEX_ARCH=arm64 DUPLICATE_INDEX=amd64; do
+            (
+                export "$mismatch"
+                reject_update "$apt_dir/debs2" "$mismatch"
+                assert_contains "$(cat "$apt_dir/log")" "unexpected package entry" "control field mismatch"
+            )
+        done
+        (
+            export APT_SIGNING_KEY=missing@example.invalid
+            reject_update "$apt_dir/debs2" "signing failure"
+        )
+        # Interrupt the last move after publishing the pool and Packages.
+        cat > "$apt_bin/mv" <<'EOF'
+#!/bin/sh
+if [ "$2" = dists/stable/InRelease ]; then echo "final rename failed" >&2; exit 1; fi
+exec /bin/mv "$@"
+EOF
+        chmod +x "$apt_bin/mv"
+        reject_update "$apt_dir/debs2" "final rename failure"
+        assert_contains "$(cat "$apt_dir/log")" "final rename failed" "failed at last rename"
+        rm "$apt_bin/mv"
+        mkdir "$apt_dir/repo/.loinc-apt-update"
+        if "$update" "$apt_dir/debs2" "$apt_dir/repo" >"$apt_dir/log" 2>&1; then fail "concurrent update"; fi
+        rmdir "$apt_dir/repo/.loinc-apt-update" || fail "removed another update's files"
+        diff -qr "$apt_dir/before" "$apt_dir/repo" || fail "concurrent update changed repository"
         APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs2" "$apt_dir/repo" >/dev/null
+        assert_eq "preserve me" "$(cat "$apt_dir/repo/README.md")" "unrelated apt files"
+        assert_eq deb1 "$(cat "$apt_dir/repo/pool/main/loinc_0.6.0-1_amd64.deb")" "original package bytes"
         [ -f "$apt_dir/repo/pool/main/loinc_0.6.0-1_amd64.deb" ] || fail "prior .deb removed from pool"
         [ -f "$apt_dir/repo/pool/main/loinc_0.7.0-1_amd64.deb" ] || fail "new .deb missing from pool"
         for f in dists/stable/InRelease dists/stable/Release.gpg loinc-archive-keyring.gpg .nojekyll; do
@@ -649,6 +713,42 @@ EOF
     )
     pass "bin/make-apt-repo keeps earlier versions and signs with public keyring only"
 fi
+
+# Exercise both exit paths without rebuilding packages (spec/apt rule 6).
+(
+    mkdir -p "$TMP_BASE/deb/bin" "$TMP_BASE/deb/target/debian"
+    cd "$TMP_BASE/deb"
+    cp "$REPO_ROOT/Cargo.toml" .
+    echo keep > target/debian/keep.deb
+    cat > bin/make-deb <<'EOF'
+#!/bin/sh
+set -eu
+echo built > "$1/test.deb"
+EOF
+    cat > bin/podman <<'EOF'
+#!/bin/sh
+set -eu
+for arg do
+    case "$arg" in
+        DEBS=/src/target/test-deb.*)
+            test -f "${arg#DEBS=/src/}/test.deb"
+            exit "$RESULT" ;;
+    esac
+done
+exit 2
+EOF
+    chmod +x bin/make-deb bin/podman
+    export CONTAINER_ENGINE="$PWD/bin/podman"
+    for result in 0 1; do
+        rc=0
+        RESULT=$result "$REPO_ROOT/bin/test-deb" >/dev/null || rc=$?
+        assert_eq "$result" "$rc" "Debian test exit status"
+        assert_eq keep "$(cat target/debian/keep.deb)" "existing Debian package"
+        set -- target/*
+        assert_eq target/debian "$*" "temporary package directory cleanup"
+    done
+)
+pass "bin/test-deb leaves existing packages untouched on success and failure"
 
 # Cross-compiled binaries must pass inspection too (spec/cargo-dist rule 2).
 (
