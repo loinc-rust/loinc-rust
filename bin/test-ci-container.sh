@@ -258,8 +258,49 @@ case "$1" in
     *) exit 2 ;;
 esac
 EOF
+    cat >bin/skopeo <<'EOF'
+#!/bin/sh
+set -eu
+case "$1" in
+    --version) exit "${skopeo_status:-0}" ;;
+    list-tags) echo '{"Tags":["latest","9.9.9"]}' ;;
+    inspect)
+        [ "$2" = --raw ]
+        if [ "$#" = 4 ]; then
+            [ "$3" = "--tls-verify=${expected_tls:-true}" ]
+            echo "registry inspect" >> "$calls"
+            shift
+        fi
+        [ "$3" = "docker://example.invalid/loinc:9.9.9" ]
+        [ "${remote_error:-}" != unreadable ] || exit 1
+        jq -s --arg change "${remote_error:-}" '
+            if $change == "swapped" then [.[0].digest, .[1].digest] as $d |
+                .[0].digest = $d[1] | .[1].digest = $d[0]
+            elif $change == "one" then .[0:1]
+            elif $change == "extra" then . + [.[0]]
+            elif $change == "platform" then .[0].platform = .[1].platform
+            elif $change == "os" then .[0].platform.os = "windows"
+            elif $change == "digest" then .[0].digest = .[1].digest
+            elif $change == "malformed" then .[0].digest = "sha256:bad"
+            else reverse end | {manifests: .}
+        ' inputs/*.descriptor
+        if [ "${remote_error:-}" = multiple ]; then echo '{}'; fi ;;
+    copy)
+        if [ -n "${remote_error:-}" ]; then echo "unexpected download" >> "$calls"; fi
+        [ "$2" = --preserve-digests ]
+        for descriptor in inputs/*.descriptor; do
+            digest=$(jq -r .digest "$descriptor")
+            if [ "$3" = "docker://example.invalid/loinc@$digest" ]; then
+                cp "${descriptor%.descriptor}" "${4#oci-archive:}"
+                exit 0
+            fi
+        done
+        exit 1 ;;
+    *) exit 1 ;;
+esac
+EOF
     printf '#!/bin/sh\nexit 0\n' > bin/cargo
-    chmod +x bin/trivy bin/podman bin/cargo
+    chmod +x bin/trivy bin/podman bin/cargo bin/skopeo
 
     # Sign two distinct archives so that rejection of the last image exercises
     # the whole bundle before the publisher touches the manifest.
@@ -384,10 +425,15 @@ EOF
     export TMPDIR="$vdir/temp with spaces"
     mkdir "$TMPDIR"
     publish_fixture() {
-        bin/publish-container --public-key keys/rel.pub.pem --registry example.invalid/loinc bundle
+        bin/publish-container --public-key keys/rel.pub.pem --registry example.invalid/loinc "$@" bundle
     }
     : > "$calls"
-    if failure=policy-lock publish_fixture >output 2>&1; then
+    # macOS sh retains assignments made before shell functions. Keep each
+    # simulated failure in its own subshell so the next test starts clean.
+    if (skopeo_status=1 publish_fixture) >output 2>&1; then fail "publisher needs working Skopeo"; fi
+    assert_contains "$(cat output)" "skopeo is required" "missing registry reader"
+    assert_eq "" "$(cat "$calls")" "stop before pushing without a registry reader"
+    if (failure=policy-lock publish_fixture) >output 2>&1; then
         fail "publisher ignored a lockfile policy failure"
     fi
     assert_contains "$(cat output)" "FIXABLE_HIGH" "lockfile policy rejection"
@@ -409,7 +455,7 @@ EOF
     # Replace an input after scanning it. The engine must load the scanned bytes.
     export source_archive="$bundle/loinc-9.9.9-linux-arm64.oci.tar"
     : > "$calls"
-    failure=rebuild publish_fixture >/dev/null || fail "clean signed bundle should publish"
+    (failure=rebuild publish_fixture) >/dev/null || fail "clean signed bundle should publish"
     assert_eq replaced "$(cat "$source_archive")" "fixture must replace the source archive"
     cp target/container/9.9.9/*arm64.oci.tar "$source_archive"
     unset failure
@@ -421,6 +467,7 @@ load loinc-9.9.9-linux-arm64.oci.tar
 manifest add
 manifest inspect
 manifest push
+registry inspect
 manifest rm" "$(cat "$calls")" "all scans must precede publication"
     [ ! -e local-list ] || fail "temporary manifest left after publication"
     : > "$calls"
@@ -448,6 +495,21 @@ manifest create" "$(cat "$calls")" "must not remove someone else's manifest"
         [ ! -e local-list ] || fail "temporary manifest left after $list_error mismatch"
     done
     unset list_error
+    # Rule 7. A successful push alone cannot confirm what the tag serves.
+    for remote_error in swapped unreadable; do
+        export remote_error
+        : > "$calls"
+        if (expected_tls=false publish_fixture --tls-verify=false) >output 2>&1; then
+            fail "publisher accepted $remote_error registry response"
+        fi
+        assert_contains "$(cat output)" "pushed example.invalid/loinc:9.9.9 but" "post-push failure"
+        assert_not_contains "$(cat output)" "PASS: published" "unverified publication"
+        assert_contains "$(cat "$calls")" "manifest push
+registry inspect
+manifest rm" "cleanup after registry error"
+        [ ! -e local-list ] || fail "temporary manifest left after registry error"
+    done
+    unset remote_error
 
     : > "$calls"
     # Rule 8. The transfer runner must reject an existing image and a
@@ -493,25 +555,21 @@ volume rm" "$(cat "$calls")" "only clean up the volume after a failed store chec
         git add Cargo.toml Cargo.lock
         git -c commit.gpgsign=false -c user.name=Test -c user.email=test@example.invalid commit -qm release
         git -c tag.gpgsign=false tag v9.9.9
-        export manifest_digest="sha256:$man_sha"
-        cat >bin/skopeo <<'EOF'
-#!/bin/sh
-set -eu
-case "$1" in
-    list-tags) echo '{"Tags":["latest","9.9.9"]}' ;;
-    inspect) echo "{\"manifests\":[{\"digest\":\"$manifest_digest\"}]}" ;;
-    copy)
-        [ "$2" = --preserve-digests ]
-        [ "$3" = "docker://example.invalid/loinc@$manifest_digest" ]
-        cp inputs/*arm64.oci.tar "${4#oci-archive:}"
-        ;;
-    *) exit 1 ;;
-esac
-EOF
-        chmod +x bin/skopeo
+        printf 'unreleased\n' > Cargo.lock
+        for remote_error in one extra platform os digest malformed multiple; do
+            if remote_error=$remote_error bin/rescan-container example.invalid/loinc >output 2>&1; then
+                fail "rescan accepted $remote_error index"
+            fi
+            assert_contains "$(cat output)" "requires distinct linux/amd64 and linux/arm64" "invalid registry index"
+        done
+        unset remote_error
+        assert_eq "" "$(cat "$calls")" "invalid indexes must fail before any download"
         bin/rescan-container example.invalid/loinc >output
-        assert_contains "$(cat output)" "$manifest_digest" "named released digest"
-        assert_eq "$(printf 'Cargo.lock\narm64')" "$(cat "$calls")" "released image scan"
+        for descriptor in inputs/*.descriptor; do
+            assert_contains "$(cat output)" "$(jq -r .digest "$descriptor")" "named released digest"
+        done
+        assert_eq "$(printf 'Cargo.lock\namd64\narm64')" "$(LC_ALL=C sort "$calls")" "released image scan"
+        git show v9.9.9:Cargo.lock > Cargo.lock
     )
     : > "$calls"
     # Apply the same repository rules to publication and scheduled checks.

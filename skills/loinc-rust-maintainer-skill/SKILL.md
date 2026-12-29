@@ -85,7 +85,9 @@ together.
    `bin/scan-container target/container/X.Y.Z/*.oci.tar`,
    `bin/verify-container --public-key /path/to/ed25519.pub.pem target/container/X.Y.Z`,
    and optionally `bin/publish-container --public-key /path/to/ed25519.pub.pem --registry REGISTRY/REPO target/container/X.Y.Z`
-   (`spec/containerization-with-podman/`).
+   (`spec/containerization-with-podman/`). Publication also requires Skopeo
+   with read access to the destination. It checks both platform digests
+   against the signed bundle after the push.
 
 If a publish login is missing or fails, stop and report; do not work around it.
 

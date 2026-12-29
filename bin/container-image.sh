@@ -20,6 +20,20 @@ check_container_repository() (
     esac
 )
 
+# Rules 7 and 8. Print one digest per platform, always amd64 then arm64.
+# Validate the whole index before emitting either digest.
+container_platform_digests() {
+    jq -ers '
+        select(length == 1) | .[0].manifests |
+        select(type == "array") | sort_by(.platform.architecture) |
+        select(map([.platform.os, .platform.architecture]) ==
+            [["linux","amd64"], ["linux","arm64"]]) |
+        map(.digest) |
+        select(.[0] != .[1] and all(.[]; type == "string" and length == 71 and test("^sha256:[a-f0-9]{64}$"))) |
+        .[]
+    ' "$1"
+}
+
 # Load only after bin/verify-container has checked the archive (rule 7).
 # Podman identifies an image by the SHA-256 of its configuration.
 load_verified_image() (

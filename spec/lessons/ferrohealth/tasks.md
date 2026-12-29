@@ -263,6 +263,10 @@ Local verification passed with 17 script test groups, 197 Rust tests, 26 doctest
 - [x] **T56. Keep the translated site usable on narrow screens.** Fixed clipped menus in both reading directions, overflowing cards and page jumps when the language menu opens. The [browser test](../../../loinc-rust.github.io/scripts/pickers.test.ts) checks 52 locales at four text sizes and exercises all four menus in English, Arabic, French and Traditional Chinese.
 - [x] **T57. Match localized search metadata to the page.** All 49 non-English pages used the English crate description in JSON-LD. Use the translated table entry and [check the metadata](../../../loinc-rust.github.io/scripts/schema.test.ts) on the root page and all 52 locale routes.
 
+## Container registry rehearsal (2026-12-29)
+
+- [x] **T58. Verify the registry round trip.** Published the two 0.7.1 rehearsal images to a temporary rootless zot 2.1.24 registry on loopback. Skopeo 1.24.1 read back the signed platform digests. Both downloaded manifests, configurations and compressed layers matched the originals byte for byte. The scheduled check passed against a tagged lockfile in a disposable Git repository with a different working copy. Removed the temporary registry after verification. See [rules 7 and 8](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

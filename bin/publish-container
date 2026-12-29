@@ -58,6 +58,10 @@ done
 }
 
 check_container_repository "$registry"
+skopeo --version >/dev/null 2>&1 || {
+    echo "error: skopeo is required to verify the published manifest" >&2
+    exit 1
+}
 
 # Check the key against the original bundle's location before copying.
 "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
@@ -113,15 +117,23 @@ done
 
 # The configuration ID confirms which image was loaded. Also compare the
 # actual manifest descriptors with the signed ones before pushing the list.
+signed=$(jq -er '.subject | sort_by(.annotations.architecture) | .[].annotations.imageDigest' \
+    "$bundle_dir"/*.provenance.intoto.json)
 "$engine" manifest inspect "$local_list" > "$snapshot/index.json"
-jq -e --slurpfile signed "$bundle_dir"/*.provenance.intoto.json '
-    (.manifests | map([.platform.os, .platform.architecture, .digest]) | sort) ==
-    ($signed[0].subject | map(["linux", .annotations.architecture, .annotations.imageDigest]) | sort)
-' "$snapshot/index.json" >/dev/null || {
+if ! assembled=$(container_platform_digests "$snapshot/index.json") || [ "$assembled" != "$signed" ]; then
     echo "error: assembled manifest differs from signed platforms or digests" >&2
     exit 1
-}
+fi
 
 list_ref="${registry}:${version}"
 "$engine" manifest push --all --tls-verify="$tls_verify" "$local_list" "docker://${list_ref}"
+# Ask the registry directly. Podman may also have a local list with this tag.
+if ! skopeo inspect --raw --tls-verify="$tls_verify" "docker://$list_ref" > "$snapshot/registry.json"; then
+    echo "error: pushed $list_ref but could not read the registry manifest back" >&2
+    exit 1
+fi
+if ! published=$(container_platform_digests "$snapshot/registry.json") || [ "$published" != "$signed" ]; then
+    echo "error: pushed $list_ref but the registry manifest differs from signed platforms or digests" >&2
+    exit 1
+fi
 echo "PASS: published verified multi-arch manifest $list_ref"
