@@ -1,32 +1,33 @@
 # Tasks
 
-## Release 0.7.1 handoff (2026-12-29)
+## Release 0.7.1 (2026-12-29)
 
-Resume on `release-0.7.1`. All review fixes and handoff updates are committed
-on `release-0.7.1` ahead of `origin/main` (`6842495`). No branch was pushed,
-pull request opened, tag created or release published during this work. The
-draft PR description is in `target/rehearsal-0.7.1/pull-request.md` on this
-machine. Git ignores that directory.
+Published `0.7.1` from signed tag `v0.7.1` at `52f9e21` ([PR #30](https://github.com/loinc-rust/loinc-rust/pull/30)).
+GitHub, GitLab, and Codefloe received `main` and `v0.7.1`. All 22 release
+assets and six executable pairs passed `bin/check-release-assets 0.7.1`, and
+all six archives plus both `cargo-dist` installers passed `gh attestation verify`.
+All four crates (`loinc-core`, `loinc-fake`, `loinc-cli`, `loinc-rust`) are
+published at `0.7.1` on crates.io. The website subtree (`a837a7f`) is deployed
+to `loinc-rust/loinc-rust.github.io`, `loinc` `0.7.1-1` (`amd64`, `arm64`) is
+published to `loinc-rust/apt` (`62c36b8`), and the four Homebrew bottles are
+published to `loinc-rust/homebrew-tap` (`loinc-0.7.1`).
 [Tasks T49–T68](spec/lessons/ferrohealth/tasks.md#post-release-review-2026-12-28)
 record the implementation and verification details.
 
-### Next steps
+### Remaining backlog
 
-- [ ] With authorization to publish the branch, refresh `origin/main`, review the diff and open a pull request against `main`. Wait for review and hosted CI, including native Windows builds for both MSVC targets. Tag the reviewed merge commit as `v0.7.1` and keep the mirrors in sync.
-- [ ] After the release workflow finishes, download the assets to an empty directory. Run `bin/check-release-assets 0.7.1 DIR` and verify provenance separately. Follow [cargo-dist rule 4](spec/cargo-dist/index.md#release-verification-for-rule-4). The published 0.7.0 checksum list covers only six archives. The 22-file check passed on a local rebuild.
-- [ ] Dry-run and publish the four crates in [dependency order](spec/12-crates.md), starting with `loinc-core`, then `loinc-fake`, `loinc-cli` and `loinc-rust`. Follow the [maintainer release instructions](skills/loinc-rust-maintainer-skill/SKILL.md#release).
-- [ ] Use the published 0.7.1 archives for [Homebrew](spec/homebrew/index.md) and [winget](spec/winget/index.md). Build and sign [Debian packages](spec/apt/index.md) from the release tag. Run the cargo-dist, Homebrew, apt and winget installation workflows. Native Windows installation of 0.7.1 remains unverified.
-- [ ] Recheck [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) before updating it. It was open for 0.7.0 at the last check. Submit only the three YAML files for the tested version. Keep the availability notice until Microsoft accepts the package.
-- [ ] The [remaining backlog](spec/lessons/ferrohealth/tasks.md#pending) needs a production OCI signing key and registry, plus first-language review of website translations. The OCI rehearsal used a disposable key and a temporary loopback registry.
+- [ ] Recheck [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (currently open at `0.7.0`). Submit only the three YAML files in `target/winget/manifests/l/loinc-rust/loinc/0.7.1` after `winget.yml` passes, and keep the availability notice until Microsoft accepts the package.
+- [ ] The [remaining backlog](spec/lessons/ferrohealth/tasks.md#pending) needs a production OCI signing key (`CONTAINER_SIGNING_KEY`) and primary registry (`LOINC_OCI_REPOSITORY`), plus first-language review of website translations.
 
 ### Completed and verified
 
-- [x] Added checks for archive contents, installer downloads, installed Windows architecture, hidden files, embedded installer checksums/versions and all six repackaged executables before attestation. The final release check rejected a swapped Windows binary, hidden files and unverified installers even after recalculating checksums.
-- [x] Protected apt, Homebrew and winget updates against partial writes. All four rebuilt 0.7.0 Homebrew bottles and all three winget files matched their published or submitted counterparts. Signed apt upgrades passed on Debian 13 and Ubuntu 24.04 on native arm64 and emulated amd64.
+- [x] Merged [PR #30](https://github.com/loinc-rust/loinc-rust/pull/30) with all 11 hosted CI checks passing, tagged `v0.7.1` (`52f9e21`), and synced GitHub, GitLab, and Codefloe.
+- [x] Verified all 22 `v0.7.1` release assets (`bin/check-release-assets 0.7.1`) and SLSA v1 build provenance attestations (`release.yml` run `52604195355`).
+- [x] Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` `0.7.1` to crates.io in dependency order.
+- [x] Deployed the website (`a837a7f`) and refreshed `../loinc-rust.github.io`, published `loinc 0.7.1-1` (`amd64`, `arm64`) to `loinc-rust/apt` (`62c36b8`), published four Homebrew bottles (`loinc-0.7.1`) and updated `homebrew-tap/Formula/loinc.rb`, and generated `target/winget/manifests/l/loinc-rust/loinc/0.7.1`.
+- [x] Added checks for archive contents, installer downloads, installed Windows architecture, hidden files, embedded installer checksums/versions and all six repackaged executables before attestation.
 - [x] Fixed `dash`-incompatible function-prefix variable exports in `bin/test-ci-local` and `bin/test-ci-container.sh`, added `bin/check-action-pins` to `bin/ci-local --changed`, included `loinc-rust.github.io/.github/` in `bin/ci-changes` and `bin/check-container-pins`, added `has_no_dependencies` to `loinc-core/tests/main.rs` and dev/build-dependency checks across all four crates, and hardened `catalogue.ts` and `schema.ts`.
-- [x] Verified both OCI architectures through a local registry round trip. Checked website layouts across 52 locales and corrected localized search metadata.
 - [x] Verified Rust MSRV stays at N-2 (`1.99`) against current stable Rust `1.101.0` (`1.102.0` is beta).
-- [x] Passed all 20 script self-test groups (`bin/test-ci-local`), `shellcheck -S error`, formatting, `--all-features` Clippy, 198 workspace tests, 26 doctests, `cargo doc -D warnings`, all unpacked crate tests (`bin/test-packages`), 99.10% line coverage (`bin/test-coverage --fail-under-lines 99`), LOINC 2.83 release audit (`112,405` terms, `0` errors), Rust `1.99` and `1.100` MSRV checks, and the full website locale, schema, type and production build checks.
 
 ## Handoff from Claude (2026-12-28)
 
