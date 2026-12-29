@@ -20,7 +20,35 @@ Stop on a missing digest, unavailable tool, failed hash command or mismatch.
 If the pinned cargo-dist templates change and the checks cannot be inserted
 unambiguously before extraction, stop packaging before copying any output.
 
-For rule 5, check the installed Windows executable's PE machine type
+## Release verification for rule 4
+
+Before attestation, `bin/check-release-assets VERSION DIR` checks a dedicated
+release directory. Require exactly the six original archives, the sixteen
+cargo-dist files and `SHA256SUMS`. Recompute all 22 digests and check the
+two checksum lists and six individual checksum files. Match the manifest's
+tag, version, artifact names, targets and archive digests to the release.
+Compare each repackaged executable byte for byte with the original for its
+target. Stop before signing or uploading on any mismatch.
+
+Starting with 0.7.1, run the same check after downloading a release into
+an empty directory, before publishing the crates. The published 0.7.0
+`SHA256SUMS` lists only the six original archives. The verifier needs
+`jq`, `tar` with gzip and xz support, `unzip` and either `sha256sum` or
+`shasum`.
+
+```sh
+version=0.7.1
+assets=$(mktemp -d)
+gh release download "v$version" --repo loinc-rust/loinc-rust --dir "$assets"
+bin/check-release-assets "$version" "$assets"
+```
+
+This checks consistency within the release. Verify provenance separately
+as described in [Homebrew rule 5](../homebrew/index.md).
+
+## Windows verification for rule 5
+
+Check the installed Windows executable's PE machine type
 against the runner architecture before executing it. This catches an x64
 build running under emulation on an ARM64 machine.
 

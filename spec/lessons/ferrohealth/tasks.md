@@ -287,6 +287,10 @@ Local verification passed with 17 script test groups, 197 Rust tests, 26 doctest
 - [x] **T65. Keep winget submissions to one complete version.** A simulated write failure truncated the previous installer YAML. Stage all three files and restore the previous directory on a failed rename. With four versions present, the workflow selected only the three 0.7.0 files. All three matched the Git blobs in [winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331). See [winget rules 3 and 4](../../winget/index.md).
 - [x] **T66. Check the installed Windows architecture.** Both winget and cargo-dist check the executable's PE header before running it. The Windows CI test accepted the two published 0.7.0 executables and rejected both swaps when replayed using PowerShell 7.7.1 on macOS. Native installation of 0.7.1 still requires the Windows jobs.
 
+## Release asset review (2026-12-29)
+
+- [x] **T67. Check the complete release before attestation.** The previous checksum check passed with a mismatched Windows ZIP and an extra archive selected for upload. Added `bin/check-release-assets` to compare the file list, checksums, cargo-dist manifest and six executable pairs. An offline replay with cargo-dist 0.33.1 and the six published 0.7.0 archives passed the new check. Tests cover swapped binaries even after recomputing the outer checksums. See [cargo-dist rule 4](../../cargo-dist/index.md#release-verification-for-rule-4).
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

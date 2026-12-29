@@ -324,6 +324,12 @@ fn cargo_dist_installers_cover_every_release_target() {
         assert!(release.contains(&format!(r#"sh "$checker" "$target" "$stage/{binary}""#)));
     }
     assert!(release.contains("sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS"));
+    let (before, after) = release
+        .split_once(r#"../source/bin/check-release-assets "${TAG#v}" ."#)
+        .expect("verify the final set of release files");
+    assert!(before.contains(">> SHA256SUMS"));
+    assert!(after.contains("subject-checksums: dist/SHA256SUMS"));
+    assert!(after.contains("gh release create"));
     for installer in ["loinc-cli-installer.sh", "loinc-cli-installer.ps1"] {
         assert!(dist_wf.contains(&format!(
             r#"bin/fetch-dist-installer "$VERSION" {installer} "$RUNNER_TEMP""#

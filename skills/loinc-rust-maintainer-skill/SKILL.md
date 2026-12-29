@@ -59,7 +59,8 @@ together.
 2. Merge through a reviewed pull request. Tag the reviewed commit on `main`
    as `vX.Y.Z` and push the tag to `origin`. Keep the GitLab and Codefloe
    mirrors in sync with the merged branch.
-   Verify all six release archives before publishing the crates.
+   Download the release assets to a fresh directory and run
+   `bin/check-release-assets X.Y.Z DIR` before publishing the crates.
    Mac builds that never got a runner run again by themselves (`retry.yml`).
 3. Publish in dependency order, dry run first: `loinc-core`, then
    `loinc-fake`, then `loinc-cli`, then `loinc-rust` (`make publish-crate` does all four). A crate's dry
