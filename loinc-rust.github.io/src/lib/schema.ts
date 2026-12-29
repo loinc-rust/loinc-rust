@@ -52,7 +52,7 @@ function buildSchema(locale: Locale, root: boolean) {
 							'@id': softwareId,
 							name: crate.name,
 							version: crate.version,
-							description: crate.purpose,
+							description: c.crates.rows[0].purpose,
 							url: `https://crates.io/crates/${crate.name}`,
 							codeRepository: crate.repository,
 							programmingLanguage: {

@@ -42,6 +42,13 @@ placeholders, inline code and link destinations, including repeated occurrences.
 Word order and link labels may change. Run these checks before regenerating
 Markdown so a malformed catalogue leaves the existing pages intact.
 
+## Localized metadata
+
+On the root page and each locale page, the Schema.org JSON-LD web page
+must use the page's canonical URL, language tag, title and description.
+The `SoftwareSourceCode` description must match the purpose shown for the
+same crate in that page's translated table.
+
 ## Verify
 
 For each locale subdirectory:

@@ -261,6 +261,7 @@ Local verification passed with 17 script test groups, 197 Rust tests, 26 doctest
 ## Website review (2026-12-29)
 
 - [x] **T56. Keep the translated site usable on narrow screens.** Fixed clipped menus in both reading directions, overflowing cards and page jumps when the language menu opens. The [browser test](../../../loinc-rust.github.io/scripts/pickers.test.ts) checks 52 locales at four text sizes and exercises all four menus in English, Arabic, French and Traditional Chinese.
+- [x] **T57. Match localized search metadata to the page.** All 49 non-English pages used the English crate description in JSON-LD. Use the translated table entry and [check the metadata](../../../loinc-rust.github.io/scripts/schema.test.ts) on the root page and all 52 locale routes.
 
 ## Pending
 
