@@ -74,6 +74,7 @@ mkdir -m 700 "$work" || {
 }
 publishing=false
 cleanup() {
+    cd "$repo" 2>/dev/null || true
     if [ "$publishing" = true ]; then
         # A missing staged file means its rename completed. Restore only
         # those files, retaining the backups if recovery itself fails.

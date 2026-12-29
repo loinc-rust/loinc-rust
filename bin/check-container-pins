@@ -71,7 +71,8 @@ if [ "$custom" -eq 0 ]; then
     for f in bin/* Makefile; do
         [ -f "$f" ] && scripts="$scripts $f"
     done
-    for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+    for f in .github/workflows/*.yml .github/workflows/*.yaml \
+        loinc-rust.github.io/.github/workflows/*.yml loinc-rust.github.io/.github/workflows/*.yaml; do
         [ -f "$f" ] && workflows="$workflows $f"
     done
 fi

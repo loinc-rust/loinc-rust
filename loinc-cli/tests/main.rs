@@ -134,6 +134,8 @@ fn dependencies_are_clap_and_workspace_crates_only() {
         .filter_map(|l| l.split([' ', '=', '.']).next())
         .collect();
     assert_eq!(dependencies, ["clap", "loinc-fake", "loinc-core"]);
+    assert!(!manifest.contains("dev-dependencies]"));
+    assert!(!manifest.contains("build-dependencies]"));
     let clap = manifest
         .lines()
         .find(|l| l.starts_with("clap "))

@@ -21,4 +21,7 @@ test('translators may reorder markup and change labels while keeping every fixed
 	for (const part of ['{list}', '`loinc`', 'https://docs.rs', '[ici]']) {
 		assert.match(check(translated.replace(part, '')).join(), /changed/);
 	}
+	for (const stray of [' `', ' {', ' }']) {
+		assert.match(check(translated + stray).join(), /changed/);
+	}
 });

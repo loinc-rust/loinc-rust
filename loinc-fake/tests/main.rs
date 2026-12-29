@@ -92,7 +92,8 @@ fn dependencies_are_workspace_crates_only() {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect();
     assert_eq!(dependencies, ["loinc-core.workspace = true"]);
-    assert!(!manifest.contains("[dev-dependencies]"));
+    assert!(!manifest.contains("dev-dependencies]"));
+    assert!(!manifest.contains("build-dependencies]"));
 }
 
 #[test]

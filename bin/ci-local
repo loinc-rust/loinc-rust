@@ -278,6 +278,7 @@ case "$mode" in
             run_step "markdown hygiene check" check_markdown_hygiene
         fi
         if [ "$scripts" = true ] || [ "$ci" = true ]; then
+            run_step "GitHub action pins check" "$SCRIPT_DIR/check-action-pins"
             run_step "container supply-chain pins check" "$SCRIPT_DIR/check-container-pins"
         fi
         if [ "$scripts" = true ]; then

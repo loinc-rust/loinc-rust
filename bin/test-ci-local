@@ -94,6 +94,12 @@ eval "$out"
 assert_eq true "$ci" "workflow change sets ci=true"
 assert_eq false "$rust" "ci-only sets rust=false"
 
+out=$(printf 'loinc-rust.github.io/.github/workflows/deploy.yml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$site" "site workflow sets site=true"
+assert_eq true "$ci" "site workflow sets ci=true"
+assert_eq false "$rust" "site workflow sets rust=false"
+
 out=$(printf 'Containerfile\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
 assert_eq true "$scripts" "Containerfile sets scripts=true"
@@ -175,6 +181,16 @@ chmod +x "$trap_bin/cargo"
     # Committed docs-only change vs HEAD~1 must NOT invoke cargo
     PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed HEAD~1 >/dev/null
     [ ! -e "$cargo_marker" ] || fail "cargo was invoked on committed docs-only change"
+
+    # A workflow change must run GitHub action pin checks in --changed mode.
+    mkdir -p .github/workflows
+    printf 'jobs:\n  test:\n    steps:\n      - uses: a/b@v1\n' > .github/workflows/bad.yml
+    list_ci=$("$SCRIPT_DIR/ci-local" --changed --list)
+    assert_contains "$list_ci" "GitHub action pins check" "changed workflow runs action pins"
+    if PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed >/dev/null 2>&1; then
+        fail "changed mode ignored unpinned workflow action"
+    fi
+    rm -rf .github
 
     # Now verify a Rust change DOES invoke cargo (proving the trap works)
     echo "// rust edit" >> loinc-core/src/lib.rs
@@ -690,10 +706,10 @@ EOF
     (
         REAL_TAR=$(command -v tar)
         export REAL_TAR PATH="$PWD/wrappers:$PATH"
-        FAIL_STEP=list reject_formula "archive listing failure" "listing failed"
-        FAIL_STEP=binary reject_formula "damaged bottle" "wrong executable"
-        FAIL_STEP=hash reject_formula "bottle hash failure" "bottle hashing failed"
-        FAIL_STEP=formula reject_formula "final rename failure" "formula rename failed"
+        (export FAIL_STEP=list; reject_formula "archive listing failure" "listing failed")
+        (export FAIL_STEP=binary; reject_formula "damaged bottle" "wrong executable")
+        (export FAIL_STEP=hash; reject_formula "bottle hash failure" "bottle hashing failed")
+        (export FAIL_STEP=formula; reject_formula "final rename failure" "formula rename failed")
         # Replace the caller's archive after verification, just as extraction starts.
         FAIL_STEP=replace MAC_ARCHIVE="$mac" "$update" 9.8.7 dist >/dev/null
     )
@@ -909,7 +925,7 @@ EOF
     # A delay import can appear outside the ordinary dependency list.
     printf '  Name: vcruntime140.dll\r\n' >> win
     reject_binary aarch64-pc-windows-msvc win 'dynamic runtime import'
-    INSPECT_STATUS=1 reject_binary x86_64-unknown-linux-musl elf 'cannot inspect'
+    (export INSPECT_STATUS=1; reject_binary x86_64-unknown-linux-musl elf 'cannot inspect')
 )
 pass "bin/check-release-binary checks platform and static runtime linkage"
 
@@ -939,14 +955,23 @@ set -eu
 if [ "${1:-}" = "build" ]; then
     cat target/distrib/archives-dist-manifest.json
     # Minimal dist 0.33.1 templates. The caller supplies the downloaded file.
-    cat > target/distrib/loinc-cli-installer.sh <<'SH'
+    {
+        cat <<'SH'
 #!/bin/sh
+# https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7
 err() { echo "$1" >&2; exit 1; }
 check_cmd() { command -v "$1" >/dev/null; }
 downloader() { :; }
 verify_checksum() {
     return 0
 }
+case "${_artifact_name:-}" in
+SH
+        jq -r '.artifacts | to_entries[] | select(.value.checksums.sha256 != null) |
+            "    \"\(.key)\")\n        _checksum_style=\"sha256\"\n        _checksum_value=\"\(.value.checksums.sha256)\"\n        ;;"' \
+            target/distrib/archives-dist-manifest.json
+        cat <<'SH'
+esac
 _file=$1
 _checksum_style=sha256
 _checksum_value=$2
@@ -956,9 +981,11 @@ if [ -n "${_checksum_style:-}" ]; then
 fi
 case "$_zip_ext" in *) echo unpacked ;; esac
 SH
+    } > target/distrib/loinc-cli-installer.sh
     if [ -z "${SKIP_POWERSHELL:-}" ]; then
         cat > target/distrib/loinc-cli-installer.ps1 <<'PS'
 param($artifact_name, $dir_path)
+# https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7
 function Invoke-DownloadFile {}
 function Expand-Archive { 'unpacked' }
   Invoke-DownloadFile -client $wc -url $url -path $dir_path

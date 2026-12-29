@@ -24,9 +24,12 @@ unambiguously before extraction, stop packaging before copying any output.
 
 Before attestation, `bin/check-release-assets VERSION DIR` checks a dedicated
 release directory. Require exactly the six original archives, the sixteen
-cargo-dist files and `SHA256SUMS`. Recompute all 22 digests and check the
-two checksum lists and six individual checksum files. Match the manifest's
-tag, version, artifact names, targets and archive digests to the release.
+cargo-dist files and `SHA256SUMS`, with no extra or hidden files. Recompute
+all 22 digests and check the two checksum lists and six individual checksum
+files. Match the manifest's tag, version, artifact names, targets and archive
+digests to the release. Check that `loinc-cli-installer.sh` and
+`loinc-cli-installer.ps1` target `vVERSION`, require checksum verification
+before extraction, and embed each repackaged archive's exact SHA-256 digest.
 Compare each repackaged executable byte for byte with the original for its
 target. Stop before signing or uploading on any mismatch.
 

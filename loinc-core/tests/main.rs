@@ -347,6 +347,29 @@ fn the_license_texts_are_in_the_crate() {
 }
 
 #[test]
+fn has_no_dependencies() {
+    // CLAUDE.md rule 2: zero external dependencies, dev-dependencies included.
+    let original = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml.orig");
+    let manifest = if original.is_file() {
+        std::fs::read_to_string(original).expect("packaged source manifest")
+    } else {
+        include_str!("../Cargo.toml").to_owned()
+    };
+    let dependencies: Vec<&str> = manifest
+        .split("[dependencies]")
+        .nth(1)
+        .expect("a [dependencies] table")
+        .lines()
+        .map(str::trim)
+        .take_while(|l| !l.starts_with('['))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    assert!(dependencies.is_empty(), "{dependencies:?}");
+    assert!(!manifest.contains("dev-dependencies]"));
+    assert!(!manifest.contains("build-dependencies]"));
+}
+
+#[test]
 fn reader_continues_past_bad_rows() {
     let text = format!(
         "{HEADER}bad,a,b,c,d,Qn,,X,2,ACTIVE,n\n718-7,a,b,c,d,Qn,,X,1,ACTIVE,n\na\"b\n8480-6,a,b,c,d,Qn,,X,2,ACTIVE,n\n"

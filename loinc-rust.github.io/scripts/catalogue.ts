@@ -7,7 +7,10 @@ function fixedParts(text: string) {
 	return {
 		placeholders: (text.match(/\{\w+\}/g) ?? []).sort(),
 		code: (text.match(/`[^`]+`/g) ?? []).sort(),
-		links: Array.from(text.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g), (match) => match[1]).sort()
+		links: Array.from(text.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g), (match) => match[1]).sort(),
+		backticks: (text.match(/`/g) ?? []).length,
+		openBraces: (text.match(/\{/g) ?? []).length,
+		closeBraces: (text.match(/\}/g) ?? []).length
 	};
 }
 

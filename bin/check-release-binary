@@ -14,10 +14,10 @@ esac
 # Use rustup's llvm-tools even when a system rustc comes first on PATH.
 tool=${LLVM_READOBJ:-}
 if [ -z "$tool" ]; then
-    active=$(rustup show active-toolchain)
-    libdir=$(rustup run "${active%% *}" rustc --print target-libdir)
+    rustc=$(rustup which rustc | tr -d '\r')
+    libdir=$("$rustc" --print target-libdir | tr -d '\r')
     if command -v cygpath >/dev/null 2>&1; then
-        libdir=$(cygpath -u "$(printf '%s' "$libdir" | tr -d '\r')")
+        libdir=$(cygpath -u "$libdir")
     fi
     tool=$libdir/../bin/llvm-readobj
 fi

@@ -56,6 +56,8 @@ fn features_add_workspace_crates_only() {
         .filter_map(|l| l.split([' ', '=', '.']).next())
         .collect();
     assert_eq!(dependencies, ["loinc-cli", "loinc-core", "loinc-fake"]);
+    assert!(!manifest.contains("dev-dependencies]"));
+    assert!(!manifest.contains("build-dependencies]"));
     assert!(table("\n[features]\n").contains(&"default = []"));
 }
 

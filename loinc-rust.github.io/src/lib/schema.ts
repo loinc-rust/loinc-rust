@@ -10,6 +10,7 @@ import { plain } from './markup.ts';
 function buildSchema(locale: Locale, root: boolean) {
 	const c = content(locale);
 	const crate = crates[0];
+	const crateRow = crate ? c.crates.rows.find((row) => row.name === crate.name) : undefined;
 	const pageUrl = `${SITE_URL}${root ? '/' : localePath(locale)}`;
 	const orgId = `${SITE_URL}/#organization`;
 	const siteId = `${SITE_URL}/#website`;
@@ -52,7 +53,7 @@ function buildSchema(locale: Locale, root: boolean) {
 							'@id': softwareId,
 							name: crate.name,
 							version: crate.version,
-							description: c.crates.rows[0].purpose,
+							description: plain(crateRow?.purpose ?? crate.purpose),
 							url: `https://crates.io/crates/${crate.name}`,
 							codeRepository: crate.repository,
 							programmingLanguage: {

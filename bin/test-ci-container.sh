@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by bin/test-ci-local to share its assertions and temporary directory.
 # All signatures use disposable keys. No real registry or container engine is used.
 
@@ -339,7 +340,7 @@ EOF
     # Sign deliberately invalid metadata to isolate each inner check.
     resign() (
         cd "$bundle"
-        sha256sum *.oci.tar *.sbom.cdx.json *.provenance.intoto.json > SHA256SUMS
+        sha256sum ./*.oci.tar ./*.sbom.cdx.json ./*.provenance.intoto.json > SHA256SUMS
         for file in SHA256SUMS *.provenance.intoto.json; do
             openssl pkeyutl -sign -inkey "$CONTAINER_SIGNING_KEY" -rawin -in "$file" -out "$file.sig"
         done
@@ -428,12 +429,12 @@ EOF
         bin/publish-container --public-key keys/rel.pub.pem --registry example.invalid/loinc "$@" bundle
     }
     : > "$calls"
-    # macOS sh retains assignments made before shell functions. Keep each
-    # simulated failure in its own subshell so the next test starts clean.
-    if (skopeo_status=1 publish_fixture) >output 2>&1; then fail "publisher needs working Skopeo"; fi
+    # POSIX sh (macOS bash and Linux dash) differs on exporting prefix
+    # assignments to shell functions. Export inside a subshell for each case.
+    if (export skopeo_status=1; publish_fixture) >output 2>&1; then fail "publisher needs working Skopeo"; fi
     assert_contains "$(cat output)" "skopeo is required" "missing registry reader"
     assert_eq "" "$(cat "$calls")" "stop before pushing without a registry reader"
-    if (failure=policy-lock publish_fixture) >output 2>&1; then
+    if (export failure=policy-lock; publish_fixture) >output 2>&1; then
         fail "publisher ignored a lockfile policy failure"
     fi
     assert_contains "$(cat output)" "FIXABLE_HIGH" "lockfile policy rejection"
@@ -455,7 +456,7 @@ EOF
     # Replace an input after scanning it. The engine must load the scanned bytes.
     export source_archive="$bundle/loinc-9.9.9-linux-arm64.oci.tar"
     : > "$calls"
-    (failure=rebuild publish_fixture) >/dev/null || fail "clean signed bundle should publish"
+    (export failure=rebuild; publish_fixture) >/dev/null || fail "clean signed bundle should publish"
     assert_eq replaced "$(cat "$source_archive")" "fixture must replace the source archive"
     cp target/container/9.9.9/*arm64.oci.tar "$source_archive"
     unset failure
@@ -471,7 +472,7 @@ registry inspect
 manifest rm" "$(cat "$calls")" "all scans must precede publication"
     [ ! -e local-list ] || fail "temporary manifest left after publication"
     : > "$calls"
-    if (wrong_id=1 publish_fixture) >output 2>&1; then fail "publisher accepted a different image ID"; fi
+    if (export wrong_id=1; publish_fixture) >output 2>&1; then fail "publisher accepted a different image ID"; fi
     assert_contains "$(cat output)" "loaded image ID differs" "image ID mismatch"
     assert_eq "$scans
 manifest create
@@ -479,11 +480,11 @@ load loinc-9.9.9-linux-amd64.oci.tar
 manifest rm" "$(cat "$calls")" "reject mismatched image before manifest add"
     [ ! -e local-list ] || fail "temporary manifest left after failed publication"
     : > "$calls"
-    if (create_error=1 publish_fixture) >output 2>&1; then fail "publisher ignored manifest error"; fi
+    if (export create_error=1; publish_fixture) >output 2>&1; then fail "publisher ignored manifest error"; fi
     assert_eq "$scans
 manifest create" "$(cat "$calls")" "must not remove someone else's manifest"
     : > "$calls"
-    if (ROOTLESS=false publish_fixture) >output 2>&1; then fail "rootful publication"; fi
+    if (export ROOTLESS=false; publish_fixture) >output 2>&1; then fail "rootful publication"; fi
     assert_contains "$(cat output)" "rootless Podman" "rootless check"
     assert_eq "$scans" "$(cat "$calls")" "no manifest changes in rootful store"
     for list_error in digest platform; do
@@ -499,7 +500,7 @@ manifest create" "$(cat "$calls")" "must not remove someone else's manifest"
     for remote_error in swapped unreadable; do
         export remote_error
         : > "$calls"
-        if (expected_tls=false publish_fixture --tls-verify=false) >output 2>&1; then
+        if (export expected_tls=false; publish_fixture --tls-verify=false) >output 2>&1; then
             fail "publisher accepted $remote_error registry response"
         fi
         assert_contains "$(cat output)" "pushed example.invalid/loinc:9.9.9 but" "post-push failure"

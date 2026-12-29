@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { content, SITE_URL } from '../src/lib/content.ts';
 import { DEFAULT_LOCALE, LOCALES, LOCALE_TAGS, localePath } from '../src/lib/locales.ts';
+import { plain } from '../src/lib/markup.ts';
 import { schemaScriptTag } from '../src/lib/schema.ts';
 
 test('structured data matches the localized page and its crate table', () => {
@@ -24,6 +25,6 @@ test('structured data matches the localized page and its crate table', () => {
 		assert.ok(software, path);
 		const row = c.crates.rows.find((row) => row.name === software.name);
 		assert.ok(row, path);
-		assert.equal(software.description, row.purpose, path);
+		assert.equal(software.description, plain(row.purpose), path);
 	}
 });
