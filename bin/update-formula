@@ -17,22 +17,43 @@ check_release_version "$version"
 
 base=https://github.com/loinc-rust/loinc-rust/releases/download/v$version
 bottles=target/homebrew/$version
+destination=homebrew-tap/Formula/loinc.rb
+# All versions share one formula. Keep each rename on its destination filesystem.
+tmp=$PWD/target/homebrew/.update-formula
+mkdir -p target/homebrew
+mkdir -m 700 "$tmp" || { echo "error: cannot reserve $tmp for a formula update" >&2; exit 1; }
+next=
+publishing=false
+cleanup() {
+    # The formula rename commits the update. If it failed, withdraw just
+    # the bottles moved by this run so the same version can be retried.
+    if [ "$publishing" = true ] && [ -f "$next" ] && [ ! -d "$tmp/bottles" ]; then
+        mv "$bottles" "$tmp/bottles" || exit 1
+    fi
+    if [ -n "$next" ]; then rm -f "$next"; fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
 # Never replace bottles: the published formula pins their checksums.
-[ ! -e "$bottles" ] || { echo "error: $bottles exists; remove it only if its bottles are not published" >&2; exit 1; }
+[ ! -e "$bottles" ] && [ ! -L "$bottles" ] || { echo "error: $bottles exists; remove it only if its bottles are not published" >&2; exit 1; }
+[ ! -d "$destination" ] || { echo "error: $destination is a directory" >&2; exit 1; }
+next=$(mktemp homebrew-tap/Formula/.loinc.rb.XXXXXX)
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT INT TERM
-
-if [ $# -eq 2 ]; then
-    dir=$2
-else
-    dir=$tmp/release
-    mkdir "$dir"
-    for name in SHA256SUMS $(for target in aarch64-apple-darwin x86_64-apple-darwin \
-        aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do echo "loinc-$version-$target.tar.gz"; done); do
+# A local release directory can change while the bottles are being built.
+# Always extract from the same private copies that passed the hash checks.
+dir=$tmp/release
+mkdir "$dir"
+for name in SHA256SUMS "loinc-$version-aarch64-apple-darwin.tar.gz" \
+    "loinc-$version-x86_64-apple-darwin.tar.gz" "loinc-$version-aarch64-unknown-linux-musl.tar.gz" \
+    "loinc-$version-x86_64-unknown-linux-musl.tar.gz"; do
+    if [ $# -eq 2 ]; then
+        cp "$2/$name" "$dir/$name"
+    else
         curl -fsSL -o "$dir/$name" "$base/$name"
-    done
-fi
+    fi
+done
 
 # The listed checksum of one archive, which the archive must match.
 sum() {
@@ -95,24 +116,46 @@ FORMULA
 # print its line of the formula. The owner, dates, and order are fixed, so a
 # bottle does not name whoever runs this, and a second run makes the same file.
 # COPYFILE_DISABLE keeps macOS metadata out.
-if tar --version | grep -q bsdtar; then
+tar_version=$(tar --version)
+if printf '%s\n' "$tar_version" | grep -q bsdtar; then
     anonymous="--uid 0 --gid 0 --numeric-owner"
 else
     anonymous="--owner=0 --group=0 --numeric-owner"
 fi
 bottle() {
+    archive=$dir/loinc-$version-$2.tar.gz
+    tar -tzf "$archive" >"$tmp/members"
+    members=$(LC_ALL=C sort "$tmp/members")
+    [ "$members" = "LICENSE-APACHE
+LICENSE-MIT
+loinc" ] || { echo "error: unexpected contents in $archive" >&2; exit 1; }
+
     keg=$tmp/$1/loinc/$version
     mkdir -p "$keg/bin" "$keg/.brew"
-    tar -xzf "$dir/loinc-$version-$2.tar.gz" -C "$keg"
+    tar -xzf "$archive" -C "$keg"
+    for member in loinc LICENSE-APACHE LICENSE-MIT; do
+        [ -f "$keg/$member" ] && [ ! -L "$keg/$member" ] && [ -s "$keg/$member" ] || {
+            echo "error: expected a nonempty regular $member in $archive" >&2
+            exit 1
+        }
+    done
     mv "$keg/loinc" "$keg/bin/loinc"
     cp "$tmp/loinc.rb" "$keg/.brew/loinc.rb"
     file=$tmp/bottles/loinc-$version.$1.bottle.tar.gz
-    chmod -R u=rwX,go=rX "$tmp/$1/loinc"
-    find "$tmp/$1/loinc" -exec env TZ=UTC touch -t 202001010000 {} +
-    (cd "$tmp/$1" && find loinc | LC_ALL=C sort) >"$tmp/files"
-    # shellcheck disable=SC2086 # several options
-    COPYFILE_DISABLE=1 tar $anonymous --no-recursion -cf "$tmp/bottle.tar" -C "$tmp/$1" -T "$tmp/files"
+    (
+        cd "$tmp/$1"
+        root=loinc/$version
+        chmod 755 loinc "$root" "$root/.brew" "$root/bin" "$root/bin/loinc"
+        chmod 644 "$root/.brew/loinc.rb" "$root/LICENSE-APACHE" "$root/LICENSE-MIT"
+        set -- loinc "$root" "$root/.brew" "$root/.brew/loinc.rb" \
+            "$root/LICENSE-APACHE" "$root/LICENSE-MIT" "$root/bin" "$root/bin/loinc"
+        TZ=UTC touch -t 202001010000 "$@"
+        # shellcheck disable=SC2086 # several options
+        COPYFILE_DISABLE=1 tar $anonymous --no-recursion -cf "$tmp/bottle.tar" "$@"
+    )
     gzip -nc "$tmp/bottle.tar" >"$file"
+    tar -xzOf "$file" "loinc/$version/bin/loinc" >"$tmp/packed"
+    cmp "$keg/bin/loinc" "$tmp/packed" >&2 || { echo "error: wrong executable in $file" >&2; exit 1; }
     bottle_hash=$(archive_sha256 "$file")
     printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$bottle_hash"
 }
@@ -131,8 +174,12 @@ formula "" >"$tmp/loinc.rb"
     echo "  end"
 } >"$tmp/block"
 
-mkdir -p target/homebrew
+block=$(cat "$tmp/block")
+formula "$block
+" >"$next"
+chmod 644 "$next"
+publishing=true
 mv "$tmp/bottles" "$bottles"
-formula "$(cat "$tmp/block")
-" >homebrew-tap/Formula/loinc.rb
+mv -f "$next" "$destination"
+publishing=false
 echo "$bottles"

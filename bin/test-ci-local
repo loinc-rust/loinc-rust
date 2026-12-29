@@ -536,8 +536,9 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     for target in aarch64-apple-darwin x86_64-apple-darwin \
         aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
         echo "stand-in for $target" > loinc
-        echo license > LICENSE-MIT
-        tar -czf "dist/loinc-9.8.7-$target.tar.gz" loinc LICENSE-MIT
+        echo MIT > LICENSE-MIT
+        echo Apache > LICENSE-APACHE
+        tar -czf "dist/loinc-9.8.7-$target.tar.gz" loinc LICENSE-MIT LICENSE-APACHE
     done
     (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
     assert_eq target/homebrew/9.8.7 "$("$update" 9.8.7 dist)" "where the bottles are"
@@ -553,6 +554,8 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
         names=$(tar -tzf "$bottle")
         assert_contains "$names" loinc/9.8.7/.brew/loinc.rb "formula in the $tag bottle"
         assert_contains "$names" loinc/9.8.7/LICENSE-MIT "license in the $tag bottle"
+        assert_contains "$names" loinc/9.8.7/LICENSE-APACHE "Apache license in the $tag bottle"
+        tar -tvzf "$bottle" | grep -q '^-rwxr-xr-x .*bin/loinc$' || fail "nonexecutable $tag binary"
         assert_not_contains "$names" /._ "macOS metadata in the $tag bottle"
         assert_not_contains "$(tar -tvzf "$bottle")" "$(id -un)" "user name in the $tag bottle"
     done
@@ -568,7 +571,7 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     # A second run makes the same files.
     rm -r target
     sleep 1
-    "$update" 9.8.7 dist >/dev/null
+    (umask 077; "$update" 9.8.7 dist >/dev/null)
     cmp "$formula" before.rb || fail "a second run made other bottles"
     rm -r target
     if "$update" v9.8.7 dist >output 2>&1; then
@@ -576,23 +579,76 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     fi
     assert_contains "$(cat output)" "version must be X.Y.Z" "Homebrew version diagnostic"
 
-    # A hash tool can fail even after writing a valid-looking digest.
-    mkdir hash-bin
-    cat > hash-bin/sha256sum <<'EOF'
+    reject_formula() {
+        if "$update" 9.8.7 dist >output 2>&1; then fail "accepted $1"; fi
+        assert_contains "$(cat output)" "$2" "$1 diagnostic"
+        cmp "$formula" before.rb || fail "$1 changed the formula"
+        [ ! -e target/homebrew/9.8.7 ] || fail "$1 left bottles behind"
+        [ ! -e target/homebrew/.update-formula ] || fail "$1 left the reservation behind"
+        set -- homebrew-tap/Formula/.loinc.rb.*
+        [ ! -e "$1" ] || fail "staged formula left behind"
+    }
+    mkdir -p target/homebrew/.update-formula
+    if "$update" 9.8.7 dist >output 2>&1; then fail "concurrent formula update"; fi
+    assert_contains "$(cat output)" "cannot reserve" "concurrent update diagnostic"
+    rmdir target/homebrew/.update-formula || fail "removed another update's files"
+
+    # Even a correctly checksummed release archive can have incomplete contents.
+    mac=dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
+    cp "$mac" original.tar.gz
+    for members in "loinc LICENSE-MIT" "loinc LICENSE-MIT LICENSE-APACHE loinc"; do
+        # shellcheck disable=SC2086 # a list of archive entries
+        tar -czf "$mac" $members
+        (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
+        reject_formula "missing or duplicate member" "unexpected contents"
+    done
+    : > loinc
+    tar -czf "$mac" loinc LICENSE-MIT LICENSE-APACHE
+    (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
+    reject_formula "empty binary" "nonempty regular loinc"
+    cp original.tar.gz "$mac"
+    (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
+
+    # A tool can fail even after writing a valid-looking result.
+    mkdir wrappers
+    cat > wrappers/sha256sum <<'EOF'
 #!/bin/sh
 shasum -a 256 "$@" || exit 1
-case "$*" in
-    *.bottle.tar.gz) echo "bottle hashing failed" >&2; exit 1 ;;
+case "$FAIL_STEP:$*" in
+    hash:*.bottle.tar.gz) echo "bottle hashing failed" >&2; exit 1 ;;
 esac
 EOF
-    chmod +x hash-bin/sha256sum
-    if PATH="$PWD/hash-bin:$PATH" "$update" 9.8.7 dist >output 2>&1; then
-        fail "a failed bottle hash must stop the formula update"
-    fi
-    assert_contains "$(cat output)" "bottle hashing failed" "bottle hash failure"
-    [ ! -e target/homebrew/9.8.7 ] || fail "failed hashing left bottles behind"
-    cmp "$formula" before.rb || fail "failed hashing changed the formula"
-    cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
+    cat > wrappers/tar <<'EOF'
+#!/bin/sh
+case "$FAIL_STEP:$1" in
+    list:-tzf) "$REAL_TAR" "$@"; echo "listing failed" >&2; exit 1 ;;
+    binary:-xzOf) echo "different binary"; exit 0 ;;
+    replace:-tzf) cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz "$MAC_ARCHIVE" || exit 1 ;;
+esac
+exec "$REAL_TAR" "$@"
+EOF
+    cat > wrappers/mv <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = formula ] && [ "${3:-}" = homebrew-tap/Formula/loinc.rb ]; then
+    test -d target/homebrew/9.8.7 || exit 2
+    echo "formula rename failed" >&2
+    exit 1
+fi
+exec /bin/mv "$@"
+EOF
+    chmod +x wrappers/*
+    (
+        REAL_TAR=$(command -v tar)
+        export REAL_TAR PATH="$PWD/wrappers:$PATH"
+        FAIL_STEP=list reject_formula "archive listing failure" "listing failed"
+        FAIL_STEP=binary reject_formula "damaged bottle" "wrong executable"
+        FAIL_STEP=hash reject_formula "bottle hash failure" "bottle hashing failed"
+        FAIL_STEP=formula reject_formula "final rename failure" "formula rename failed"
+        # Replace the caller's archive after verification, just as extraction starts.
+        FAIL_STEP=replace MAC_ARCHIVE="$mac" "$update" 9.8.7 dist >/dev/null
+    )
+    cmp "$formula" before.rb || fail "retry did not use the verified archives"
+    rm -r target
     if "$update" 9.8.7 dist >/dev/null 2>&1; then
         fail "an archive that does not match SHA256SUMS was accepted"
     fi
