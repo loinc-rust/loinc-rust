@@ -157,9 +157,65 @@ done
     "$dist_bin" build --tag="v$version" --artifacts=global --output-format=json --no-local-paths > "$stage/dist-manifest.json"
     for name in loinc-cli-installer.sh loinc-cli-installer.ps1; do
         [ -s "target/distrib/$name" ] || { echo "error: cargo-dist did not generate $name" >&2; exit 1; }
-        cp "target/distrib/$name" "$stage/"
     done
 )
+
+# dist 0.33.1 makes the shell check optional and omits it in PowerShell.
+# Adapt only the pinned templates. Expect one download and one unpack site.
+generated="$tmp/workspace/target/distrib"
+awk '
+    NR == FNR { verifier = verifier $0 ORS; next }
+    /if ! downloader "\$_url" "\$_file"; then/ { downloads++ }
+    /if \[ -n "\${_checksum_style:-}" \]; then/ {
+        checks++
+        if (downloads != 1 || unpack) exit 1
+        print "        verify_checksum \"$_file\" \"$_checksum_style\" \"$_checksum_value\""
+        optional = 1
+    }
+    optional { if ($1 == "fi") optional = 0; next }
+    /case "\$_zip_ext" in/ { unpack++ }
+    /^verify_checksum\(\) \{$/ { functions++; replacing = 1; printf "%s", verifier }
+    replacing { if ($0 == "}") replacing = 0; next }
+    { print }
+    END { if (downloads != 1 || checks != 1 || unpack != 1 || functions != 1 || optional || replacing) exit 1 }
+' - "$generated/loinc-cli-installer.sh" > "$stage/loinc-cli-installer.sh" <<'SHELL' || {
+verify_checksum() {
+    local calculated
+    [ "$2" = sha256 ] && [ -n "$3" ] || err "missing SHA-256 for archive"
+    if check_cmd sha256sum; then
+        calculated=$(sha256sum -b "$1") || err "sha256sum failed"
+    elif check_cmd shasum; then
+        calculated=$(shasum -a 256 -b "$1") || err "shasum failed"
+    else
+        err "archive verification requires sha256sum or shasum"
+    fi
+    [ "${calculated%% *}" = "$3" ] || err "checksum mismatch for archive"
+}
+SHELL
+    echo "error: unexpected cargo-dist shell installer template" >&2
+    exit 1
+}
+sh -n "$stage/loinc-cli-installer.sh"
+
+awk '
+    FILENAME ~ /\.zip\.sha256$/ { names[++count] = $2; hashes[$2] = $1; next }
+    { print }
+    /^  Invoke-DownloadFile -client \$wc -url \$url -path \$dir_path$/ {
+        downloads++
+        if (unpack) exit 1
+        print "  $expected = @{"
+        for (i = 1; i <= count; i++) print "    \"" names[i] "\" = \"" hashes[names[i]] "\""
+        print "  }[$artifact_name]"
+        print "  if (-not $expected) { throw \"missing SHA-256 for $artifact_name\" }"
+        print "  $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $dir_path -ErrorAction Stop).Hash"
+        print "  if ($actual -ne $expected) { throw \"checksum mismatch for $artifact_name\" }"
+    }
+    /Expand-Archive -Path \$dir_path / { unpack++ }
+    END { if (count != 2 || names[1] == names[2] || downloads != 1 || unpack != 1) exit 1 }
+' "$stage"/*.zip.sha256 "$generated/loinc-cli-installer.ps1" > "$stage/loinc-cli-installer.ps1" || {
+    echo "error: unexpected cargo-dist PowerShell installer template" >&2
+    exit 1
+}
 
 # Write sha256.sum across all cargo-dist archives, installers, and manifest.
 (

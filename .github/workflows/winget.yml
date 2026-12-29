@@ -75,7 +75,7 @@ jobs:
           $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'User') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + $env:PATH
           $digit = loinc check-digit 8480
           if ($digit -ne '8480-6') { throw "loinc printed '$digit'" }
-          if ((loinc --version) -notmatch [regex]::Escape($env:VERSION)) { throw 'wrong version installed' }
+          if ("loinc $env:VERSION" -cne (loinc --version)) { throw 'wrong version installed' }
           # Microsoft's check runs the program this way (spec/11 rule 3).
           loinc | Out-Null
           "installed and ran: $(loinc --version) at $((Get-Command loinc).Source)"

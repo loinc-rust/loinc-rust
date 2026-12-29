@@ -1,5 +1,5 @@
-# Sourced by the three release packagers (spec/homebrew, spec/winget and
-# spec/cargo-dist rule 3). The version is used in paths and download URLs.
+# Shared by release packaging and installer tests (spec/homebrew, spec/winget
+# and spec/cargo-dist). The version is used in paths and download URLs.
 # shellcheck shell=sh
 
 check_release_version() {
@@ -11,7 +11,7 @@ check_release_version() {
     exit 2
 }
 
-# Read SHA256SUMS from stdin. Accept text and binary checksum markers.
+# Read SHA256SUMS or sha256.sum from stdin. Accept text and binary markers.
 release_checksum() {
     LC_ALL=C awk -v file="$1" '
         { sub(/\r$/, "") }
@@ -24,7 +24,7 @@ release_checksum() {
             if (count != 1 || length(hash) != 64) exit 1
             print hash
         }
-    ' || { echo "error: expected one valid SHA-256 for $1 in SHA256SUMS" >&2; return 1; }
+    ' || { echo "error: expected one valid SHA-256 for $1 in ${2:-SHA256SUMS}" >&2; return 1; }
 }
 
 # Keep the hash command out of a pipeline so its exit status is checked.

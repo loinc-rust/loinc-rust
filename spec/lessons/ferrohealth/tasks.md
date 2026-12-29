@@ -267,6 +267,11 @@ Local verification passed with 17 script test groups, 197 Rust tests, 26 doctest
 
 - [x] **T58. Verify the registry round trip.** Published the two 0.7.1 rehearsal images to a temporary rootless zot 2.1.24 registry on loopback. Skopeo 1.24.1 read back the signed platform digests. Both downloaded manifests, configurations and compressed layers matched the originals byte for byte. The scheduled check passed against a tagged lockfile in a disposable Git repository with a different working copy. Removed the temporary registry after verification. See [rules 7 and 8](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
 
+## Installer review (2026-12-29)
+
+- [x] **T59. Verify archives before extraction.** Regenerated cargo-dist installers locally from the six 0.7.0 archives. All six shell target selections preserved the executables byte for byte and rejected modified downloads. Both Windows ZIPs passed the same tests with PowerShell 7.7.1 on macOS using simulated Windows architectures and adapted paths. The macOS executable also passed the check-digit example with each hash tool. Published installers remain unchanged. See [cargo-dist rule 3](../../cargo-dist/index.md#archive-verification-for-rule-3).
+- [x] **T60. Verify installer files and installed versions.** Checked both published 0.7.0 installer scripts against exact entries in `sha256.sum`. Added fixtures for duplicate, misleading, malformed and mismatched entries. The winget job now compares the complete version string. Native Windows installation of 0.7.1 still awaits release builds.
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

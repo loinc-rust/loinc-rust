@@ -716,13 +716,13 @@ pass "bin/check-release-binary checks platform and static runtime linkage"
     printf 'fake unix loinc\n' > "$dist_dir/unix/loinc"
     printf 'mit\n' > "$dist_dir/unix/LICENSE-MIT"
     printf 'apache\n' > "$dist_dir/unix/LICENSE-APACHE"
-    printf 'fake win loinc\n' > "$dist_dir/win/loinc.exe"
     printf 'mit\n' > "$dist_dir/win/LICENSE-MIT"
     printf 'apache\n' > "$dist_dir/win/LICENSE-APACHE"
     for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
         tar -czf "$rel_dir/loinc-9.8.7-$target.tar.gz" -C "$dist_dir/unix" loinc LICENSE-MIT LICENSE-APACHE
     done
     for target in aarch64-pc-windows-msvc x86_64-pc-windows-msvc; do
+        printf 'fake win loinc %s\n' "$target" > "$dist_dir/win/loinc.exe"
         (cd "$dist_dir/win" && zip -q "$rel_dir/loinc-9.8.7-$target.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
     done
     (cd "$rel_dir" && shasum -a 256 -- *.tar.gz *.zip > SHA256SUMS)
@@ -732,10 +732,37 @@ pass "bin/check-release-binary checks platform and static runtime linkage"
 set -eu
 if [ "${1:-}" = "build" ]; then
     cat target/distrib/archives-dist-manifest.json
-    printf '#!/bin/sh\necho installer\n' > target/distrib/loinc-cli-installer.sh
+    # Minimal dist 0.33.1 templates. The caller supplies the downloaded file.
+    cat > target/distrib/loinc-cli-installer.sh <<'SH'
+#!/bin/sh
+err() { echo "$1" >&2; exit 1; }
+check_cmd() { command -v "$1" >/dev/null; }
+downloader() { :; }
+verify_checksum() {
+    return 0
+}
+_file=$1
+_checksum_style=sha256
+_checksum_value=$2
+if ! downloader "$_url" "$_file"; then exit 1; fi
+if [ -n "${_checksum_style:-}" ]; then
+    verify_checksum "$_file" "$_checksum_style" "$_checksum_value"
+fi
+case "$_zip_ext" in *) echo unpacked ;; esac
+SH
     if [ -z "${SKIP_POWERSHELL:-}" ]; then
-        printf '# ps1 installer\n' > target/distrib/loinc-cli-installer.ps1
+        cat > target/distrib/loinc-cli-installer.ps1 <<'PS'
+param($artifact_name, $dir_path)
+function Invoke-DownloadFile {}
+function Expand-Archive { 'unpacked' }
+  Invoke-DownloadFile -client $wc -url $url -path $dir_path
+      Expand-Archive -Path $dir_path -DestinationPath "$tmp";
+PS
     fi
+    case "${CHANGED_TEMPLATE:-}" in
+        sh) echo 'verify_checksum() {' >> target/distrib/loinc-cli-installer.sh ;;
+        ps1) echo '# new template' > target/distrib/loinc-cli-installer.ps1 ;;
+    esac
 elif [ "${1:-}" = "manifest" ]; then
     # There is no Git history to archive in the isolated dist workspace.
     grep -Eq '^source-tarball[[:space:]]*=[[:space:]]*false$' dist-workspace.toml
@@ -783,6 +810,50 @@ EOF
         assert_contains "$(unzip -Z1 "$out_dir/loinc-cli-$target.zip")" "loinc.exe" "windows archive layout"
         [ -s "$out_dir/loinc-cli-$target.zip.sha256" ] || fail "missing .sha256 for $target"
     done
+    # Rule 3. Check what runs between download and extraction.
+    installer="$out_dir/loinc-cli-installer.sh"
+    archive="$out_dir/loinc-cli-aarch64-apple-darwin.tar.xz"
+    read -r expected_hash _ < "$archive.sha256"
+    tools="$dist_dir/hash-tools"
+    mkdir "$tools"
+    reject_download() {
+        if "$@" > "$dist_dir/error" 2>&1; then fail "installer accepted unchecked download"; fi
+        assert_not_contains "$(cat "$dist_dir/error")" unpacked "extraction before verification"
+    }
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive" "$expected_hash"
+    assert_contains "$(cat "$dist_dir/error")" "requires sha256sum or shasum" "missing verification tools"
+    ln -s "$(command -v shasum)" "$tools/shasum"
+    assert_eq unpacked "$(PATH="$tools" /bin/sh "$installer" "$archive" "$expected_hash")" "shasum fallback"
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive" ""
+    assert_contains "$(cat "$dist_dir/error")" "missing SHA-256" "missing shell digest"
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive.sha256" "$expected_hash"
+    assert_contains "$(cat "$dist_dir/error")" "checksum mismatch" "shasum rejected different bytes"
+    printf '#!/bin/sh\necho "%s  archive"\nexit 1\n' "$expected_hash" > "$tools/sha256sum"
+    chmod +x "$tools/sha256sum"
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive" "$expected_hash"
+    assert_contains "$(cat "$dist_dir/error")" "sha256sum failed" "failed hash command"
+
+    installer="$out_dir/loinc-cli-installer.ps1"
+    if command -v pwsh >/dev/null 2>&1; then
+        reject_download pwsh -NoProfile -NonInteractive -File "$installer" unknown.zip "$archive"
+        assert_contains "$(cat "$dist_dir/error")" "missing SHA-256" "missing PowerShell digest"
+    fi
+    for archive in "$out_dir"/*.zip; do
+        read -r expected_hash name < "$archive.sha256"
+        assert_contains "$(cat "$installer")" "\"$name\" = \"$expected_hash\"" "PowerShell digest"
+        if command -v pwsh >/dev/null 2>&1; then
+            assert_eq unpacked "$(pwsh -NoProfile -NonInteractive -File "$installer" "$name" "$archive")" "PowerShell check"
+            reject_download pwsh -NoProfile -NonInteractive -File "$installer" "$name" "$archive.sha256"
+            assert_contains "$(cat "$dist_dir/error")" "checksum mismatch" "PowerShell rejected different bytes"
+        fi
+    done
+    for template in sh ps1; do
+        if CHANGED_TEMPLATE=$template "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
+            fail "bin/make-dist accepted changed $template template"
+        fi
+        assert_contains "$(cat "$dist_dir/error")" "unexpected cargo-dist" "changed installer template"
+        [ ! -e "$dist_dir/bad" ] || fail "emitted unchecked installer"
+    done
     if SKIP_POWERSHELL=1 "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
         fail "bin/make-dist reused a stale PowerShell installer"
     fi
@@ -808,6 +879,44 @@ EOF
     fi
 )
 pass "bin/make-dist packages verified release archives for cargo-dist"
+
+# spec/cargo-dist rule 5. Verify installer downloads before execution.
+(
+    export FIXTURE_RELEASE="$TMP_BASE/published"
+    dest="$TMP_BASE/runner temp"
+    mkdir -p "$FIXTURE_RELEASE/bin" "$dest"
+    cat > "$FIXTURE_RELEASE/bin/curl" <<'EOF'
+#!/bin/sh
+set -eu
+while [ "$1" != -o ]; do shift; done
+[ "$3" = "https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7/${2##*/}" ]
+cp "$FIXTURE_RELEASE/${2##*/}" "$2"
+EOF
+    chmod +x "$FIXTURE_RELEASE/bin/curl"
+    export PATH="$FIXTURE_RELEASE/bin:$PATH"
+    fetch="$REPO_ROOT/bin/fetch-dist-installer"
+    for name in loinc-cli-installer.sh loinc-cli-installer.ps1; do
+        printf 'test %s\n' "$name" > "$FIXTURE_RELEASE/$name"
+        (cd "$FIXTURE_RELEASE" && shasum -a 256 "$name") > "$FIXTURE_RELEASE/entry"
+        cp "$FIXTURE_RELEASE/entry" "$FIXTURE_RELEASE/sha256.sum"
+        "$fetch" 9.8.7 "$name" "$dest"
+        cmp "$FIXTURE_RELEASE/$name" "$dest/$name"
+        for change in duplicate suffix invalid mismatch; do
+            case "$change" in
+                duplicate) cat "$FIXTURE_RELEASE/entry" "$FIXTURE_RELEASE/entry" ;;
+                suffix) sed "s/$name/other-$name/" "$FIXTURE_RELEASE/entry" ;;
+                invalid) echo "bad  $name" ;;
+                mismatch) printf '%064d  %s\n' 0 "$name" ;;
+            esac > "$FIXTURE_RELEASE/sha256.sum"
+            printf 'previous\n' > "$dest/$name"
+            if "$fetch" 9.8.7 "$name" "$dest" > "$dest/log" 2>&1; then
+                fail "accepted $change checksum for $name"
+            fi
+            assert_eq previous "$(cat "$dest/$name")" "failed download replaced $name"
+        done
+    done
+)
+pass "bin/fetch-dist-installer verifies one exact entry per installer"
 
 . "$SCRIPT_DIR/test-ci-container.sh"
 

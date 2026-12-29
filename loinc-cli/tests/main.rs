@@ -324,8 +324,11 @@ fn cargo_dist_installers_cover_every_release_target() {
         assert!(release.contains(&format!(r#"sh "$checker" "$target" "$stage/{binary}""#)));
     }
     assert!(release.contains("sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS"));
-    assert!(dist_wf.contains("loinc-cli-installer.sh"));
-    assert!(dist_wf.contains("loinc-cli-installer.ps1"));
+    for installer in ["loinc-cli-installer.sh", "loinc-cli-installer.ps1"] {
+        assert!(dist_wf.contains(&format!(
+            r#"bin/fetch-dist-installer "$VERSION" {installer} "$RUNNER_TEMP""#
+        )));
+    }
     assert!(spec.contains("0.33.1"));
     assert!(spec.contains(dist_sha));
     // spec/tests/optimizations rule 8. Installer jobs also use macOS runners.
@@ -372,7 +375,7 @@ fn apt_repository_and_packages_follow_the_apt_spec() {
 
 #[test]
 fn the_release_builds_the_archives_the_winget_manifest_pins() {
-    // spec/winget rules 1-2 and 5.
+    // spec/winget rules 1-2 and 4-5.
     let (Some(script), Some(workflow)) = (
         repository_file("bin/make-winget-manifest"),
         repository_file(".github/workflows/release.yml"),
@@ -392,6 +395,7 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
     let install = repository_file(".github/workflows/winget.yml").expect("workspace workflow");
     assert!(install.contains("gh release download v"));
     assert!(install.contains("Get-FileHash -Algorithm SHA256"));
+    assert!(install.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
     assert!(workflow.contains("target-feature=+crt-static"));
     assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
 }
