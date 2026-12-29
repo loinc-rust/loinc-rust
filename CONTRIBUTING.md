@@ -16,8 +16,12 @@ Thank you for helping. Issues and pull requests are welcome on
    cargo fmt
    cargo clippy --all-targets -- -D warnings
    cargo test
+   bin/test-packages
    make ci-minimum-supported-rust-version
    ```
+
+   `bin/test-packages` runs the tests from all four crate archives in a temporary
+   directory. Run `cargo test` first to cache the dependencies it needs offline.
 
 4. Never commit LOINC release files (`Loinc.csv` and the rest). Tests use a
    few hand-typed rows carrying the LOINC copyright notice.

@@ -35,6 +35,20 @@ regardless of slug.
 
 Keep proper nouns unconverted. Example: "Hospital Readmissions Reduction Program" (a real United States federal program name).
 
+For this site, `pnpm run check:locales` requires a catalogue for each translated
+locale and the British spelling overrides for `en-gb`. Only `en-us` and `en-001`
+use the source text directly. Each translation must be nonempty and preserve
+placeholders, inline code and link destinations, including repeated occurrences.
+Word order and link labels may change. Run these checks before regenerating
+Markdown so a malformed catalogue leaves the existing pages intact.
+
+## Localized metadata
+
+On the root page and each locale page, the Schema.org JSON-LD web page
+must use the page's canonical URL, language tag, title and description.
+The `SoftwareSourceCode` description must match the purpose shown for the
+same crate in that page's translated table.
+
 ## Verify
 
 For each locale subdirectory:
@@ -70,6 +84,14 @@ Example: `es-001` `año-de-vida-ajustado-por-calidad`, `ur-001` `صحت-ایڈج
 Nothing in the site assumes slugs match across locales.
 
 ## Locale picker (labels + ordering)
+
+At widths of 320 CSS pixels and above, keep the language, theme, text size
+and sharing menus inside the page horizontally. On a 320 × 568 screen,
+opening a menu at the top of the page must leave the page content in place.
+Scroll the menu to the selected option without moving the page, even when
+translated navigation wraps onto several lines. Check both reading
+directions and every text size. Long headings and cards wrap within the
+page. Tables and code blocks can scroll within their own containers.
 
 - Labels live in `locales.js`'s `LOCALE_LABELS`, one entry per code, in that
   language (e.g. `'fr-001': 'Français (Monde)'`). Falls back to the raw code

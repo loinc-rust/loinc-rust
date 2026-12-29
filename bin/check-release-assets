@@ -1,0 +1,155 @@
+#!/bin/sh
+# Check a complete release before attestation or after download (spec/cargo-dist rule 4).
+set -eu
+[ "$#" -eq 2 ] || { echo "usage: bin/check-release-assets VERSION DIR" >&2; exit 2; }
+. "$(dirname "$0")/release-archive.sh"
+version=$1
+check_release_version "$version"
+cd "$2"
+export LC_ALL=C
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+
+fail() { echo "error: $*" >&2; exit 1; }
+
+# Derive the inventory from the supported targets, independently of the
+# upload globs, the checksum files and the generated dist manifest.
+set -- loinc-cli-installer.sh loinc-cli-installer.ps1 sha256.sum dist-manifest.json
+for cpu in aarch64 x86_64; do
+    for platform in apple-darwin unknown-linux-musl pc-windows-msvc; do
+        target=$cpu-$platform
+        case "$platform" in
+            pc-windows-msvc) original=zip; packed=zip ;;
+            *) original=tar.gz; packed=tar.xz ;;
+        esac
+        source=loinc-$version-$target.$original
+        archive=loinc-cli-$target.$packed
+        set -- "$@" "$source" "$archive" "$archive.sha256"
+        printf '%s %s %s\n' "$target" "$source" "$archive" >> "$tmp/pairs"
+    done
+done
+for file in "$@" SHA256SUMS; do
+    [ -f "$file" ] && [ -s "$file" ] && [ ! -L "$file" ] || fail "missing or invalid release file: $file"
+done
+(
+    count=$#
+    set -- *
+    [ "$#" -eq "$((count + 1))" ] || fail "unexpected files in release directory"
+)
+for extra in .[!.]* ..?*; do
+    [ ! -e "$extra" ] && [ ! -L "$extra" ] || fail "unexpected files in release directory"
+done
+
+# Only hash known filenames. A checksum list must account for exactly its
+# own files, even if another list contains valid checksums for them too.
+if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -- "$@" > "$tmp/hashes"
+else
+    shasum -a 256 -- "$@" > "$tmp/hashes"
+fi
+check_list() {
+    sort "$1" > "$tmp/list"
+    sort "$2" > "$tmp/expected"
+    diff -u "$tmp/expected" "$tmp/list" >&2 || fail "$1 does not match release files"
+}
+check_list SHA256SUMS "$tmp/hashes"
+awk '$2 == "dist-manifest.json" || ($2 ~ /^loinc-cli-/ && $2 !~ /\.sha256$/)' \
+    "$tmp/hashes" > "$tmp/dist"
+check_list sha256.sum "$tmp/dist"
+
+# The manifest describes the cargo-dist files excluding itself. Match the
+# release's list as well as the top-level artifact map, including duplicates.
+jq -enR --arg version "$version" --slurpfile docs dist-manifest.json '
+    (reduce inputs as $line ({};
+        ($line | split("  ")) as [$hash, $name] | .[$name] = $hash
+    )) as $hashes |
+    ($hashes | keys | map(select(startswith("loinc-cli-") or . == "sha256.sum"))) as $names |
+    $docs[0] as $m |
+    ($docs | length) == 1 and $m.announcement_tag == ("v" + $version) and
+    ($m.releases | length) == 1 and $m.releases[0].app_name == "loinc-cli" and
+    $m.releases[0].app_version == $version and
+    ($m.releases[0].artifacts | sort) == $names and ($m.artifacts | keys) == $names and
+    all($names[]; . as $name | $m.artifacts[$name] as $artifact |
+        $artifact.name == $name and
+        (if endswith(".zip") or endswith(".tar.xz") then
+            $artifact.target_triples == [ltrimstr("loinc-cli-") | rtrimstr(".zip") | rtrimstr(".tar.xz")] and
+            $artifact.checksum == ($name + ".sha256") and
+            $artifact.checksums.sha256 == $hashes[$name]
+        else true end))
+' "$tmp/hashes" >/dev/null || fail "dist-manifest.json does not match release $version"
+
+# Both installers must target this version, enforce verification before
+# extraction and embed each repackaged archive's exact SHA-256 digest.
+awk -v version="$version" '
+    NR == FNR {
+        if ($2 ~ /^loinc-cli-.*\.(tar\.xz|zip)$/) expected[$2] = $1
+        next
+    }
+    index($0, "/releases/download/v" version) { tag = 1 }
+    /if \[ -n "\$\{_checksum_style:-\}" \]; then|no checksums to verify|skipping sha256/ { bad = 1 }
+    /verify_checksum "\$_file" "\$_checksum_style" "\$_checksum_value"/ { verify = 1 }
+    /^[[:space:]]*"loinc-cli-.*\.(tar\.xz|zip)"\)[[:space:]]*$/ {
+        name = $0
+        sub(/^[[:space:]]*"/, "", name)
+        sub(/"\)[[:space:]]*$/, "", name)
+        current = name; style = ""; hash = ""
+        next
+    }
+    current != "" && /_checksum_style="sha256"/ { style = "sha256" }
+    current != "" && /_checksum_value="[0-9a-f]{64}"/ {
+        val = $0
+        sub(/^.*_checksum_value="/, "", val)
+        sub(/".*$/, "", val)
+        hash = val
+    }
+    current != "" && /^[[:space:]]*;;[[:space:]]*$/ {
+        if (current in expected && style == "sha256" && hash == expected[current]) {
+            seen[current]++
+        }
+        current = ""
+    }
+    END {
+        if (bad || !tag || !verify) exit 1
+        for (name in expected) if (seen[name] != 1) exit 1
+    }
+' "$tmp/hashes" loinc-cli-installer.sh || fail "loinc-cli-installer.sh does not match release $version"
+
+awk -v version="$version" '
+    NR == FNR {
+        if ($2 ~ /^loinc-cli-.*\.zip$/) expected[$2] = $1
+        next
+    }
+    index($0, "/releases/download/v" version) { tag = 1 }
+    /Get-FileHash -Algorithm SHA256/ { if (!unpack) check = 1 }
+    /Expand-Archive -Path \$dir_path / { unpack = 1 }
+    !check && /"loinc-cli-.*\.zip"[[:space:]]*=[[:space:]]*"[0-9a-f]{64}"/ {
+        line = $0
+        sub(/^[^"]*"/, "", line)
+        name = line
+        sub(/".*$/, "", name)
+        sub(/^[^=]*=[[:space:]]*"/, "", line)
+        sub(/".*$/, "", line)
+        if (name in expected && line == expected[name]) seen[name]++
+    }
+    END {
+        if (!tag || !check || !unpack) exit 1
+        for (name in expected) if (seen[name] != 1) exit 1
+    }
+' "$tmp/hashes" loinc-cli-installer.ps1 || fail "loinc-cli-installer.ps1 does not match release $version"
+
+while read -r target source archive; do
+    awk -v file="$archive" '$2 == file' "$tmp/hashes" > "$tmp/digest"
+    cmp -s "$tmp/digest" "$archive.sha256" || fail "incorrect checksum in $archive.sha256"
+    case "$source" in
+        *.zip)
+            unzip -p "$source" loinc.exe > "$tmp/original"
+            unzip -p "$archive" loinc.exe > "$tmp/packed" ;;
+        *)
+            tar -xzOf "$source" loinc > "$tmp/original"
+            tar -xJOf "$archive" "loinc-cli-$target/loinc" > "$tmp/packed" ;;
+    esac
+    [ -s "$tmp/original" ] || fail "empty executable for $target"
+    cmp -s "$tmp/original" "$tmp/packed" || fail "executable mismatch for $target"
+done < "$tmp/pairs"
+echo "Verified $# release assets and all six executable pairs for $version"

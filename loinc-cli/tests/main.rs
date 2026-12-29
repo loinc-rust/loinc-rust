@@ -134,6 +134,8 @@ fn dependencies_are_clap_and_workspace_crates_only() {
         .filter_map(|l| l.split([' ', '=', '.']).next())
         .collect();
     assert_eq!(dependencies, ["clap", "loinc-fake", "loinc-core"]);
+    assert!(!manifest.contains("dev-dependencies]"));
+    assert!(!manifest.contains("build-dependencies]"));
     let clap = manifest
         .lines()
         .find(|l| l.starts_with("clap "))
@@ -143,6 +145,26 @@ fn dependencies_are_clap_and_workspace_crates_only() {
         clap.contains(r#"features = ["std", "help", "usage", "error-context"]"#),
         "{clap}"
     );
+}
+
+#[test]
+fn release_overflow_checks_survive_packaging() {
+    // spec/12 rule 6. In a packaged crate this reads Cargo's normalized manifest.
+    for manifest in [
+        Some(include_str!("../Cargo.toml").to_owned()),
+        repository_file("Cargo.toml"),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let mut lines = manifest.lines().map(str::trim);
+        assert!(lines.any(|line| line == "[profile.release]"));
+        assert!(
+            lines
+                .take_while(|line| !line.starts_with('['))
+                .any(|line| line == "overflow-checks = true")
+        );
+    }
 }
 
 #[test]
@@ -282,6 +304,7 @@ fn cargo_dist_installers_cover_every_release_target() {
     };
     assert!(config.contains("cargo-dist-version = \"0.33.1\""));
     assert!(config.contains("allow-dirty = [\"ci\"]"));
+    assert!(config.contains("source-tarball = false"));
     assert!(cargo_toml.contains("[profile.dist]"));
     for target in [
         "aarch64-apple-darwin",
@@ -298,10 +321,36 @@ fn cargo_dist_installers_cover_every_release_target() {
     let dist_sha = "85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727";
     assert!(release.contains(dist_sha));
     assert!(release.contains("bin/make-dist"));
-    assert!(dist_wf.contains("loinc-cli-installer.sh"));
-    assert!(dist_wf.contains("loinc-cli-installer.ps1"));
+    assert!(release.contains("checker=bin/check-release-binary"));
+    for binary in ["loinc", "loinc.exe"] {
+        assert!(release.contains(&format!(r#"sh "$checker" "$target" "$stage/{binary}""#)));
+    }
+    assert!(release.contains("sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS"));
+    let (before, after) = release
+        .split_once(r#"../source/bin/check-release-assets "${TAG#v}" ."#)
+        .expect("verify the final set of release files");
+    assert!(before.contains(">> SHA256SUMS"));
+    assert!(after.contains("subject-checksums: dist/SHA256SUMS"));
+    assert!(after.contains("gh release create"));
+    for installer in ["loinc-cli-installer.sh", "loinc-cli-installer.ps1"] {
+        assert!(dist_wf.contains(&format!(
+            r#"bin/fetch-dist-installer "$VERSION" {installer} "$RUNNER_TEMP""#
+        )));
+    }
     assert!(spec.contains("0.33.1"));
     assert!(spec.contains(dist_sha));
+    assert!(
+        dist_wf
+            .contains("check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH")
+    );
+    // spec/tests/optimizations rule 8. Installer jobs also use macOS runners.
+    let retry = repository_file(".github/workflows/retry.yml").expect("workspace");
+    assert!(dist_wf.lines().any(|line| line == "name: cargo-dist"));
+    assert!(
+        retry
+            .lines()
+            .any(|line| line.trim_start().starts_with("workflows:") && line.contains("cargo-dist"))
+    );
 }
 
 #[test]
@@ -324,11 +373,14 @@ fn apt_repository_and_packages_follow_the_apt_spec() {
         assert!(make_deb.contains(pair), "{pair}");
     }
     assert!(make_deb.contains("Version: $version-1"));
+    assert!(make_deb.contains(r#"bin/check-release-binary "$triple" "$root/usr/bin/loinc""#));
     assert!(make_repo.contains(fingerprint));
     assert!(make_repo.contains("loinc-archive-keyring.gpg"));
     assert!(make_repo.contains("dists/stable/InRelease"));
     assert!(make_repo.contains("dists/stable/Release.gpg"));
     assert!(test_deb.contains("/src/bin/make-apt-repo"));
+    assert!(test_deb.contains(r#"dpkg-query -W -f="\${Version}" loinc)" = "$VERSION-1""#));
+    assert!(test_deb.contains(r#"test "$(loinc --version)" = "loinc $VERSION""#));
     assert!(workflow.contains(fingerprint));
     assert!(workflow.contains("ubuntu-latest"));
     assert!(workflow.contains("ubuntu-24.04-arm"));
@@ -338,20 +390,37 @@ fn apt_repository_and_packages_follow_the_apt_spec() {
 
 #[test]
 fn the_release_builds_the_archives_the_winget_manifest_pins() {
-    // spec/winget rules 1-2.
+    // spec/winget rules 1-2 and 4-5.
     let (Some(script), Some(workflow)) = (
         repository_file("bin/make-winget-manifest"),
         repository_file(".github/workflows/release.yml"),
     ) else {
         return;
     };
+    let ci = repository_file(".github/workflows/ci.yml").expect("workspace CI");
+    assert!(ci.contains("target-feature=+crt-static"));
+    assert!(
+        ci.contains(r#"bin/check-release-binary "$target" "target/$target/release/loinc.exe""#)
+    );
     for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
         assert!(script.contains(&format!("-{target}.zip")), "{target}");
         assert!(builds(&workflow, target), "{target}");
+        assert!(ci.contains(target), "{target}");
     }
     let install = repository_file(".github/workflows/winget.yml").expect("workspace workflow");
+    let checker = repository_file(".github/scripts/check-windows-architecture.ps1")
+        .expect("workspace installer architecture check");
+    assert!(checker.contains("PEHeaders.CoffHeader.Machine"));
+    assert!(ci.contains("check-windows-architecture.ps1"));
+    assert!(
+        install
+            .contains("check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH")
+    );
+    assert!(install.contains("MANIFEST: ${{ steps.manifest.outputs.directory }}"));
+    assert!(install.contains("path: ${{ steps.manifest.outputs.directory }}"));
     assert!(install.contains("gh release download v"));
     assert!(install.contains("Get-FileHash -Algorithm SHA256"));
+    assert!(install.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
     assert!(workflow.contains("target-feature=+crt-static"));
     assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
 }
@@ -476,9 +545,10 @@ fn early_close_does_not_fail_the_producer() {
 #[test]
 #[should_panic(expected = "missing-workspace-page")]
 fn missing_workspace_input_is_a_failure() {
-    // spec/tests/optimizations rule 2
+    // spec/tests/optimizations rule 2. Use src as a member with a parent
+    // Cargo.toml even when these tests run inside the unpacked crate.
     repository_input(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
         "missing-workspace-page",
     );
 }

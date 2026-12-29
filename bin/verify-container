@@ -118,8 +118,9 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 "$root/bin/container-sbom" > "$tmp_dir/expected.json"
 jq -e --slurpfile expected "$tmp_dir/expected.json" '
     .bomFormat == "CycloneDX" and .specVersion == "1.5" and
+    .metadata.component == $expected[0].metadata.component and
     (.components | sort_by(.purl)) == ($expected[0].components | sort_by(.purl))
-' "$sbom_file" >/dev/null || { echo "error: SBOM components differ from Cargo.lock" >&2; exit 1; }
+' "$sbom_file" >/dev/null || { echo "error: SBOM components differ from workspace or Cargo.lock" >&2; exit 1; }
 
 base=$(sed -n 's/^ARG BASE_IMAGE=\([^ ]*\).*/\1/p' "$root/Containerfile")
 version=$(jq -er '.metadata.component.version' "$tmp_dir/expected.json")
@@ -133,10 +134,11 @@ digest() {
     hash=$(sha256sum "$1") || return 1
     printf '%s\n' "${hash%% *}"
 }
-jq -e --arg version "$version" --arg base "$base" --arg cache "$cache" \
+jq -e --arg version "$version" --arg base "$base" --arg cache "$cache" --arg channel "$channel" \
     --arg cf "$(digest "$root/Containerfile")" --arg lock "$(digest "$root/Cargo.lock")" \
     --arg sbom "$(digest "$sbom_file")" --arg name "${sbom_file##*/}" '
     .predicate.buildDefinition as $build |
+    .predicate.runDetails.builder.id == ("podman/rootless/" + $channel) and
     $build.externalParameters.version == $version and
     $build.externalParameters.offline == ($cache != "") and
     ($build.resolvedDependencies | sort_by(.uri)) == ([
@@ -179,13 +181,16 @@ for archive in "$abs_bundle"/*.oci.tar; do
         exit 1
     }
 
-    manifest_digest=$(jq -r '.manifests[0].digest // empty' "$extract/index.json")
-    [ -n "$manifest_digest" ] || { echo "error: $name has no manifest in index.json" >&2; exit 1; }
+    manifest_digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$extract/index.json") || {
+        echo "error: $name must contain exactly one image manifest" >&2
+        exit 1
+    }
 
     archive_sha=$(sha256sum "$archive" | awk '{ print $1 }')
-    jq -e --arg name "$name" --arg sha "$archive_sha" --arg imgd "$manifest_digest" '
-        any(.subject[]; .name == $name and .digest.sha256 == $sha and .annotations.imageDigest == $imgd)
-    ' "$prov_file" >/dev/null || {
+    arch=$(jq -er --arg name "$name" --arg sha "$archive_sha" --arg imgd "$manifest_digest" '
+        .subject[] | select(.name == $name and .digest.sha256 == $sha and .annotations.imageDigest == $imgd)
+        | .annotations.architecture
+    ' "$prov_file") || {
         echo "error: $name does not match signed provenance subject" >&2
         exit 1
     }
@@ -196,6 +201,13 @@ for archive in "$abs_bundle"/*.oci.tar; do
     cfg_digest=$(jq -r '.config.digest // empty' "$manifest_blob")
     [ -n "$cfg_digest" ] || { echo "error: $name manifest missing config digest" >&2; exit 1; }
     check_blob "$extract" "$cfg_digest" "$name config"
+    if [ "$name" != "loinc-$version-linux-$arch.oci.tar" ] ||
+       ! jq -e --arg arch "$arch" '
+           .os == "linux" and .architecture == $arch and ($arch == "amd64" or $arch == "arm64")
+       ' "$extract/blobs/sha256/${cfg_digest#sha256:}" >/dev/null; then
+        echo "error: $name platform differs from signed architecture linux/$arch" >&2
+        exit 1
+    fi
     for layer_digest in $(jq -r '.layers[].digest' "$manifest_blob"); do
         check_blob "$extract" "$layer_digest" "$name layer"
     done
@@ -203,4 +215,7 @@ for archive in "$abs_bundle"/*.oci.tar; do
 done
 
 [ "$archive_count" -ge 1 ] || { echo "error: no *.oci.tar archives found in $abs_bundle" >&2; exit 1; }
+jq -e --argjson count "$archive_count" '
+    (.subject | length) == $count and (.subject | unique_by(.name) | length) == $count
+' "$prov_file" >/dev/null || { echo "error: signed subjects must match the archive set exactly" >&2; exit 1; }
 echo "PASS: verified $archive_count OCI archive(s), SBOM, provenance, and Ed25519 signatures"

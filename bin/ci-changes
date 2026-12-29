@@ -123,6 +123,10 @@ $path"
     fi
 
     case "$path" in
+        loinc-rust.github.io/.github/*)
+            site=true
+            ci=true
+            ;;
         loinc-rust.github.io/*)
             site=true
             ;;

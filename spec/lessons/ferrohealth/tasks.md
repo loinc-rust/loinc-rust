@@ -243,6 +243,55 @@ Claude-coauthored changes introduced a 1,108-line CLI module (`7a22d85`), moved 
 - [x] Published `loinc` `0.7.0-1` `amd64` and `arm64` Debian packages to [`loinc-rust/apt`](https://github.com/loinc-rust/apt) (`https://loinc-rust.github.io/apt/`), signed with OpenPGP key `82BF111F447042D14B08AF68D2724C1A0E3153FD`.
 - [x] Added `cargo-dist` (`0.33.1`) configuration (`dist-workspace.toml`, `[profile.dist]`, `bin/make-dist`, `spec/cargo-dist`, `.github/workflows/dist.yml`, and `release.yml` integration), and published non-colliding `loinc-cli-*` shell and PowerShell installers and `dist-manifest.json` to `v0.7.0`.
 
+## Post-release review (2026-12-28)
+
+- [x] **T49. Verify the standalone CLI package.** Check release overflow checks in both manifests and exercise the missing-workspace-input test in a packaged crate. All 21 integration tests passed after unpacking a fresh local package. The published 0.7.0 crate predates this change.
+- [x] **T50. Match cargo-dist metadata to the release.** Require checksums for input archives, isolate generation, drop the two unshipped source entries, and include all six checksum files in the next release's attestation. Repackaging 0.7.0 preserved all six binaries byte for byte. On Apple silicon, the rebuilt shell installer accepted the local archive and refused a changed copy with a checksum mismatch. Published assets remain unchanged. See [cargo-dist](../../cargo-dist/index.md).
+- [x] **T51. Retry missed installer jobs.** The [apt checks](https://github.com/loinc-rust/loinc-rust/actions/runs/52332269340) passed on both architectures. Five [installer jobs](https://github.com/loinc-rust/loinc-rust/actions/runs/52332291082) passed on the first attempt. The Apple silicon job received no runner on either attempt. The published installer passed locally on Apple silicon using the checksum-verified release archive. Future cargo-dist checks use the existing retry workflow under [rule 8](../../tests/optimizations/index.md).
+- [x] **T52. Check translation catalogues before writing pages.** Test missing catalogues, blank translations, placeholders, inline code and link destinations. Checked 82 source strings across 52 locales, plus the rendered language, direction, headline, installer links and sitemaps. Editorial review remains open.
+- [x] **T53. Check OCI release platforms.** Match each Linux image configuration to its filename and signed architecture. Keep single-image transfers available and require both architectures for publication. See [rule 7](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
+
+Local verification passed with 17 script test groups, 197 Rust tests, 26 doctests, the website build and checks on Rust 1.99 and 1.100. The 21 standalone CLI tests also passed outside the workspace. The OCI checks used disposable keys and a simulated engine.
+
+## Local OCI rehearsal for 0.7.1 (2026-12-28)
+
+- [x] **T54. Verify both platforms with rootless Podman.** Built and signed amd64 and arm64 images with a disposable key, then rebuilt them offline without the layer cache. The binaries matched byte for byte on each platform. The embedded lockfiles and component inventories matched the build inputs. All four fresh loads passed the restricted runtime checks on the same host, including SIGTERM shutdown within five seconds.
+- [x] **T55. Assemble a local multi-platform manifest.** Both platform digests matched signed provenance. Publication now uses verified image IDs and checks the assembled list before pushing. Tests cover mismatched IDs, digests, platforms, registry names and cleanup on failure. Registry writes were simulated. See [rule 7](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
+
+## Website review (2026-12-29)
+
+- [x] **T56. Keep the translated site usable on narrow screens.** Fixed clipped menus in both reading directions, overflowing cards and page jumps when the language menu opens. The [browser test](../../../loinc-rust.github.io/scripts/pickers.test.ts) checks 52 locales at four text sizes and exercises all four menus in English, Arabic, French and Traditional Chinese.
+- [x] **T57. Match localized search metadata to the page.** All 49 non-English pages used the English crate description in JSON-LD. Use the translated table entry and [check the metadata](../../../loinc-rust.github.io/scripts/schema.test.ts) on the root page and all 52 locale routes.
+
+## Container registry rehearsal (2026-12-29)
+
+- [x] **T58. Verify the registry round trip.** Published the two 0.7.1 rehearsal images to a temporary rootless zot 2.1.24 registry on loopback. Skopeo 1.24.1 read back the signed platform digests. Both downloaded manifests, configurations and compressed layers matched the originals byte for byte. The scheduled check passed against a tagged lockfile in a disposable Git repository with a different working copy. Removed the temporary registry after verification. See [rules 7 and 8](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
+
+## Installer review (2026-12-29)
+
+- [x] **T59. Verify archives before extraction.** Regenerated cargo-dist installers locally from the six 0.7.0 archives. All six shell target selections preserved the executables byte for byte and rejected modified downloads. Both Windows ZIPs passed the same tests with PowerShell 7.7.1 on macOS using simulated Windows architectures and adapted paths. The macOS executable also passed the check-digit example with each hash tool. Published installers remain unchanged. See [cargo-dist rule 3](../../cargo-dist/index.md#archive-verification-for-rule-3).
+- [x] **T60. Verify installer files and installed versions.** Checked both published 0.7.0 installer scripts against exact entries in `sha256.sum`. Added fixtures for duplicate, misleading, malformed and mismatched entries. The winget job now compares the complete version string. Native Windows installation of 0.7.1 still awaits release builds.
+
+## Debian repository review (2026-12-29)
+
+- [x] **T61. Preserve published packages on failed updates.** Reproduced a failed index build that replaced both packages and emptied an index in a copy of the 0.7.0 repository. Added tests for conflicting bytes, failed or incomplete indexes, duplicate entries, incorrect control fields, signing errors, concurrent updates and failure on the final rename. Each case preserves the previous files. Confirmed that the real indexer put a renamed arm64 package in the amd64 index and that the update now stops before signing it. See [apt rule 4](../../apt/index.md).
+- [x] **T62. Check Debian packages and upgrades.** Inspected the staged amd64 and arm64 binaries for CPU and static linkage. Signed upgrades from 0.7.0 to 0.7.1 and removal passed on Debian 13 and Ubuntu 24.04 on native arm64 and emulated amd64. Repeated updates retained both versions in each architecture's index. Fresh arm64 installs and amd64 reinstalls read back 50 fictional terms. The test leaves existing local packages intact.
+
+## Homebrew packaging review (2026-12-29)
+
+- [x] **T63. Preserve the formula and bottles on failed updates.** A failed file listing produced four bottles without executables. A separate formula write failure left the bottles in place and blocked a retry. Stage both outputs, package only the verified input copies, check each packed executable and withdraw the new bottles if the formula rename fails. Two simultaneous builds in one checkout produced only the first build's files. See [Homebrew rules 3 and 6](../../homebrew/index.md).
+- [x] **T64. Verify the Homebrew download and local archive paths.** Rebuilding from the 0.7.0 GitHub release on macOS reproduced the formula and all four published bottles byte for byte. The four local 0.7.1 bottles matched the previous rehearsal. Their extracted arm64 and x86_64 executables passed the version check and both formula examples on macOS and in offline Linux containers, using emulation for x86_64.
+
+## Windows installer review (2026-12-29)
+
+- [x] **T65. Keep winget submissions to one complete version.** A simulated write failure truncated the previous installer YAML. Stage all three files and restore the previous directory on a failed rename. With four versions present, the workflow selected only the three 0.7.0 files. All three matched the Git blobs in [winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331). See [winget rules 3 and 4](../../winget/index.md).
+- [x] **T66. Check the installed Windows architecture.** Both winget and cargo-dist check the executable's PE header before running it. The Windows CI test accepted the two published 0.7.0 executables and rejected both swaps when replayed using PowerShell 7.7.1 on macOS. Native installation of 0.7.1 still requires the Windows jobs.
+
+## Release asset review (2026-12-29)
+
+- [x] **T67. Check the complete release before attestation.** The previous checksum check passed with a mismatched Windows ZIP and an extra archive selected for upload. Added `bin/check-release-assets` to compare the file list, checksums, cargo-dist manifest and six executable pairs. An offline replay with cargo-dist 0.33.1 and the six published 0.7.0 archives passed the new check. Tests cover swapped binaries even after recomputing the outer checksums. See [cargo-dist rule 4](../../cargo-dist/index.md#release-verification-for-rule-4).
+- [x] **T68. Fix Linux shell portability, installer verification, changed-mode action pins and core dependency checks.** Exported function-scoped test variables inside subshells in `bin/test-ci-local` and `bin/test-ci-container.sh` so `ubuntu-latest` (`dash`) does not drop them; added `# shellcheck shell=sh` to sourced test helpers; switched `bin/check-release-binary` to `rustup which rustc`; changed `bin/make-apt-repo` cleanup to leave the staging directory before removing it; extended `bin/check-release-assets` to reject hidden files and verify both installers' target versions, verification guards and embedded archive SHA-256 digests; ran `bin/check-action-pins` in `bin/ci-local --changed` and included `loinc-rust.github.io/.github/` in `bin/ci-changes` and `bin/check-container-pins`; added `has_no_dependencies` to `loinc-core/tests/main.rs` and checked `[dev-dependencies]`/`[build-dependencies]` across all four crates; hardened `catalogue.ts` against unbalanced backticks/braces and `schema.ts` to look up the matching crate row with `plain()`. Verified MSRV remains N-2 (`1.99`) against current stable Rust `1.101.0`.
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

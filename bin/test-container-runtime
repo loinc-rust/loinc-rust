@@ -2,6 +2,7 @@
 # Run signed archives by immutable image ID without a registry (rules 3, 7, 8).
 set -eu
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$script_dir/container-image.sh"
 engine=${CONTAINER_ENGINE:-podman}
 [ "$(basename "$engine")" = podman ]
 [ "$("$engine" info --format '{{.Host.Security.Rootless}}')" = true ]
@@ -9,16 +10,18 @@ bundle=$2
 "$script_dir/verify-container" --public-key "$1" "$bundle"
 version=$(jq -er '.predicate.buildDefinition.externalParameters.version' "$bundle"/*.provenance.intoto.json)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/loinc-runtime.XXXXXX")
-volume="loinc-test-$$"
+volume=""
 cid=""
 cleanup() {
-    if [ -n "$cid" ]; then "$engine" rm -f "$cid" >/dev/null; fi
-    "$engine" volume rm -f "$volume" >/dev/null
+    if [ -n "$cid" ]; then "$engine" rm -f -v "$cid" >/dev/null || true; fi
+    if [ -n "$volume" ]; then "$engine" volume rm "$volume" >/dev/null || true; fi
     rm -rf "$tmp"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
-"$engine" volume create "$volume" >/dev/null
+created=$("$engine" volume create)
+[ -n "$created" ]
+volume=$created
 
 hardened() {
     operation=$1
@@ -33,23 +36,9 @@ run() { hardened run --rm "$id" "$@"; }
 
 for archive in "$bundle"/*.oci.tar; do
     layout="$tmp/${archive##*/}"
-    mkdir "$layout"
-    tar -xf "$archive" -C "$layout"
+    id=$(load_verified_image "$engine" "$archive" "$layout")
     digest=$(jq -er '.manifests[0].digest' "$layout/index.json")
-    config=$(jq -er '.config.digest' "$layout/blobs/sha256/${digest#sha256:}")
-    id=${config#sha256:}
     arch=$(jq -er '.architecture' "$layout/blobs/sha256/$id")
-    if [ "${REQUIRE_FRESH_STORE:-0}" = 1 ]; then
-        if "$engine" image exists "$id"; then
-            echo "error: test image already present before transfer" >&2
-            exit 1
-        else
-            [ "$?" = 1 ] || { echo "error: cannot inspect image store" >&2; exit 1; }
-        fi
-    fi
-    "$engine" load -i "$archive" >/dev/null
-    loaded=$("$engine" image inspect --format '{{.Id}}' "$id")
-    [ "${loaded#sha256:}" = "$id" ]
     echo "Testing linux/$arch manifest $digest, image $id"
     run > "$tmp/help"
     grep -q 'Usage: loinc' "$tmp/help"
@@ -88,7 +77,7 @@ EOF
         echo "error: unexpected shutdown $state after ${elapsed}ns" >&2
         exit 1
     }
-    "$engine" rm "$cid" >/dev/null
+    "$engine" rm -v "$cid" >/dev/null
     cid=""
     echo "PASS: linux/$arch $digest (SIGTERM, lifetime ${elapsed}ns)"
 done

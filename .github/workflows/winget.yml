@@ -31,8 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the manifest
+        id: manifest
         shell: bash
-        run: bin/make-winget-manifest "$VERSION"
+        run: |
+          directory=$(bin/make-winget-manifest "$VERSION")
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
       # The x64 runner has a winget too old for the manifest schema, and the
       # arm64 runner has none. Windows PowerShell has the Appx commands.
       - name: Install the pinned winget release
@@ -64,18 +67,22 @@ jobs:
           & "$apps\winget.exe" --version
           if ($LASTEXITCODE -ne 0) { throw 'winget does not run' }
       - name: Validate, install, run, and uninstall
+        env:
+          MANIFEST: ${{ steps.manifest.outputs.directory }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $manifest = "target/winget/manifests/l/loinc-rust/loinc/$env:VERSION"
+          $manifest = $env:MANIFEST
           winget validate --manifest $manifest --disable-interactivity
           winget settings --enable LocalManifestFiles
           winget install --manifest $manifest --accept-package-agreements --accept-source-agreements --disable-interactivity
           # The installer changes PATH only for programs started later.
           $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'User') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + $env:PATH
+          $bin = (Get-Command loinc -CommandType Application).Source
+          ./.github/scripts/check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH
           $digit = loinc check-digit 8480
           if ($digit -ne '8480-6') { throw "loinc printed '$digit'" }
-          if ((loinc --version) -notmatch [regex]::Escape($env:VERSION)) { throw 'wrong version installed' }
+          if ("loinc $env:VERSION" -cne (loinc --version)) { throw 'wrong version installed' }
           # Microsoft's check runs the program this way (spec/11 rule 3).
           loinc | Out-Null
           "installed and ran: $(loinc --version) at $((Get-Command loinc).Source)"
@@ -86,5 +93,5 @@ jobs:
         if: matrix.os == 'windows-latest'
         with:
           name: winget-manifest
-          path: target/winget/manifests
+          path: ${{ steps.manifest.outputs.directory }}
           if-no-files-found: error

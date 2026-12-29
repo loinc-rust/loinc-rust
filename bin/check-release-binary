@@ -1,0 +1,66 @@
+#!/bin/sh
+# Inspect a cross-compiled executable without running it (spec/cargo-dist
+# rule 2 and spec/winget rule 2). Run from the workspace root.
+set -eu
+[ "$#" -eq 2 ] || { echo "usage: bin/check-release-binary TARGET FILE" >&2; exit 2; }
+target=$1
+case "$target" in
+    aarch64-apple-darwin|x86_64-apple-darwin) os=macos ;;
+    aarch64-unknown-linux-musl|x86_64-unknown-linux-musl) os=linux ;;
+    aarch64-pc-windows-msvc|x86_64-pc-windows-msvc) os=windows ;;
+    *) echo "error: unsupported release target $target" >&2; exit 2 ;;
+esac
+
+# Use rustup's llvm-tools even when a system rustc comes first on PATH.
+tool=${LLVM_READOBJ:-}
+if [ -z "$tool" ]; then
+    rustc=$(rustup which rustc | tr -d '\r')
+    libdir=$("$rustc" --print target-libdir | tr -d '\r')
+    if command -v cygpath >/dev/null 2>&1; then
+        libdir=$(cygpath -u "$libdir")
+    fi
+    tool=$libdir/../bin/llvm-readobj
+fi
+report=$("$tool" --file-header --program-headers --needed-libs --coff-imports "$2") || {
+    echo "error: cannot inspect $target binary $2" >&2
+    exit 1
+}
+
+# Windows tools can emit CRLF. Read the import table, including delay
+# imports, so an unrelated DLL name in a diagnostic string has no effect.
+printf '%s\n' "$report" | LC_ALL=C awk -v target="$target" -v os="$os" -v cpu="${target%%-*}" '
+    { sub(/\r$/, "") }
+    /^Format:/ { formats++; format = $2 }
+    /^Arch:/ { arch = $2 }
+    /^AddressSize:/ { size = $2 }
+    $1 == "FileType:" && $2 == "Executable" { macho = 1 }
+    $1 == "Type:" && ($2 == "Executable" || $2 == "SharedObject") { elf = 1 }
+    $1 == "Entry:" && $2 ~ /^0x0*[1-9a-fA-F]/ { entry = 1 }
+    $1 == "Type:" && $2 == "PT_LOAD" { load = 1 }
+    $1 == "Type:" && $2 == "PT_INTERP" { interpreter = 1 }
+    /^NeededLibraries \[$/ { libs = 1; next }
+    libs && /^\]$/ { libs = 0; complete = 1; next }
+    libs && NF { needed = 1 }
+    $1 == "IMAGE_FILE_EXECUTABLE_IMAGE" { pe = 1 }
+    $1 == "IMAGE_FILE_DLL" { dll = 1 }
+    $1 == "Subsystem:" && $2 == "IMAGE_SUBSYSTEM_WINDOWS_CUI" { console = 1 }
+    libs || $1 == "Name:" {
+        name = libs ? $1 : $2
+        if (tolower(name) ~ /^(vcruntime|msvcp|msvcr|concrt|ucrtbase|api-ms-win-crt-).*\.dll$/) crt = name
+    }
+    function reject(message) { print "error: " target ": " message; exit 1 }
+    END {
+        if (formats != 1 || arch != cpu || size != "64bit") reject("unexpected CPU or incomplete header")
+        if (os == "macos" && (format != "Mach-O" || !macho)) reject("expected a Mach-O executable")
+        if (os == "linux") {
+            # Static PIEs use the ELF shared object type and have an entry point.
+            if (format !~ /^elf64-/ || !elf || !entry || !load || !complete) reject("expected a Linux ELF executable")
+            if (interpreter || needed) reject("expected static musl linkage")
+        }
+        if (os == "windows") {
+            if (format !~ /^COFF-/ || !pe || dll || !console || !complete || !needed) reject("expected a Windows console executable")
+            if (crt) reject("dynamic runtime import " crt)
+        }
+    }
+' >&2
+echo "Verified $target executable"

@@ -25,6 +25,8 @@ jobs:
       # The loinc wrapper's features (spec/12).
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all --all-features
+      - name: Test the four unpacked crates
+        run: bin/test-packages
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
   # The release has Windows binaries (spec/winget rule 5).
@@ -34,6 +36,31 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo test --all --all-features
+      - name: Check both Windows release binaries
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static -C strip=symbols
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+            cargo build --release --locked -p loinc-cli --target "$target"
+            bin/check-release-binary "$target" "target/$target/release/loinc.exe"
+          done
+      - name: Test the Windows installer architecture check
+        shell: pwsh
+        run: |
+          $check = './.github/scripts/check-windows-architecture.ps1'
+          foreach ($cpu in 'x86_64', 'aarch64') {
+            $bin = (Resolve-Path "target/$cpu-pc-windows-msvc/release/loinc.exe").Path
+            $native, $other = if ($cpu -eq 'x86_64') { 'X64', 'ARM64' } else { 'ARM64', 'X64' }
+            & $check -Path $bin -Architecture $native
+            try {
+              & $check -Path $bin -Architecture $other
+              throw "Accepted $cpu on $other"
+            } catch {
+              if ($_.Exception.Message -notlike 'Expected *, found *') { throw }
+            }
+          }
 
   scripts:
     name: Scripts, git hook, and Markdown
@@ -81,3 +108,4 @@ jobs:
       - run: pnpm run check:locales
       - run: pnpm run check
       - run: pnpm run build
+      - run: pnpm run test:browser

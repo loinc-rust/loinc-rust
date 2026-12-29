@@ -1,6 +1,6 @@
 #!/bin/sh
 # Self-tests for bin/ci-changes, bin/ci-local, .githooks/pre-push,
-# bin/make-winget-manifest, bin/check-action-pins, bin/make-apt-repo,
+# bin/make-winget-manifest, bin/check-action-pins, bin/make-apt-repo, bin/test-deb,
 # bin/make-dist, bin/retry-lost-jobs, bin/update-formula, and the container scripts.
 
 set -eu
@@ -94,6 +94,12 @@ eval "$out"
 assert_eq true "$ci" "workflow change sets ci=true"
 assert_eq false "$rust" "ci-only sets rust=false"
 
+out=$(printf 'loinc-rust.github.io/.github/workflows/deploy.yml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
+eval "$out"
+assert_eq true "$site" "site workflow sets site=true"
+assert_eq true "$ci" "site workflow sets ci=true"
+assert_eq false "$rust" "site workflow sets rust=false"
+
 out=$(printf 'Containerfile\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)
 eval "$out"
 assert_eq true "$scripts" "Containerfile sets scripts=true"
@@ -175,6 +181,16 @@ chmod +x "$trap_bin/cargo"
     # Committed docs-only change vs HEAD~1 must NOT invoke cargo
     PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed HEAD~1 >/dev/null
     [ ! -e "$cargo_marker" ] || fail "cargo was invoked on committed docs-only change"
+
+    # A workflow change must run GitHub action pin checks in --changed mode.
+    mkdir -p .github/workflows
+    printf 'jobs:\n  test:\n    steps:\n      - uses: a/b@v1\n' > .github/workflows/bad.yml
+    list_ci=$("$SCRIPT_DIR/ci-local" --changed --list)
+    assert_contains "$list_ci" "GitHub action pins check" "changed workflow runs action pins"
+    if PATH="$trap_bin:$PATH" "$SCRIPT_DIR/ci-local" --changed >/dev/null 2>&1; then
+        fail "changed mode ignored unpinned workflow action"
+    fi
+    rm -rf .github
 
     # Now verify a Rust change DOES invoke cargo (proving the trap works)
     echo "// rust edit" >> loinc-core/src/lib.rs
@@ -431,7 +447,79 @@ PackageVersion: 9.8.7" "$f"
     if "$make_manifest" 9.8.7 partial >/dev/null 2>&1; then
         fail "a missing checksum must stop the manifest"
     fi
-    for bad in v9.8.7 9.8 ../9.8.7; do
+    # A bad second checksum must leave all three files untouched.
+    cp -R "$dir" before
+    sed '/aarch64-pc-windows/s/^./z/' SHA256SUMS > nonhex
+    cat SHA256SUMS SHA256SUMS > duplicate
+    sed '/aarch64-pc-windows/s/$/ extra/' SHA256SUMS > extra
+    for invalid in nonhex duplicate extra; do
+        if "$make_manifest" 9.8.7 "$invalid" >output 2>&1; then
+            fail "winget accepted $invalid checksums"
+        fi
+        assert_contains "$(cat output)" "expected one valid SHA-256" "winget checksum diagnostic"
+        diff -r before "$dir" || fail "bad checksums changed the manifest"
+    done
+    # Bash clears errexit inside command substitutions by default.
+    if command -v bash >/dev/null && bash "$make_manifest" 9.8.7 nonhex >output 2>&1; then
+        fail "winget ignored a checksum error under Bash"
+    fi
+    diff -r before "$dir" || fail "Bash changed the manifest after a checksum error"
+    # Binary markers, uppercase hashes and Windows line endings are valid.
+    awk '{printf "%s *%s\r\n", toupper($1), $2}' SHA256SUMS > binary
+    "$make_manifest" 9.8.7 binary >/dev/null
+    diff -r before "$dir" || fail "binary checksum format changed the manifest"
+    # A generation failure must leave a complete, usable previous manifest
+    # even when the new checksums differ (spec/winget rule 3).
+    work=target/winget/.manifest-9.8.7
+    sed "s/$arm64/$other/" SHA256SUMS > changed
+    mkdir "$work"
+    if "$make_manifest" 9.8.7 changed >output 2>&1; then fail "concurrent manifest write"; fi
+    assert_contains "$(cat output)" "cannot reserve" "concurrent manifest diagnostic"
+    rmdir "$work" || fail "removed another manifest writer's files"
+    echo keep > "$dir/.notes"
+    if "$make_manifest" 9.8.7 changed >output 2>&1; then fail "discarded unrelated files"; fi
+    assert_contains "$(cat output)" "unexpected file" "unrelated manifest file diagnostic"
+    assert_eq keep "$(cat "$dir/.notes")" "preserve unrelated file"
+    rm "$dir/.notes"
+    mkdir wrappers
+    cat > wrappers/cat <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = write ] && [ $# -eq 0 ]; then
+    IFS= read -r header
+    printf '%s\n' "$header"
+    case "$header" in
+        *winget-manifest.installer.*) echo "write failed" >&2; exit 1 ;;
+    esac
+fi
+exec /bin/cat "$@"
+EOF
+    cat > wrappers/mv <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = rename ] && [ "$1" = target/winget/.manifest-9.8.7/new ]; then
+    test -d target/winget/.manifest-9.8.7/old || exit 2
+    echo "rename failed" >&2
+    exit 1
+fi
+exec /bin/mv "$@"
+EOF
+    chmod +x wrappers/*
+    for step in write rename; do
+        if FAIL_STEP=$step PATH="$PWD/wrappers:$PATH" "$make_manifest" 9.8.7 changed >output 2>&1; then
+            fail "accepted manifest $step failure"
+        fi
+        assert_contains "$(cat output)" "$step failed" "manifest $step failure"
+        diff -r before "$dir" || fail "$step failure changed the manifest"
+        [ ! -e "$work" ] || fail "failed manifest left staging files"
+    done
+    sed 's/9\.8\.7/9.8.6/g' SHA256SUMS > previous
+    sibling=$("$make_manifest" 9.8.6 previous)
+    cp -R "$sibling" saved
+    assert_eq "$dir" "$("$make_manifest" 9.8.7 changed)" "manifest retry directory"
+    assert_contains "$(cat "$dir/loinc-rust.loinc.installer.yaml")" \
+        "InstallerSha256: $(printf '%s' "$other" | tr 'c' 'C')" "updated installer checksum"
+    diff -r saved "$sibling" || fail "manifest update changed another version"
+    for bad in v9.8.7 9.8 ../9.8.7 9..7 9.8.7.1 "9.8.7
+1.2.3"; do
         if "$make_manifest" "$bad" SHA256SUMS >/dev/null 2>&1; then
             fail "version '$bad' must be refused"
         fi
@@ -514,8 +602,9 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     for target in aarch64-apple-darwin x86_64-apple-darwin \
         aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
         echo "stand-in for $target" > loinc
-        echo license > LICENSE-MIT
-        tar -czf "dist/loinc-9.8.7-$target.tar.gz" loinc LICENSE-MIT
+        echo MIT > LICENSE-MIT
+        echo Apache > LICENSE-APACHE
+        tar -czf "dist/loinc-9.8.7-$target.tar.gz" loinc LICENSE-MIT LICENSE-APACHE
     done
     (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
     assert_eq target/homebrew/9.8.7 "$("$update" 9.8.7 dist)" "where the bottles are"
@@ -531,6 +620,8 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
         names=$(tar -tzf "$bottle")
         assert_contains "$names" loinc/9.8.7/.brew/loinc.rb "formula in the $tag bottle"
         assert_contains "$names" loinc/9.8.7/LICENSE-MIT "license in the $tag bottle"
+        assert_contains "$names" loinc/9.8.7/LICENSE-APACHE "Apache license in the $tag bottle"
+        tar -tvzf "$bottle" | grep -q '^-rwxr-xr-x .*bin/loinc$' || fail "nonexecutable $tag binary"
         assert_not_contains "$names" /._ "macOS metadata in the $tag bottle"
         assert_not_contains "$(tar -tvzf "$bottle")" "$(id -un)" "user name in the $tag bottle"
     done
@@ -546,10 +637,84 @@ pass "bin/retry-lost-jobs retries only jobs that never got a runner"
     # A second run makes the same files.
     rm -r target
     sleep 1
-    "$update" 9.8.7 dist >/dev/null
+    (umask 077; "$update" 9.8.7 dist >/dev/null)
     cmp "$formula" before.rb || fail "a second run made other bottles"
     rm -r target
-    cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
+    if "$update" v9.8.7 dist >output 2>&1; then
+        fail "Homebrew accepted a prefixed version"
+    fi
+    assert_contains "$(cat output)" "version must be X.Y.Z" "Homebrew version diagnostic"
+
+    reject_formula() {
+        if "$update" 9.8.7 dist >output 2>&1; then fail "accepted $1"; fi
+        assert_contains "$(cat output)" "$2" "$1 diagnostic"
+        cmp "$formula" before.rb || fail "$1 changed the formula"
+        [ ! -e target/homebrew/9.8.7 ] || fail "$1 left bottles behind"
+        [ ! -e target/homebrew/.update-formula ] || fail "$1 left the reservation behind"
+        set -- homebrew-tap/Formula/.loinc.rb.*
+        [ ! -e "$1" ] || fail "staged formula left behind"
+    }
+    mkdir -p target/homebrew/.update-formula
+    if "$update" 9.8.7 dist >output 2>&1; then fail "concurrent formula update"; fi
+    assert_contains "$(cat output)" "cannot reserve" "concurrent update diagnostic"
+    rmdir target/homebrew/.update-formula || fail "removed another update's files"
+
+    # Even a correctly checksummed release archive can have incomplete contents.
+    mac=dist/loinc-9.8.7-aarch64-apple-darwin.tar.gz
+    cp "$mac" original.tar.gz
+    for members in "loinc LICENSE-MIT" "loinc LICENSE-MIT LICENSE-APACHE loinc"; do
+        # shellcheck disable=SC2086 # a list of archive entries
+        tar -czf "$mac" $members
+        (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
+        reject_formula "missing or duplicate member" "unexpected contents"
+    done
+    : > loinc
+    tar -czf "$mac" loinc LICENSE-MIT LICENSE-APACHE
+    (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
+    reject_formula "empty binary" "nonempty regular loinc"
+    cp original.tar.gz "$mac"
+    (cd dist && shasum -a 256 -- *.tar.gz > SHA256SUMS)
+
+    # A tool can fail even after writing a valid-looking result.
+    mkdir wrappers
+    cat > wrappers/sha256sum <<'EOF'
+#!/bin/sh
+shasum -a 256 "$@" || exit 1
+case "$FAIL_STEP:$*" in
+    hash:*.bottle.tar.gz) echo "bottle hashing failed" >&2; exit 1 ;;
+esac
+EOF
+    cat > wrappers/tar <<'EOF'
+#!/bin/sh
+case "$FAIL_STEP:$1" in
+    list:-tzf) "$REAL_TAR" "$@"; echo "listing failed" >&2; exit 1 ;;
+    binary:-xzOf) echo "different binary"; exit 0 ;;
+    replace:-tzf) cp dist/loinc-9.8.7-x86_64-apple-darwin.tar.gz "$MAC_ARCHIVE" || exit 1 ;;
+esac
+exec "$REAL_TAR" "$@"
+EOF
+    cat > wrappers/mv <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = formula ] && [ "${3:-}" = homebrew-tap/Formula/loinc.rb ]; then
+    test -d target/homebrew/9.8.7 || exit 2
+    echo "formula rename failed" >&2
+    exit 1
+fi
+exec /bin/mv "$@"
+EOF
+    chmod +x wrappers/*
+    (
+        REAL_TAR=$(command -v tar)
+        export REAL_TAR PATH="$PWD/wrappers:$PATH"
+        (export FAIL_STEP=list; reject_formula "archive listing failure" "listing failed")
+        (export FAIL_STEP=binary; reject_formula "damaged bottle" "wrong executable")
+        (export FAIL_STEP=hash; reject_formula "bottle hash failure" "bottle hashing failed")
+        (export FAIL_STEP=formula; reject_formula "final rename failure" "formula rename failed")
+        # Replace the caller's archive after verification, just as extraction starts.
+        FAIL_STEP=replace MAC_ARCHIVE="$mac" "$update" 9.8.7 dist >/dev/null
+    )
+    cmp "$formula" before.rb || fail "retry did not use the verified archives"
+    rm -r target
     if "$update" 9.8.7 dist >/dev/null 2>&1; then
         fail "an archive that does not match SHA256SUMS was accepted"
     fi
@@ -568,8 +733,19 @@ if command -v gpg >/dev/null 2>&1; then
         cat > "$apt_bin/apt-ftparchive" <<'EOF'
 #!/bin/sh
 if [ "${1:-}" = "--arch" ]; then
-    echo "Package: loinc"
-    echo "Architecture: $2"
+    for file in pool/main/*_"$2".deb; do
+        [ -f "$file" ] && [ "$file" != "${SKIP_PACKAGE:-}" ] || continue
+        version=${file#pool/main/loinc_}
+        echo "Package: ${INDEX_NAME:-loinc}"
+        echo "Version: ${INDEX_VERSION:-${version%_*}}"
+        echo "Architecture: ${INDEX_ARCH:-$2}"
+        echo "Filename: $file"
+        echo
+    done
+    if [ "${DUPLICATE_INDEX:-}" = "$2" ]; then
+        DUPLICATE_INDEX= "$0" "$@"
+    fi
+    if [ "${FAIL_INDEX:-}" = "$2" ]; then echo "index failed" >&2; exit 1; fi
 else
     echo "Origin: loinc-rust"
     echo "Suite: stable"
@@ -589,7 +765,60 @@ EOF
         fi
         APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs1" "$apt_dir/repo" >/dev/null
         printf 'deb2\n' > "$apt_dir/debs2/loinc_0.7.0-1_amd64.deb"
+        printf 'preserve me\n' > "$apt_dir/repo/README.md"
+        # An identical re-run is safe. Every failed update must leave the
+        # entire old repository, including both signatures, byte identical.
+        export APT_SIGNING_KEY=test@example.invalid
+        update="$REPO_ROOT/bin/make-apt-repo"
+        "$update" "$apt_dir/debs1" "$apt_dir/repo"
+        cp -R "$apt_dir/repo" "$apt_dir/before"
+        reject_update() {
+            if "$update" "$1" "$apt_dir/repo" >"$apt_dir/log" 2>&1; then fail "accepted $2"; fi
+            diff -qr "$apt_dir/before" "$apt_dir/repo" || fail "$2 changed existing apt files"
+        }
+        (
+            printf 'replacement\n' > "$apt_dir/debs1/loinc_0.6.0-1_amd64.deb"
+            reject_update "$apt_dir/debs1" "changed package"
+            assert_contains "$(cat "$apt_dir/log")" "refusing to replace" "published bytes"
+        )
+        (
+            export FAIL_INDEX=arm64
+            reject_update "$apt_dir/debs2" "index failure"
+            assert_contains "$(cat "$apt_dir/log")" "index failed" "failed during second index"
+        )
+        (
+            export SKIP_PACKAGE=pool/main/loinc_0.6.0-1_amd64.deb
+            reject_update "$apt_dir/debs2" "incomplete index"
+            assert_contains "$(cat "$apt_dir/log")" "missing $SKIP_PACKAGE" "prior version omitted"
+        )
+        for mismatch in INDEX_NAME=other INDEX_VERSION=9.9.9-1 INDEX_ARCH=arm64 DUPLICATE_INDEX=amd64; do
+            (
+                export "$mismatch"
+                reject_update "$apt_dir/debs2" "$mismatch"
+                assert_contains "$(cat "$apt_dir/log")" "unexpected package entry" "control field mismatch"
+            )
+        done
+        (
+            export APT_SIGNING_KEY=missing@example.invalid
+            reject_update "$apt_dir/debs2" "signing failure"
+        )
+        # Interrupt the last move after publishing the pool and Packages.
+        cat > "$apt_bin/mv" <<'EOF'
+#!/bin/sh
+if [ "$2" = dists/stable/InRelease ]; then echo "final rename failed" >&2; exit 1; fi
+exec /bin/mv "$@"
+EOF
+        chmod +x "$apt_bin/mv"
+        reject_update "$apt_dir/debs2" "final rename failure"
+        assert_contains "$(cat "$apt_dir/log")" "final rename failed" "failed at last rename"
+        rm "$apt_bin/mv"
+        mkdir "$apt_dir/repo/.loinc-apt-update"
+        if "$update" "$apt_dir/debs2" "$apt_dir/repo" >"$apt_dir/log" 2>&1; then fail "concurrent update"; fi
+        rmdir "$apt_dir/repo/.loinc-apt-update" || fail "removed another update's files"
+        diff -qr "$apt_dir/before" "$apt_dir/repo" || fail "concurrent update changed repository"
         APT_SIGNING_KEY=test@example.invalid "$REPO_ROOT/bin/make-apt-repo" "$apt_dir/debs2" "$apt_dir/repo" >/dev/null
+        assert_eq "preserve me" "$(cat "$apt_dir/repo/README.md")" "unrelated apt files"
+        assert_eq deb1 "$(cat "$apt_dir/repo/pool/main/loinc_0.6.0-1_amd64.deb")" "original package bytes"
         [ -f "$apt_dir/repo/pool/main/loinc_0.6.0-1_amd64.deb" ] || fail "prior .deb removed from pool"
         [ -f "$apt_dir/repo/pool/main/loinc_0.7.0-1_amd64.deb" ] || fail "new .deb missing from pool"
         for f in dists/stable/InRelease dists/stable/Release.gpg loinc-archive-keyring.gpg .nojekyll; do
@@ -607,43 +836,213 @@ EOF
     pass "bin/make-apt-repo keeps earlier versions and signs with public keyring only"
 fi
 
+# Exercise both exit paths without rebuilding packages (spec/apt rule 6).
+(
+    mkdir -p "$TMP_BASE/deb/bin" "$TMP_BASE/deb/target/debian"
+    cd "$TMP_BASE/deb"
+    cp "$REPO_ROOT/Cargo.toml" .
+    echo keep > target/debian/keep.deb
+    cat > bin/make-deb <<'EOF'
+#!/bin/sh
+set -eu
+echo built > "$1/test.deb"
+EOF
+    cat > bin/podman <<'EOF'
+#!/bin/sh
+set -eu
+for arg do
+    case "$arg" in
+        DEBS=/src/target/test-deb.*)
+            test -f "${arg#DEBS=/src/}/test.deb"
+            exit "$RESULT" ;;
+    esac
+done
+exit 2
+EOF
+    chmod +x bin/make-deb bin/podman
+    export CONTAINER_ENGINE="$PWD/bin/podman"
+    for result in 0 1; do
+        rc=0
+        RESULT=$result "$REPO_ROOT/bin/test-deb" >/dev/null || rc=$?
+        assert_eq "$result" "$rc" "Debian test exit status"
+        assert_eq keep "$(cat target/debian/keep.deb)" "existing Debian package"
+        set -- target/*
+        assert_eq target/debian "$*" "temporary package directory cleanup"
+    done
+)
+pass "bin/test-deb leaves existing packages untouched on success and failure"
+
+# Cross-compiled binaries must pass inspection too (spec/cargo-dist rule 2).
+(
+    mkdir "$TMP_BASE/binaries"
+    cd "$TMP_BASE/binaries"
+    check="$REPO_ROOT/bin/check-release-binary"
+    export LLVM_READOBJ="$PWD/llvm-readobj"
+    cat > llvm-readobj <<'EOF'
+#!/bin/sh
+set -eu
+[ "$1 $2 $3 $4" = "--file-header --program-headers --needed-libs --coff-imports" ]
+cat "$5"
+exit "${INSPECT_STATUS:-0}"
+EOF
+    chmod +x llvm-readobj
+    reject_binary() {
+        if "$check" "$1" "$2" >output 2>&1; then fail "accepted $1 from $2"; fi
+        assert_contains "$(cat output)" "$3" "binary inspection diagnostic"
+    }
+    printf 'Format: Mach-O arm64\nArch: aarch64\nAddressSize: 64bit\n  FileType: Executable (0x2)\n' > mac
+    "$check" aarch64-apple-darwin mac >/dev/null
+    reject_binary x86_64-apple-darwin mac 'unexpected CPU'
+    reject_binary aarch64-unknown-linux-musl mac 'Linux ELF'
+    reject_binary aarch64-pc-windows-msvc mac 'Windows console'
+    cat > elf <<'EOF'
+Format: elf64-x86-64
+Arch: x86_64
+AddressSize: 64bit
+  Type: SharedObject (0x3)
+  Entry: 0x40EF0
+    Type: PT_LOAD (0x1)
+NeededLibraries [
+]
+EOF
+    "$check" x86_64-unknown-linux-musl elf >/dev/null
+    reject_binary x86_64-apple-darwin elf 'Mach-O'
+    sed '$d' elf > truncated
+    reject_binary x86_64-unknown-linux-musl truncated 'Linux ELF'
+    sed '/PT_LOAD/p; s/PT_LOAD/PT_INTERP/' elf > interpreter
+    reject_binary x86_64-unknown-linux-musl interpreter 'static musl'
+    { cat truncated; printf '  libc.so.6\n]\n'; } > linked
+    reject_binary x86_64-unknown-linux-musl linked 'static musl'
+    printf '%s\r\n' 'Format: COFF-ARM64' 'Arch: aarch64' 'AddressSize: 64bit' \
+        '    IMAGE_FILE_EXECUTABLE_IMAGE (0x2)' '  Subsystem: IMAGE_SUBSYSTEM_WINDOWS_CUI (0x3)' \
+        'NeededLibraries [' '  KERNEL32.dll' ']' '  Name: KERNEL32.dll' > win
+    "$check" aarch64-pc-windows-msvc win >/dev/null
+    reject_binary x86_64-pc-windows-msvc win 'unexpected CPU'
+    for dll in VCRUNTIME140_1.dll MSVCP140.dll ucrtbase.dll api-ms-win-crt-runtime-l1-1-0.dll; do
+        sed "s/KERNEL32.dll/$dll/" win > linked
+        reject_binary aarch64-pc-windows-msvc linked 'dynamic runtime import'
+    done
+    # A delay import can appear outside the ordinary dependency list.
+    printf '  Name: vcruntime140.dll\r\n' >> win
+    reject_binary aarch64-pc-windows-msvc win 'dynamic runtime import'
+    (export INSPECT_STATUS=1; reject_binary x86_64-unknown-linux-musl elf 'cannot inspect')
+)
+pass "bin/check-release-binary checks platform and static runtime linkage"
+
 # bin/make-dist packages verified release archives into cargo-dist assets (spec/cargo-dist rules 3-4)
 (
     dist_dir="$TMP_BASE/make-dist"
     rel_dir="$dist_dir/release"
     out_dir="$dist_dir/out"
     mkdir -p "$rel_dir" "$dist_dir/bin" "$dist_dir/unix" "$dist_dir/win"
-    printf 'fake unix loinc\n' > "$dist_dir/unix/loinc"
     printf 'mit\n' > "$dist_dir/unix/LICENSE-MIT"
     printf 'apache\n' > "$dist_dir/unix/LICENSE-APACHE"
-    printf 'fake win loinc\n' > "$dist_dir/win/loinc.exe"
     printf 'mit\n' > "$dist_dir/win/LICENSE-MIT"
     printf 'apache\n' > "$dist_dir/win/LICENSE-APACHE"
     for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+        printf 'fake unix loinc %s\n' "$target" > "$dist_dir/unix/loinc"
         tar -czf "$rel_dir/loinc-9.8.7-$target.tar.gz" -C "$dist_dir/unix" loinc LICENSE-MIT LICENSE-APACHE
     done
     for target in aarch64-pc-windows-msvc x86_64-pc-windows-msvc; do
+        printf 'fake win loinc %s\n' "$target" > "$dist_dir/win/loinc.exe"
         (cd "$dist_dir/win" && zip -q "$rel_dir/loinc-9.8.7-$target.zip" loinc.exe LICENSE-MIT LICENSE-APACHE)
     done
     (cd "$rel_dir" && shasum -a 256 -- *.tar.gz *.zip > SHA256SUMS)
+    export FIXTURE_SUMS="$rel_dir/SHA256SUMS"
     cat > "$dist_dir/bin/dist" <<'EOF'
 #!/bin/sh
+set -eu
 if [ "${1:-}" = "build" ]; then
-    mkdir -p "$CARGO_TARGET_DIR/distrib"
-    printf '#!/bin/sh\necho installer\n' > "$CARGO_TARGET_DIR/distrib/loinc-cli-installer.sh"
-    printf '# ps1 installer\n' > "$CARGO_TARGET_DIR/distrib/loinc-cli-installer.ps1"
+    cat target/distrib/archives-dist-manifest.json
+    # Minimal dist 0.33.1 templates. The caller supplies the downloaded file.
+    {
+        cat <<'SH'
+#!/bin/sh
+# https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7
+err() { echo "$1" >&2; exit 1; }
+check_cmd() { command -v "$1" >/dev/null; }
+downloader() { :; }
+verify_checksum() {
+    return 0
+}
+case "${_artifact_name:-}" in
+SH
+        jq -r '.artifacts | to_entries[] | select(.value.checksums.sha256 != null) |
+            "    \"\(.key)\")\n        _checksum_style=\"sha256\"\n        _checksum_value=\"\(.value.checksums.sha256)\"\n        ;;"' \
+            target/distrib/archives-dist-manifest.json
+        cat <<'SH'
+esac
+_file=$1
+_checksum_style=sha256
+_checksum_value=$2
+if ! downloader "$_url" "$_file"; then exit 1; fi
+if [ -n "${_checksum_style:-}" ]; then
+    verify_checksum "$_file" "$_checksum_style" "$_checksum_value"
+fi
+case "$_zip_ext" in *) echo unpacked ;; esac
+SH
+    } > target/distrib/loinc-cli-installer.sh
+    if [ -z "${SKIP_POWERSHELL:-}" ]; then
+        cat > target/distrib/loinc-cli-installer.ps1 <<'PS'
+param($artifact_name, $dir_path)
+# https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7
+function Invoke-DownloadFile {}
+function Expand-Archive { 'unpacked' }
+  Invoke-DownloadFile -client $wc -url $url -path $dir_path
+      Expand-Archive -Path $dir_path -DestinationPath "$tmp";
+PS
+    fi
+    case "${CHANGED_TEMPLATE:-}" in
+        sh) echo 'verify_checksum() {' >> target/distrib/loinc-cli-installer.sh ;;
+        ps1) echo '# new template' > target/distrib/loinc-cli-installer.ps1 ;;
+    esac
 elif [ "${1:-}" = "manifest" ]; then
-    printf '{"dist_version":"0.33.1"}\n'
+    # There is no Git history to archive in the isolated dist workspace.
+    grep -Eq '^source-tarball[[:space:]]*=[[:space:]]*false$' dist-workspace.toml
+    awk '{print $2}' "$FIXTURE_SUMS" | sed 's/loinc-9.8.7-/loinc-cli-/;s/tar.gz$/tar.xz/' |
+        jq -Rn '
+            reduce inputs as $name ({artifacts: {}};
+                .artifacts[$name] = {
+                    target_triples: [($name | split("-")[2:] | join("-") | split(".")[0])],
+                    checksum: ($name + ".sha256")
+                } |
+                .artifacts[$name + ".sha256"] = {}) |
+            .artifacts += {"loinc-cli-installer.sh": {}, "loinc-cli-installer.ps1": {}, "sha256.sum": {}} |
+            .artifacts |= with_entries(.value.name = .key) |
+            .announcement_tag = "v9.8.7" |
+            .releases = [{app_name: "loinc-cli", app_version: "9.8.7", artifacts: (.artifacts | keys)}]'
 fi
 EOF
     chmod +x "$dist_dir/bin/dist"
+    export CARGO_DIST_BIN="$dist_dir/bin/dist"
+    make_dist="$REPO_ROOT/bin/make-dist"
     for bad in v9.8.7 9.8 ../9.8.7 9.8.7.1; do
-        if CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" "$bad" "$rel_dir" "$out_dir" >/dev/null 2>&1; then
+        if "$make_dist" "$bad" "$rel_dir" "$out_dir" >/dev/null 2>&1; then
             fail "bin/make-dist accepted invalid version '$bad'"
         fi
     done
-    CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
-    assert_eq 16 "$(ls -1 "$out_dir" | wc -l | tr -d ' ')" "cargo-dist artifact count"
+    mv "$rel_dir/SHA256SUMS" "$dist_dir/sums"
+    if "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null 2>&1; then
+        fail "bin/make-dist accepted unchecked archives"
+    fi
+    mv "$dist_dir/sums" "$rel_dir/SHA256SUMS"
+    cp "$rel_dir/SHA256SUMS" "$dist_dir/sums"
+    cat "$dist_dir/sums" >> "$rel_dir/SHA256SUMS"
+    if "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >"$dist_dir/error" 2>&1; then
+        fail "cargo-dist accepted duplicate checksums"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "expected one valid SHA-256" "cargo-dist duplicate digest"
+    mv "$dist_dir/sums" "$rel_dir/SHA256SUMS"
+    "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
+    . "$SCRIPT_DIR/test-ci-release-assets.sh"
+    set -- "$out_dir"/*
+    assert_eq 16 "$#" "cargo-dist artifact count"
+    (cd "$out_dir" && shasum -a 256 -c sha256.sum ./*.sha256 >/dev/null)
+    for digest in "$out_dir"/*.sha256; do
+        read -r hash name < "$digest"
+        recorded=$(jq -er --arg file "$name" '.artifacts[$file].checksums.sha256' "$out_dir/dist-manifest.json")
+        assert_eq "$hash" "$recorded" "cargo-dist manifest digest for $name"
+    done
     for f in dist-manifest.json loinc-cli-installer.sh loinc-cli-installer.ps1 sha256.sum; do
         [ -s "$out_dir/$f" ] || fail "missing $f in cargo-dist output"
     done
@@ -655,12 +1054,113 @@ EOF
         assert_contains "$(unzip -Z1 "$out_dir/loinc-cli-$target.zip")" "loinc.exe" "windows archive layout"
         [ -s "$out_dir/loinc-cli-$target.zip.sha256" ] || fail "missing .sha256 for $target"
     done
+    # Rule 3. Check what runs between download and extraction.
+    installer="$out_dir/loinc-cli-installer.sh"
+    archive="$out_dir/loinc-cli-aarch64-apple-darwin.tar.xz"
+    read -r expected_hash _ < "$archive.sha256"
+    tools="$dist_dir/hash-tools"
+    mkdir "$tools"
+    reject_download() {
+        if "$@" > "$dist_dir/error" 2>&1; then fail "installer accepted unchecked download"; fi
+        assert_not_contains "$(cat "$dist_dir/error")" unpacked "extraction before verification"
+    }
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive" "$expected_hash"
+    assert_contains "$(cat "$dist_dir/error")" "requires sha256sum or shasum" "missing verification tools"
+    ln -s "$(command -v shasum)" "$tools/shasum"
+    assert_eq unpacked "$(PATH="$tools" /bin/sh "$installer" "$archive" "$expected_hash")" "shasum fallback"
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive" ""
+    assert_contains "$(cat "$dist_dir/error")" "missing SHA-256" "missing shell digest"
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive.sha256" "$expected_hash"
+    assert_contains "$(cat "$dist_dir/error")" "checksum mismatch" "shasum rejected different bytes"
+    printf '#!/bin/sh\necho "%s  archive"\nexit 1\n' "$expected_hash" > "$tools/sha256sum"
+    chmod +x "$tools/sha256sum"
+    reject_download env PATH="$tools" /bin/sh "$installer" "$archive" "$expected_hash"
+    assert_contains "$(cat "$dist_dir/error")" "sha256sum failed" "failed hash command"
+
+    installer="$out_dir/loinc-cli-installer.ps1"
+    if command -v pwsh >/dev/null 2>&1; then
+        reject_download pwsh -NoProfile -NonInteractive -File "$installer" unknown.zip "$archive"
+        assert_contains "$(cat "$dist_dir/error")" "missing SHA-256" "missing PowerShell digest"
+    fi
+    for archive in "$out_dir"/*.zip; do
+        read -r expected_hash name < "$archive.sha256"
+        assert_contains "$(cat "$installer")" "\"$name\" = \"$expected_hash\"" "PowerShell digest"
+        if command -v pwsh >/dev/null 2>&1; then
+            assert_eq unpacked "$(pwsh -NoProfile -NonInteractive -File "$installer" "$name" "$archive")" "PowerShell check"
+            reject_download pwsh -NoProfile -NonInteractive -File "$installer" "$name" "$archive.sha256"
+            assert_contains "$(cat "$dist_dir/error")" "checksum mismatch" "PowerShell rejected different bytes"
+        fi
+    done
+    for template in sh ps1; do
+        if CHANGED_TEMPLATE=$template "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
+            fail "bin/make-dist accepted changed $template template"
+        fi
+        assert_contains "$(cat "$dist_dir/error")" "unexpected cargo-dist" "changed installer template"
+        [ ! -e "$dist_dir/bad" ] || fail "emitted unchecked installer"
+    done
+    if SKIP_POWERSHELL=1 "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
+        fail "bin/make-dist reused a stale PowerShell installer"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "did not generate loinc-cli-installer.ps1" "missing installer"
+    REAL_TAR=$(command -v tar)
+    export REAL_TAR
+    cat > "$dist_dir/bin/tar" <<'EOF'
+#!/bin/sh
+case " $* " in
+    *" -c"*) echo "tar creation failed" >&2; exit 1 ;;
+esac
+exec "$REAL_TAR" "$@"
+EOF
+    chmod +x "$dist_dir/bin/tar"
+    if PATH="$dist_dir/bin:$PATH" "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" 2>"$dist_dir/error"; then
+        fail "bin/make-dist ignored a failed archiver"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "tar creation failed" "archiver failure"
+    [ ! -e "$dist_dir/bad" ] || fail "partial cargo-dist output"
     printf 'corrupted archive\n' > "$rel_dir/loinc-9.8.7-aarch64-apple-darwin.tar.gz"
-    if CARGO_DIST_BIN="$dist_dir/bin/dist" "$REPO_ROOT/bin/make-dist" 9.8.7 "$rel_dir" "$dist_dir/bad" >/dev/null 2>&1; then
+    if "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" >/dev/null 2>&1; then
         fail "bin/make-dist accepted mismatched SHA256SUMS"
     fi
 )
 pass "bin/make-dist packages verified release archives for cargo-dist"
+
+# spec/cargo-dist rule 5. Verify installer downloads before execution.
+(
+    export FIXTURE_RELEASE="$TMP_BASE/published"
+    dest="$TMP_BASE/runner temp"
+    mkdir -p "$FIXTURE_RELEASE/bin" "$dest"
+    cat > "$FIXTURE_RELEASE/bin/curl" <<'EOF'
+#!/bin/sh
+set -eu
+while [ "$1" != -o ]; do shift; done
+[ "$3" = "https://github.com/loinc-rust/loinc-rust/releases/download/v9.8.7/${2##*/}" ]
+cp "$FIXTURE_RELEASE/${2##*/}" "$2"
+EOF
+    chmod +x "$FIXTURE_RELEASE/bin/curl"
+    export PATH="$FIXTURE_RELEASE/bin:$PATH"
+    fetch="$REPO_ROOT/bin/fetch-dist-installer"
+    for name in loinc-cli-installer.sh loinc-cli-installer.ps1; do
+        printf 'test %s\n' "$name" > "$FIXTURE_RELEASE/$name"
+        (cd "$FIXTURE_RELEASE" && shasum -a 256 "$name") > "$FIXTURE_RELEASE/entry"
+        cp "$FIXTURE_RELEASE/entry" "$FIXTURE_RELEASE/sha256.sum"
+        "$fetch" 9.8.7 "$name" "$dest"
+        cmp "$FIXTURE_RELEASE/$name" "$dest/$name"
+        for change in duplicate suffix invalid mismatch; do
+            case "$change" in
+                duplicate) cat "$FIXTURE_RELEASE/entry" "$FIXTURE_RELEASE/entry" ;;
+                suffix) sed "s/$name/other-$name/" "$FIXTURE_RELEASE/entry" ;;
+                invalid) echo "bad  $name" ;;
+                mismatch) printf '%064d  %s\n' 0 "$name" ;;
+            esac > "$FIXTURE_RELEASE/sha256.sum"
+            printf 'previous\n' > "$dest/$name"
+            if "$fetch" 9.8.7 "$name" "$dest" > "$dest/log" 2>&1; then
+                fail "accepted $change checksum for $name"
+            fi
+            assert_eq previous "$(cat "$dest/$name")" "failed download replaced $name"
+        done
+    done
+)
+pass "bin/fetch-dist-installer verifies one exact entry per installer"
 
 . "$SCRIPT_DIR/test-ci-container.sh"
 

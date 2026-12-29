@@ -4,9 +4,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 repo=${1:?expected REGISTRY/REPOSITORY}
-case "${repo%%/*}" in
-    docker.io|*.docker.io|gcr.io|*.gcr.io|pkg.dev|*.pkg.dev) exit 2 ;; # supply-chain-blocklist
-esac
+. ./bin/container-image.sh
+check_container_repository "$repo"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/loinc-rescan.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
@@ -19,7 +18,10 @@ while read -r version; do
     git show "refs/tags/v$version:Cargo.lock" > "$tmp/Cargo.lock"
     git show "refs/tags/v$version:Cargo.toml" > "$tmp/Cargo.toml"
     skopeo inspect --raw "docker://$repo:$version" > "$tmp/index"
-    jq -er '.manifests[].digest | if test("^sha256:[0-9a-f]{64}$") then . else error("bad digest") end' "$tmp/index" > "$tmp/digests"
+    container_platform_digests "$tmp/index" > "$tmp/digests" || {
+        echo "error: $repo:$version requires distinct linux/amd64 and linux/arm64 manifest digests" >&2
+        exit 1
+    }
     mkdir "$tmp/$version"
     while read -r digest; do
         echo "Rescanning $repo:$version at $digest"

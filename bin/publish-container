@@ -10,6 +10,7 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/container-image.sh"
 
 pub_key=""
 registry=""
@@ -56,13 +57,11 @@ done
     exit 2
 }
 
-reg_host=${registry%%/*}
-case "$reg_host" in
-    docker.io|index.docker.io|registry-1.docker.io|gcr.io|*.gcr.io|pkg.dev|*.pkg.dev) # supply-chain-blocklist
-        echo "error: refusing forbidden Docker or Google registry host '$reg_host' (spec/containerization-with-podman rule 1)" >&2
-        exit 1
-        ;;
-esac
+check_container_repository "$registry"
+skopeo --version >/dev/null 2>&1 || {
+    echo "error: skopeo is required to verify the published manifest" >&2
+    exit 1
+}
 
 # Check the key against the original bundle's location before copying.
 "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
@@ -70,7 +69,12 @@ esac
 # A concurrent rebuild must not change what we load after the scan. Verify
 # the copy too, since the source may have changed during the copy itself.
 snapshot=$(mktemp -d "${TMPDIR:-/tmp}/loinc-publish.XXXXXX")
-trap 'rm -rf "$snapshot"' EXIT
+local_list=""
+cleanup() {
+    if [ -n "$local_list" ]; then "$engine" manifest rm "$local_list" >/dev/null || true; fi
+    rm -rf "$snapshot"
+}
+trap cleanup EXIT
 trap 'exit 1' INT TERM
 cp "$bundle_dir"/SHA256SUMS "$bundle_dir"/SHA256SUMS.sig \
     "$bundle_dir"/*.provenance.intoto.json "$bundle_dir"/*.provenance.intoto.json.sig \
@@ -79,6 +83,11 @@ bundle_dir=$(CDPATH='' cd -- "$snapshot" && pwd -P)
 "$SCRIPT_DIR/verify-container" --public-key "$pub_key" "$bundle_dir"
 
 set -- "$bundle_dir"/*.oci.tar
+# Verification binds each filename to the signed version and image platform.
+if [ "$#" -ne 2 ]; then
+    echo "error: publication requires both linux/amd64 and linux/arm64 archives" >&2
+    exit 1
+fi
 "$SCRIPT_DIR/scan-container" "$@"
 
 engine=${CONTAINER_ENGINE:-$(command -v podman || true)}
@@ -88,19 +97,43 @@ case "$(basename "$engine")" in
     *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
 esac
 
+[ "$("$engine" info --format '{{.Host.Security.Rootless}}')" = true ] || {
+    echo "error: rootless Podman is required" >&2
+    exit 1
+}
 version=$(jq -r '.predicate.buildDefinition.externalParameters.version' "$bundle_dir"/*.provenance.intoto.json)
 [ -n "$version" ] && [ "$version" != "null" ] || { echo "error: no version in provenance" >&2; exit 1; }
 
-list_ref="${registry}:${version}"
-"$engine" manifest exists "$list_ref" >/dev/null 2>&1 && "$engine" manifest rm "$list_ref" >/dev/null 2>&1 || true
-"$engine" manifest create "$list_ref" >/dev/null
+# Never replace a local manifest owned by another build. Only register
+# the temporary list for cleanup after Podman creates it successfully.
+candidate="localhost/loinc-rust/publish:${snapshot##*/}"
+"$engine" manifest create "$candidate" >/dev/null
+local_list=$candidate
 
 for archive in "$@"; do
-    load_output=$("$engine" load -i "$archive")
-    loaded=$(printf '%s\n' "$load_output" | sed -n 's/^Loaded image: //p' | head -n 1)
-    [ -n "$loaded" ] || { echo "error: failed to read loaded image reference from $archive" >&2; exit 1; }
-    "$engine" manifest add "$list_ref" "$loaded" >/dev/null
+    id=$(load_verified_image "$engine" "$archive" "$snapshot/${archive##*/}.layout")
+    "$engine" manifest add "$local_list" "$id" >/dev/null
 done
 
-"$engine" manifest push --all --tls-verify="$tls_verify" "$list_ref" "docker://${list_ref}"
+# The configuration ID confirms which image was loaded. Also compare the
+# actual manifest descriptors with the signed ones before pushing the list.
+signed=$(jq -er '.subject | sort_by(.annotations.architecture) | .[].annotations.imageDigest' \
+    "$bundle_dir"/*.provenance.intoto.json)
+"$engine" manifest inspect "$local_list" > "$snapshot/index.json"
+if ! assembled=$(container_platform_digests "$snapshot/index.json") || [ "$assembled" != "$signed" ]; then
+    echo "error: assembled manifest differs from signed platforms or digests" >&2
+    exit 1
+fi
+
+list_ref="${registry}:${version}"
+"$engine" manifest push --all --tls-verify="$tls_verify" "$local_list" "docker://${list_ref}"
+# Ask the registry directly. Podman may also have a local list with this tag.
+if ! skopeo inspect --raw --tls-verify="$tls_verify" "docker://$list_ref" > "$snapshot/registry.json"; then
+    echo "error: pushed $list_ref but could not read the registry manifest back" >&2
+    exit 1
+fi
+if ! published=$(container_platform_digests "$snapshot/registry.json") || [ "$published" != "$signed" ]; then
+    echo "error: pushed $list_ref but the registry manifest differs from signed platforms or digests" >&2
+    exit 1
+fi
 echo "PASS: published verified multi-arch manifest $list_ref"

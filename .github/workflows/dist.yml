@@ -26,18 +26,12 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify, install, test, and remove
         run: |
-          base="https://github.com/loinc-rust/loinc-rust/releases/download/v$VERSION"
-          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/sha256.sum" "$base/sha256.sum"
-          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/loinc-cli-installer.sh" "$base/loinc-cli-installer.sh"
-          expected=$(awk '$2 == "loinc-cli-installer.sh" { print $1 }' "$RUNNER_TEMP/sha256.sum")
-          test "${#expected}" -eq 64
-          if command -v sha256sum >/dev/null 2>&1; then
-            echo "$expected  $RUNNER_TEMP/loinc-cli-installer.sh" | sha256sum -c -
-          else
-            echo "$expected  $RUNNER_TEMP/loinc-cli-installer.sh" | shasum -a 256 -c -
-          fi
+          bin/fetch-dist-installer "$VERSION" loinc-cli-installer.sh "$RUNNER_TEMP"
           CARGO_HOME="$RUNNER_TEMP/cargo" LOINC_CLI_NO_MODIFY_PATH=1 sh "$RUNNER_TEMP/loinc-cli-installer.sh"
           test "$("$RUNNER_TEMP/cargo/bin/loinc" --version)" = "loinc $VERSION"
           test "$("$RUNNER_TEMP/cargo/bin/loinc" check-digit 8480)" = 8480-6
@@ -54,24 +48,22 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - name: Verify, install, test, and remove
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the PowerShell installer
+        shell: bash
+        run: bin/fetch-dist-installer "$VERSION" loinc-cli-installer.ps1 "$RUNNER_TEMP"
+      - name: Install, test, and remove
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $base = "https://github.com/loinc-rust/loinc-rust/releases/download/v$env:VERSION"
-          $sums = Join-Path $env:RUNNER_TEMP 'sha256.sum'
           $script = Join-Path $env:RUNNER_TEMP 'loinc-cli-installer.ps1'
-          Invoke-WebRequest -Uri "$base/sha256.sum" -OutFile $sums
-          Invoke-WebRequest -Uri "$base/loinc-cli-installer.ps1" -OutFile $script
-          $line = Get-Content $sums | Where-Object { $_ -match 'loinc-cli-installer\.ps1$' } | Select-Object -First 1
-          if (-not $line) { throw 'missing checksum for loinc-cli-installer.ps1' }
-          $expected = ($line -split '\s+')[0]
-          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $script).Hash.ToLowerInvariant()
-          if ($actual -ne $expected.ToLowerInvariant()) { throw "checksum mismatch: expected $expected, got $actual" }
           $env:CARGO_HOME = Join-Path $env:RUNNER_TEMP 'cargo'
           $env:LOINC_CLI_NO_MODIFY_PATH = '1'
           & $script
           $bin = Join-Path $env:CARGO_HOME 'bin\loinc.exe'
+          ./.github/scripts/check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH
           if ((& $bin --version) -ne "loinc $env:VERSION") { throw 'wrong version installed' }
           if ((& $bin check-digit 8480) -ne '8480-6') { throw 'check-digit failed' }
           Remove-Item -Recurse -Force $env:CARGO_HOME

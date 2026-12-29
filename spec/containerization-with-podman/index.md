@@ -97,6 +97,49 @@ available locally and in continuous integration (CI).
 7. `bin/verify-container` requires a separately trusted Ed25519 `--public-key` outside the bundle directory, verifies Ed25519 signatures on `SHA256SUMS` and provenance, checks provenance subjects and pinned inputs, and verifies the internal OCI archive Merkle tree (`index.json` -> manifest blob -> config and layer blobs) before `podman load` or `bin/publish-container`. `bin/publish-container` verifies the bundle, then requires a passing rule 6 scan of the lockfile and every verified archive before any image load, manifest operation or push. It uses those same archives when pushing multi-arch OCI manifests to a replaceable non-Docker, non-Google OCI registry (such as `zot`, `ghcr.io/project-zot/zot-minimal@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430`, `v2.1.24`). Compare base, Containerfile, lockfile and SBOM digests against the trusted checkout and bundle. Require all locked components and the independently recorded image ID for offline builds.
 8. `bin/test-container` (`make test-container`) runs the build and local runtime checks. Local results go to `target/container/independence-report.txt`. The separate-host check runs in `.github/workflows/container.yml` on `amd64` and `arm64`. Weekly runs also check pins with `bin/update-container-pins --check`. Hosted tests transfer signed archives to a separate runner, pass the verification key separately, disable pulls and assert the loaded image ID. After the first registry publication, set the repository variable `LOINC_OCI_REPOSITORY` to the same `REGISTRY/REPO` used for publishing. The scheduled job runs `bin/rescan-container` with Skopeo to scan each versioned manifest by digest against its tagged lockfile and current policy. An unconfigured repository reports a skip. Local smoke tests check exact output, early pipe closure and a live process stopping on SIGTERM within five seconds. Measure the full process lifetime from Podman’s start and finish timestamps, excluding client and cleanup delays.
 
+### Platform checks for rule 7
+
+Each archive contains one Linux image. Its configuration, signed architecture
+and versioned filename must agree. A single architecture is sufficient for
+local verification and transfer tests. Before scanning or changing the
+registry, publication requires both `linux/amd64` and `linux/arm64` so a
+single-platform build cannot replace the multi-platform release.
+
+Match the signed subjects one for one with the supplied archives. Check
+the application name and version in the SBOM and the pinned Rust channel
+in the builder identity. After loading an archive, look up its immutable
+image ID from the verified configuration digest. Use that ID for runtime
+checks and manifest assembly. Podman's progress messages and mutable tags
+are not identifiers for this purpose.
+
+Before pushing, inspect the assembled local list. Require exactly the
+signed pairs of Linux platform and manifest digest, in either order.
+Check for Skopeo before writing to the registry. After pushing, use
+`skopeo inspect --raw` on the version tag with the same TLS setting and
+compare the registry's pairs against the signed subjects again. A failed
+read or mismatch must fail publication and explain that the tag was
+already pushed. Leave the remote tag in place for investigation.
+
+### Registry checks for rule 8
+
+Before downloading a release, require a single index with exactly one
+`linux/amd64` and one `linux/arm64` descriptor and two distinct SHA-256
+manifest digests. A missing, extra or duplicate platform makes the check
+fail. Download both images by digest with Skopeo's `--preserve-digests`.
+Use a separate directory for each version and check both archives
+against that release's lockfile.
+
+### Local state and repository names for rules 7 and 8
+
+Use a temporary local manifest list for each publication. Only remove
+lists and runtime test volumes created by the current invocation, including
+on failure. Preserve other builds' lists and volumes in a shared store.
+
+Publication and scheduled checks take a fully qualified `REGISTRY/REPO`
+without a scheme, tag or digest. Require a domain, an IP address,
+`localhost` or a host with an explicit port. Apply the registry exclusions
+to the hostname independently of case and port before any registry access.
+
 ### Dependency inventory and replacement
 
 | Component | Current pinned source | Version | Replacement / offline strategy |
@@ -108,6 +151,7 @@ available locally and in continuous integration (CI).
 | Vulnerability scanner | `trivy` or `ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36` | `v0.77.0` | Install locally from upstream GitHub release; mirror DB from `ghcr.io/aquasecurity/trivy-db:2` or run `--offline-scan` |
 | Optional Rust audit | `cargo-audit` + RustSec advisory DB | host-installed | Pre-fetch advisory DB for offline `--no-fetch` mode |
 | Signing | Local OpenSSL Ed25519 key (`CONTAINER_SIGNING_KEY`) | host OpenSSL | Any Ed25519 key managed outside the repository; no Sigstore/Fulcio/Rekor dependency |
+| Registry readback and downloads | Skopeo | host installation | Install alongside Podman for publication and scheduled checks. Local archive verification works offline without Skopeo. |
 | Primary/replaceable OCI registry | Self-hosted `zot` (`ghcr.io/project-zot/zot-minimal@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430`) | `v2.1.24` | Any OCI Distribution v1.1 registry (Harbor, Quay, GitLab, Codefloe, self-hosted `zot`), or offline `.oci.tar` archives |
 | Apt helper images (`spec/apt`) | `public.ecr.aws/debian/debian@sha256:3910dcf0fed8eee3ac04696372a367e9ec6c8e4195e4bb6311fd7e85a6811496` and `public.ecr.aws/ubuntu/ubuntu@sha256:86e3eba23a12ea0a8ca5bb5bd5031eee819f29989902554c324cfc57bf2b3f5c` | Debian `13-slim`, Ubuntu `24.04` | Flagged: `public.ecr.aws/debian/debian` mirrors upstream Debian container artifacts; rebuild directly from Debian's signed packages with `mmdebstrap --variant=minbase trixie - https://deb.debian.org/debian \| podman import - localhost/debian:trixie-slim` |
 | CI runners | GitHub Actions (`ubuntu-latest`, `ubuntu-24.04-arm`) | pinned actions | All build, scan, verify, and test logic lives in `bin/*` and `Makefile`, runnable on any Linux CI runner with rootless Podman |

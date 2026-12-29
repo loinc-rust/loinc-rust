@@ -1,0 +1,24 @@
+#!/bin/sh
+# Download and verify the installer used for release tests (spec/cargo-dist rule 5).
+set -eu
+[ "$#" -eq 3 ] || { echo "usage: bin/fetch-dist-installer VERSION NAME DIRECTORY" >&2; exit 2; }
+. "$(dirname "$0")/release-archive.sh"
+check_release_version "$1"
+base="https://github.com/loinc-rust/loinc-rust/releases/download/v$1"
+name=$2
+case "$name" in
+    loinc-cli-installer.sh|loinc-cli-installer.ps1) ;;
+    *) echo "error: unknown installer $name" >&2; exit 2 ;;
+esac
+
+# Use relative paths for hash tools in Git Bash on Windows.
+cd "$3"
+tmp=$(mktemp -d ./installer.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/sha256.sum" "$base/sha256.sum"
+expected=$(release_checksum "$name" sha256.sum < "$tmp/sha256.sum")
+curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/$name" "$base/$name"
+actual=$(archive_sha256 "$tmp/$name")
+[ "$actual" = "$expected" ] || { echo "error: checksum mismatch for $name" >&2; exit 1; }
+mv "$tmp/$name" "$name"
