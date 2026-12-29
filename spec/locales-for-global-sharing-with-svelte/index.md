@@ -78,6 +78,14 @@ Nothing in the site assumes slugs match across locales.
 
 ## Locale picker (labels + ordering)
 
+At widths of 320 CSS pixels and above, keep the language, theme, text size
+and sharing menus inside the page horizontally. On a 320 × 568 screen,
+opening a menu at the top of the page must leave the page content in place.
+Scroll the menu to the selected option without moving the page, even when
+translated navigation wraps onto several lines. Check both reading
+directions and every text size. Long headings and cards wrap within the
+page. Tables and code blocks can scroll within their own containers.
+
 - Labels live in `locales.js`'s `LOCALE_LABELS`, one entry per code, in that
   language (e.g. `'fr-001': 'Français (Monde)'`). Falls back to the raw code
   via `localeLabel()` if a code has no label yet.

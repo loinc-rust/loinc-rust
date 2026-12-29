@@ -258,6 +258,10 @@ Local verification passed with 17 script test groups, 197 Rust tests, 26 doctest
 - [x] **T54. Verify both platforms with rootless Podman.** Built and signed amd64 and arm64 images with a disposable key, then rebuilt them offline without the layer cache. The binaries matched byte for byte on each platform. The embedded lockfiles and component inventories matched the build inputs. All four fresh loads passed the restricted runtime checks on the same host, including SIGTERM shutdown within five seconds.
 - [x] **T55. Assemble a local multi-platform manifest.** Both platform digests matched signed provenance. Publication now uses verified image IDs and checks the assembled list before pushing. Tests cover mismatched IDs, digests, platforms, registry names and cleanup on failure. Registry writes were simulated. See [rule 7](../../containerization-with-podman/index.md#platform-checks-for-rule-7).
 
+## Website review (2026-12-29)
+
+- [x] **T56. Keep the translated site usable on narrow screens.** Fixed clipped menus in both reading directions, overflowing cards and page jumps when the language menu opens. The [browser test](../../../loinc-rust.github.io/scripts/pickers.test.ts) checks 52 locales at four text sizes and exercises all four menus in English, Arabic, French and Traditional Chinese.
+
 ## Pending
 
 - [ ] **Container signing key and primary OCI registry.** Provision an independently controlled Ed25519 signing key (`CONTAINER_SIGNING_KEY`, stored outside the repository) and a replaceable non-Docker, non-Google OCI registry (such as self-hosted `zot`) to publish signed multi-arch `loinc` OCI images via `bin/publish-container`. Set `LOINC_OCI_REPOSITORY` after the first upload to enable scheduled rescans.

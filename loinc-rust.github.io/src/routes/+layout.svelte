@@ -28,6 +28,7 @@
 	const c = $derived(content(locale));
 	const home = $derived(data.root ? '/' : localePath(locale));
 	const year = new Date().getFullYear();
+	let headerHeight = $state(0);
 
 	// The prerendered HTML already carries the right lang and dir (src/hooks.server.ts);
 	// this keeps them right after client-side navigation to another locale.
@@ -61,7 +62,7 @@
 <SkipLink href="#content" label={c.ui.skip} />
 
 <Header label={c.ui.header}>
-	<div class="container">
+	<div class="container" bind:clientHeight={headerHeight} style:--header-height="{headerHeight}px">
 		<a class="brand" href={home}>
 			loinc-rust <small>{c.hero.headline}</small>
 		</a>

@@ -62,6 +62,7 @@ To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following 
 - **Deferred to manual scripts / hosted GitHub Actions CI (`.github/workflows/`)**:
   - After the workspace tests populate Cargo's cache, Linux CI runs `bin/test-packages` offline to test every target and doctest in the four crate archives ([spec/12 rule 7](../../12-crates.md)).
   - Clean Linux (`ubuntu-latest`) hosted CI runs for `fmt + clippy + test + doc`, `bin/ci-local --scripts`, line coverage of at least 99% (`bin/test-coverage --fail-under-lines 99`, every feature, pinned toolchain), `MSRV (1.99)`, and `Website (check + build)` on every push to `main` and pull request (`ci.yml`), and the tests on Windows (`windows-latest`).
+  - After the static build, the hosted website job runs `pnpm run test:browser` with Playwright Core and the runner's Chrome. Local gates do not require a browser.
   - The tests on macOS for pull requests, nightly and on demand (`macos.yml`, `gh workflow run macos.yml`). They do not run on every push because GitHub cancels a job that waits 15 minutes for a free macOS runner, which marked `main` as failed with no test run.
   - Release-mode search benchmarks (`make test-benchmarks`).
   - Full LOINC release validation (`cargo run --release --example check_release -- VERSION path/to/Loinc.csv [AccessoryFiles]`).

@@ -93,3 +93,4 @@ jobs:
       - run: pnpm run check:locales
       - run: pnpm run check
       - run: pnpm run build
+      - run: pnpm run test:browser

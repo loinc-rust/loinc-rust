@@ -37,6 +37,12 @@ pnpm run build   # static output in build/
 pnpm run preview
 ```
 
+After a build, `pnpm run test:browser` checks all locale layouts at mobile
+width and exercises the header controls in English, Arabic, French and
+Traditional Chinese. It uses the installed Chrome browser. To use a
+different Chromium executable, set
+`CHROME_BIN` to its path.
+
 ## Deploy
 
 Pushing to `main` in the pages repo runs
