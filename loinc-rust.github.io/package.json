@@ -20,7 +20,7 @@
 		"check:locales": "node --test scripts/catalogue.test.ts scripts/schema.test.ts && node scripts/locales.ts --check"
 	},
 	"devDependencies": {
-		"@lilydesignsystem/svelte-headless": "^0.24.0",
+		"@lilydesignsystem/svelte-headless": "^0.26.0",
 		"@lilydesignsystem/svelte-locale-picker": "^0.5.0",
 		"@lilydesignsystem/svelte-share-picker": "^0.4.0",
 		"@lilydesignsystem/svelte-text-size-picker": "^0.5.0",
@@ -29,7 +29,7 @@
 		"@sveltejs/kit": "^3.7.0",
 		"@sveltejs/ts-content-mapper": "^0.2.2",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
-		"playwright-core": "1.65.2",
+		"playwright-core": "1.66.1",
 		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.2",
 		"typescript": "^7.1.2",

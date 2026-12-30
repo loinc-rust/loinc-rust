@@ -16,7 +16,7 @@ record the implementation and verification details.
 
 ### Remaining backlog
 
-- [ ] Recheck [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (currently open at `0.7.0`). Submit only the three YAML files in `target/winget/manifests/l/loinc-rust/loinc/0.7.1` after `winget.yml` passes, and keep the availability notice until Microsoft accepts the package.
+- [ ] Monitor [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (updated to `0.7.1` after `winget.yml` run `52646678562` passed on x64 and ARM64). Keep the availability notice until Microsoft accepts the package.
 - [ ] The [remaining backlog](spec/lessons/ferrohealth/tasks.md#pending) needs a production OCI signing key (`CONTAINER_SIGNING_KEY`) and primary registry (`LOINC_OCI_REPOSITORY`), plus first-language review of website translations.
 
 ### Completed and verified
@@ -24,7 +24,8 @@ record the implementation and verification details.
 - [x] Merged [PR #30](https://github.com/loinc-rust/loinc-rust/pull/30) with all 11 hosted CI checks passing, tagged `v0.7.1` (`52f9e21`), and synced GitHub, GitLab, and Codefloe.
 - [x] Verified all 22 `v0.7.1` release assets (`bin/check-release-assets 0.7.1`) and SLSA v1 build provenance attestations (`release.yml` run `52604195355`).
 - [x] Published `loinc-core`, `loinc-fake`, `loinc-cli`, and `loinc-rust` `0.7.1` to crates.io in dependency order.
-- [x] Deployed the website (`a837a7f`) and refreshed `../loinc-rust.github.io`, published `loinc 0.7.1-1` (`amd64`, `arm64`) to `loinc-rust/apt` (`62c36b8`), published four Homebrew bottles (`loinc-0.7.1`) and updated `homebrew-tap/Formula/loinc.rb`, and generated `target/winget/manifests/l/loinc-rust/loinc/0.7.1`.
+- [x] Deployed the website (`a837a7f`) and refreshed `../loinc-rust.github.io`, published `loinc 0.7.1-1` (`amd64`, `arm64`) to `loinc-rust/apt` (`62c36b8`), published four Homebrew bottles (`loinc-0.7.1`) and updated `homebrew-tap/Formula/loinc.rb`, generated `target/winget/manifests/l/loinc-rust/loinc/0.7.1`, and verified all four installer workflows (`dist.yml` `52630809025`, `apt.yml` `52630827519`, `homebrew.yml` `52636839728`, `winget.yml` `52646678562`).
+- [x] Updated [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331) to `0.7.1`, applied the Fedora 45 container digest update (`sha256:6c31b01881a9df4df772618565cce0d229b7093a120b4d16d6ad809d29a13553`), and updated website devDependencies (`@lilydesignsystem/svelte-headless` `0.26.0`, `playwright-core` `1.66.1`).
 - [x] Added checks for archive contents, installer downloads, installed Windows architecture, hidden files, embedded installer checksums/versions and all six repackaged executables before attestation.
 - [x] Fixed `dash`-incompatible function-prefix variable exports in `bin/test-ci-local` and `bin/test-ci-container.sh`, added `bin/check-action-pins` to `bin/ci-local --changed`, included `loinc-rust.github.io/.github/` in `bin/ci-changes` and `bin/check-container-pins`, added `has_no_dependencies` to `loinc-core/tests/main.rs` and dev/build-dependency checks across all four crates, and hardened `catalogue.ts` and `schema.ts`.
 - [x] Verified Rust MSRV stays at N-2 (`1.99`) against current stable Rust `1.101.0` (`1.102.0` is beta).
