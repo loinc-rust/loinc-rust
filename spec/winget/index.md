@@ -3,7 +3,7 @@
 `winget install loinc` installs the `loinc` command on Windows
 from the [Windows Package Manager community repository](https://github.com/microsoft/winget-pkgs).
 
-**Pending Microsoft review** (2026-12-27). Version 0.7.0 installs, runs and uninstalls from
+**Pending Microsoft review** (2026-12-30). Version 0.7.1 installs, runs and uninstalls from
 its manifest on x64 and arm64 (rule 4), and the manifest is submitted to
 Microsoft as [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331).
 The install command does not work until they accept it.

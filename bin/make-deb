@@ -9,7 +9,7 @@
 set -eu
 
 out=${1:-target/debian}
-FEDORA_IMAGE="registry.fedoraproject.org/fedora@sha256:e8f557c53f9cf21c1d1ee7a48630a1ab719ce43e3d3685b3c09ece33954eae8e" # Fedora 45
+FEDORA_IMAGE="registry.fedoraproject.org/fedora@sha256:6c31b01881a9df4df772618565cce0d229b7093a120b4d16d6ad809d29a13553" # Fedora 45
 RUSTUP_VERSION="1.29.4"
 RUSTUP_SHA256_X86_64="dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13"
 RUSTUP_SHA256_AARCH64="62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125"
