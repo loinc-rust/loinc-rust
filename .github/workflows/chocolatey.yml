@@ -1,0 +1,114 @@
+name: Chocolatey
+
+# Packs, installs, tests, and optionally publishes a released version as a
+# Chocolatey package (spec/chocolatey rules 4-5).
+#   gh workflow run chocolatey.yml -f version=0.7.1
+#   gh workflow run chocolatey.yml -f version=0.7.1 -f publish=true
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version, such as 0.7.1
+        required: true
+      publish:
+        description: Push the verified .nupkg to the Chocolatey Community Repository
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  install:
+    name: Pack and install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate Chocolatey package sources
+        id: package
+        shell: bash
+        run: |
+          directory=$(bin/make-choco-package "$VERSION")
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+      - name: Ensure Chocolatey CLI is available
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
+            Set-ExecutionPolicy Bypass -Scope Process -Force
+            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+            Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+            $chocoBin = Join-Path $env:ProgramData 'chocolatey\bin'
+            Add-Content -Path $env:GITHUB_PATH -Value $chocoBin
+            $env:PATH = "$chocoBin;$env:PATH"
+          }
+          choco --version
+          if ($LASTEXITCODE -ne 0) { throw 'choco does not run' }
+      - name: Pack, install, run, and uninstall
+        env:
+          PACKAGE_DIR: ${{ steps.package.outputs.directory }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pkgDir = (Resolve-Path $env:PACKAGE_DIR).Path
+          $nuspec = Join-Path $pkgDir 'loinc.nuspec'
+          choco pack $nuspec --outputdirectory $pkgDir
+          $nupkg = Join-Path $pkgDir "loinc.$env:VERSION.nupkg"
+          if (-not (Test-Path $nupkg)) { throw "expected package $nupkg" }
+          choco install loinc --version $env:VERSION --source $pkgDir --yes --no-progress
+          $env:PATH = [Environment]::GetEnvironmentVariable('PATH', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('PATH', 'User') + ';' + $env:PATH
+          $bin = (Get-Command loinc -CommandType Application).Source
+          # Resolve the real binary behind the Chocolatey shim to verify PE architecture.
+          $installedBin = Join-Path $env:ProgramData 'chocolatey\lib\loinc\tools\loinc.exe'
+          if (-not (Test-Path $installedBin)) { throw "expected installed binary at $installedBin" }
+          ./.github/scripts/check-windows-architecture.ps1 -Path $installedBin -Architecture $env:RUNNER_ARCH
+          $digit = loinc check-digit 8480
+          if ($digit -ne '8480-6') { throw "loinc printed '$digit'" }
+          if ("loinc $env:VERSION" -cne (loinc --version)) { throw "wrong version installed: $(loinc --version)" }
+          loinc | Out-Null
+          "installed and ran: $(loinc --version) via $bin -> $installedBin"
+          choco uninstall loinc --yes --no-progress
+          if (Get-Command loinc -ErrorAction SilentlyContinue) { throw 'loinc is still installed' }
+          'uninstalled'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'windows-latest'
+        with:
+          name: chocolatey-package
+          path: ${{ steps.package.outputs.directory }}/loinc.${{ inputs.version }}.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Push to Chocolatey Community Repository
+    needs: install
+    if: inputs.publish == true
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chocolatey-package
+          path: dist
+      - name: Push package
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ([string]::IsNullOrWhiteSpace($env:CHOCOLATEY_API_KEY)) {
+            throw 'CHOCOLATEY_API_KEY secret is not configured; refusing to publish.'
+          }
+          $nupkg = "dist\loinc.$env:VERSION.nupkg"
+          if (-not (Test-Path $nupkg)) { throw "expected $nupkg" }
+          choco push $nupkg --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY

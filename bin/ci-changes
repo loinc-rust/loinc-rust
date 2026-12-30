@@ -143,7 +143,7 @@ $path"
             scripts=true
             ci=true
             ;;
-        spec/*|skills/*|*.md|LICENSE*|NOTICE*|.gitignore|.claude/*)
+        spec/*|skills/*|*.md|LICENSE*|NOTICE*|.gitignore|.claude/*|scoop-bucket/*)
             docs=true
             ;;
         loinc-rust/*|loinc-core/*|loinc-fake/*|loinc-cli/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|clippy.toml|.config/nextest.toml|.cargo/*|*.rs|*.toml)

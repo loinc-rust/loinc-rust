@@ -42,7 +42,14 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/r
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"
 
 # or with winget (Windows): not yet available
-winget install loinc`;
+winget install loinc
+
+# or with Chocolatey (Windows): not yet available
+choco install loinc
+
+# or with Scoop (Windows)
+scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket
+scoop install loinc-rust/loinc`;
 
 /** Shell commands, so not translated. */
 export const CLI_EXAMPLE = `# No data needed

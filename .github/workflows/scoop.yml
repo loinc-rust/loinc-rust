@@ -1,0 +1,74 @@
+name: Scoop
+
+# Installs a released version from its Scoop manifest, runs loinc, and
+# uninstalls it on Windows x64 and arm64 (spec/scoop rule 4).
+#   gh workflow run scoop.yml -f version=0.7.1
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version, such as 0.7.1
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  install:
+    name: Install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate Scoop manifest
+        id: manifest
+        shell: bash
+        run: |
+          manifest=$(bin/make-scoop-manifest "$VERSION")
+          echo "path=$manifest" >> "$GITHUB_OUTPUT"
+      - name: Ensure Scoop is installed
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
+            $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+            Invoke-RestMethod -Uri 'https://get.scoop.sh' -OutFile $installer
+            & $installer -RunAsAdmin
+            $shims = Join-Path $env:USERPROFILE 'scoop\shims'
+            Add-Content -Path $env:GITHUB_PATH -Value $shims
+            $env:PATH = "$shims;$env:PATH"
+          }
+          scoop --version
+          if ($LASTEXITCODE -ne 0) { throw 'scoop does not run' }
+      - name: Install, run, and uninstall
+        env:
+          MANIFEST: ${{ steps.manifest.outputs.path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $manifest = (Resolve-Path $env:MANIFEST).Path
+          $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { '64bit' }
+          scoop install $manifest --arch $arch
+          $shims = Join-Path $env:USERPROFILE 'scoop\shims'
+          $env:PATH = "$shims;$env:PATH"
+          $shim = (Get-Command loinc -CommandType Application).Source
+          $installedBin = Join-Path $env:USERPROFILE 'scoop\apps\loinc\current\loinc.exe'
+          if (-not (Test-Path $installedBin)) { throw "expected installed binary at $installedBin" }
+          ./.github/scripts/check-windows-architecture.ps1 -Path $installedBin -Architecture $env:RUNNER_ARCH
+          $digit = loinc check-digit 8480
+          if ($digit -ne '8480-6') { throw "loinc printed '$digit'" }
+          if ("loinc $env:VERSION" -cne (loinc --version)) { throw "wrong version installed: $(loinc --version)" }
+          loinc | Out-Null
+          "installed and ran: $(loinc --version) via $shim -> $installedBin"
+          scoop uninstall loinc
+          if (Get-Command loinc -ErrorAction SilentlyContinue) { throw 'loinc is still installed' }
+          'uninstalled'

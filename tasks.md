@@ -17,6 +17,7 @@ record the implementation and verification details.
 ### Remaining backlog
 
 - [ ] Monitor [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (updated to `0.7.1` after `winget.yml` run `52646678562` passed on x64 and ARM64). Keep the availability notice until Microsoft accepts the package.
+- [ ] Configure `CHOCOLATEY_API_KEY` as a GitHub Actions secret and run `gh workflow run chocolatey.yml -f version=0.7.1 -f publish=true` to publish `loinc` to the Chocolatey Community Repository (`spec/chocolatey/index.md`). Keep the availability notice until Chocolatey approves the package.
 - [ ] The [remaining backlog](spec/lessons/ferrohealth/tasks.md#pending) needs a production OCI signing key (`CONTAINER_SIGNING_KEY`) and primary registry (`LOINC_OCI_REPOSITORY`), plus first-language review of website translations.
 
 ### Audit archive assessment (2026-12-30)

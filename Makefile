@@ -10,7 +10,7 @@
 PAGES_REMOTE := pages
 PAGES_PREFIX := loinc-rust.github.io
 
-.PHONY: publish publish-tap deb test-deb container scan-container test-container github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
+.PHONY: publish publish-tap publish-scoop deb test-deb container scan-container test-container github-pages publish-crate ci-minimum-supported-rust-version test-benchmarks test-coverage smoke test-changed ci-fast test-ci-local install-hooks
 
 # Local CI smoke checks (cheap-first fail-fast). See bin/ci-local.
 smoke:
@@ -57,6 +57,12 @@ publish-tap:
 	@git diff --quiet HEAD -- homebrew-tap \
 		|| { echo "error: uncommitted changes in homebrew-tap; commit them first"; exit 1; }
 	git push tap "$$(git subtree split -q --prefix=homebrew-tap)":refs/heads/main
+
+# The Scoop bucket (spec/scoop/index.md): a subtree export, like the tap.
+publish-scoop:
+	@git diff --quiet HEAD -- scoop-bucket \
+		|| { echo "error: uncommitted changes in scoop-bucket; commit them first"; exit 1; }
+	git push scoop "$$(git subtree split -q --prefix=scoop-bucket)":refs/heads/main
 
 # Debian packages (spec/apt/index.md). deb needs Debian or Ubuntu; test-deb
 # needs only podman.

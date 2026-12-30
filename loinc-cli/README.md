@@ -13,11 +13,13 @@ LOINC-shaped releases to try it all without a LOINC download.
 | [Shell (`cargo-dist`)](https://github.com/loinc-rust/loinc-rust/releases/latest) | macOS, Linux | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh \| sh` |
 | [PowerShell (`cargo-dist`)](https://github.com/loinc-rust/loinc-rust/releases/latest) | Windows | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 \| iex"` |
 | [winget](https://learn.microsoft.com/windows/package-manager/winget/) | Windows | `winget install loinc` (not yet available) |
+| [Chocolatey](https://community.chocolatey.org/packages/loinc) | Windows | `choco install loinc` (not yet available) |
+| [Scoop](https://scoop.sh) | Windows | `scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc` |
 | [Cargo](https://doc.rust-lang.org/cargo/) | any, with Rust | `cargo install loinc-cli` |
 
 Each installs the `loinc` command. Homebrew, apt, the `cargo-dist`
-installers, and winget install a prebuilt binary, for arm64 and x86_64, so
-they need no Rust.
+installers, winget, Chocolatey, and Scoop install a prebuilt binary, for
+arm64 and x86_64, so they need no Rust.
 
 On Debian and Ubuntu, add the signed apt repository once (OpenPGP fingerprint
 `82BF111F447042D14B08AF68D2724C1A0E3153FD`):
@@ -30,8 +32,8 @@ sudo apt update
 sudo apt install loinc
 ```
 
-**winget is not yet available.** The package needs Microsoft's approval
-first. Until then, use the PowerShell installer or Cargo on Windows.
+**winget and Chocolatey are not yet available.** Both need repository
+approval first. Until then, use the PowerShell installer or Cargo on Windows.
 
 | | Upgrade | Uninstall |
 |---|---|---|
@@ -40,6 +42,8 @@ first. Until then, use the PowerShell installer or Cargo on Windows.
 | Shell (`cargo-dist`) | re-run the installer script | `rm ~/.cargo/bin/loinc` |
 | PowerShell (`cargo-dist`) | re-run the installer script | `Remove-Item "$env:USERPROFILE\.cargo\bin\loinc.exe"` |
 | winget | `winget upgrade loinc` | `winget uninstall loinc` |
+| Chocolatey | `choco upgrade loinc` | `choco uninstall loinc` |
+| Scoop | `scoop update loinc` | `scoop uninstall loinc` |
 | Cargo | `cargo install loinc-cli` | `cargo uninstall loinc-cli` |
 
 In scripts, use winget's full identifier, which is never ambiguous:

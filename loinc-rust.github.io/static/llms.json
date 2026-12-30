@@ -103,11 +103,30 @@
 					"manager": "winget",
 					"platforms": ["Windows"],
 					"available": false,
-					"note": "Not yet available: use Cargo on Windows until the package is published.",
+					"note": "Not yet available: use the PowerShell installer or Cargo on Windows until the package is published.",
 					"id": "loinc-rust.loinc",
 					"install": "winget install loinc",
 					"upgrade": "winget upgrade loinc",
 					"uninstall": "winget uninstall loinc"
+				},
+				{
+					"manager": "Chocolatey",
+					"platforms": ["Windows"],
+					"available": false,
+					"note": "Not yet available: use the PowerShell installer or Cargo on Windows until the package is published.",
+					"id": "loinc",
+					"install": "choco install loinc",
+					"upgrade": "choco upgrade loinc",
+					"uninstall": "choco uninstall loinc"
+				},
+				{
+					"manager": "Scoop",
+					"platforms": ["Windows"],
+					"available": true,
+					"bucket": "https://github.com/loinc-rust/scoop-bucket",
+					"install": "scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc",
+					"upgrade": "scoop update loinc",
+					"uninstall": "scoop uninstall loinc"
 				},
 				{
 					"manager": "Cargo",
