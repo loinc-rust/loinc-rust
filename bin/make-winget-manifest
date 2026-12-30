@@ -28,7 +28,7 @@ schema=1.28.0
 dir=target/winget/manifests/l/loinc-rust/loinc/$version
 work=target/winget/.manifest-$version
 mkdir -p "${dir%/*}"
-mkdir -m 700 "$work" || { echo "error: cannot reserve $work for manifest generation" >&2; exit 1; }
+(umask 077 && mkdir "$work") || { echo "error: cannot reserve $work for manifest generation" >&2; exit 1; }
 cleanup() {
     # A failed second rename leaves the incoming directory in staging.
     if [ -d "$work/old" ] && [ -d "$work/new" ]; then
