@@ -126,11 +126,15 @@ cat >"$work/new/tools/chocolateyInstall.ps1" <<INSTALL
 \$ErrorActionPreference = 'Stop'
 
 \$toolsDir = Split-Path -Parent \$MyInvocation.MyCommand.Definition
-\$arch = \$null
-try {
-  \$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-} catch {
-  \$arch = \$null
+# Chocolatey runs install scripts in Windows PowerShell 5.1, which may be x64-emulated
+# on Windows ARM64. The system environment registry key always reports the native OS arch.
+\$arch = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name PROCESSOR_ARCHITECTURE -ErrorAction SilentlyContinue).PROCESSOR_ARCHITECTURE
+if (-not \$arch) {
+  try {
+    \$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+  } catch {
+    \$arch = \$null
+  }
 }
 if (-not \$arch) {
   if (\$env:PROCESSOR_ARCHITEW6432) {
