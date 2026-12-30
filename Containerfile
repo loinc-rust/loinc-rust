@@ -1,7 +1,7 @@
 # Rootless Podman multi-stage build for a static musl `loinc` binary on `FROM scratch`.
 # Build with: bin/make-container (or podman build --arch amd64|arm64 -t localhost/loinc-rust/loinc:dev .)
 
-ARG BASE_IMAGE=registry.fedoraproject.org/fedora@sha256:6c31b01881a9df4df772618565cce0d229b7093a120b4d16d6ad809d29a13553 # Fedora 45
+ARG BASE_IMAGE=registry.fedoraproject.org/fedora@sha256:057c0e26676a9ce3e3ecea57357758139647878d2b4f76152988bd4d06362feb # Fedora 45
 
 FROM --platform=$BUILDPLATFORM ${BASE_IMAGE} AS toolchain
 ENV RUSTUP_HOME=/usr/local/rustup \

@@ -9,7 +9,7 @@ release). Prefix `/usr/bin/time -l` for peak memory on macOS.
 ## 2026-12-27 full JSON export on LOINC 2.83
 
 For `loinc filter TABLE --format json` with 112,405 terms, the
-[December 26 audit](docs/audits/2026-12-26.md) measured a peak of
+December 26, 2026 audit measured a peak of
 714,309,632 bytes (681.2 MiB) on macOS. The release build with streamed
 output peaked at 328,040,448 bytes (312.8 MiB) in one run of
 `/usr/bin/time -l target/release/loinc filter TABLE --format json >/dev/null`.
@@ -19,7 +19,7 @@ for a large export. These are host measurements.
 
 ## 2026-12-25 limited CLI queries on LOINC 2.83
 
-The [audit](docs/audits/2026-12-25.md#memory-use) measured the locked release
+The December 25, 2026 audit measured the locked release
 binary on macOS with Rust 1.100.1. I repeated each command on the same
 112,405 terms, discarding stdout and recording peak resident memory with
 `wait4`. Each cell represents one process.
