@@ -82,7 +82,14 @@ together.
 7. winget: `gh workflow run winget.yml -f version=X.Y.Z`. When it passes,
    `bin/make-winget-manifest X.Y.Z` and open the pull request to
    `microsoft/winget-pkgs` (`spec/winget`).
-8. Container (OCI, rootless Podman): `CONTAINER_SIGNING_KEY=/path/to/ed25519.key.pem make container`,
+8. Chocolatey: `gh workflow run chocolatey.yml -f version=X.Y.Z`. When both
+   x64 and arm64 jobs pass and `CHOCOLATEY_API_KEY` is configured, run
+   `gh workflow run chocolatey.yml -f version=X.Y.Z -f publish=true`
+   (`spec/chocolatey`).
+9. Scoop: `bin/make-scoop-manifest X.Y.Z`, commit `scoop-bucket/bucket/loinc.json`,
+   `make publish-scoop`, `gh workflow run scoop.yml -f version=X.Y.Z`
+   (`spec/scoop`).
+10. Container (OCI, rootless Podman): `CONTAINER_SIGNING_KEY=/path/to/ed25519.key.pem make container`,
    `bin/scan-container target/container/X.Y.Z/*.oci.tar`,
    `bin/verify-container --public-key /path/to/ed25519.pub.pem target/container/X.Y.Z`,
    and optionally `bin/publish-container --public-key /path/to/ed25519.pub.pem --registry REGISTRY/REPO target/container/X.Y.Z`

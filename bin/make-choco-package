@@ -1,0 +1,208 @@
+#!/bin/sh
+# Write the Chocolatey package sources for a release's Windows archives
+# (spec/chocolatey rule 3). Run after the release workflow has finished.
+#
+# Run from the workspace root:
+#   bin/make-choco-package VERSION [SHA256SUMS]   (such as 0.7.1)
+#
+# SHA256SUMS is a local copy of the release's checksum file; without it, the
+# script downloads the file from the release.
+
+set -eu
+
+usage() {
+    echo "usage: bin/make-choco-package VERSION [SHA256SUMS]" >&2
+    exit 2
+}
+
+[ $# -eq 1 ] || [ $# -eq 2 ] || usage
+version=$1
+. "$(dirname "$0")/release-archive.sh"
+check_release_version "$version"
+
+repo_root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+for license_file in LICENSE-MIT LICENSE-APACHE; do
+    if [ ! -f "$repo_root/$license_file" ]; then
+        echo "error: missing license file $repo_root/$license_file" >&2
+        exit 1
+    fi
+done
+
+id=loinc
+repo=https://github.com/loinc-rust/loinc-rust
+base=$repo/releases/download/v$version
+
+dir=target/chocolatey/$id/$version
+work=target/chocolatey/.package-$version
+mkdir -p "${dir%/*}"
+(umask 077 && mkdir "$work") || { echo "error: cannot reserve $work for package generation" >&2; exit 1; }
+cleanup() {
+    # A failed second rename leaves the incoming directory in staging.
+    if [ -d "$work/old" ] && [ -d "$work/new" ]; then
+        mv "$work/old" "$dir" || exit 1
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+# Only replace directories containing our own generated files.
+if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
+    echo "error: expected a version directory at $dir" >&2
+    exit 1
+fi
+for entry in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    case "${entry##*/}" in
+        "$id.nuspec")
+            [ -f "$entry" ] && [ ! -L "$entry" ] && continue ;;
+        tools)
+            if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+                for tool_file in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
+                    [ -e "$tool_file" ] || [ -L "$tool_file" ] || continue
+                    case "${tool_file##*/}" in
+                        chocolateyInstall.ps1|VERIFICATION.txt|LICENSE.txt)
+                            [ -f "$tool_file" ] && [ ! -L "$tool_file" ] && continue ;;
+                    esac
+                    echo "error: unexpected file in package directory: $tool_file" >&2
+                    exit 1
+                done
+                continue
+            fi ;;
+    esac
+    echo "error: unexpected file in package directory: $entry" >&2
+    exit 1
+done
+
+if [ $# -eq 2 ]; then
+    cp "$2" "$work/SHA256SUMS"
+else
+    curl -fsSL "$base/SHA256SUMS" -o "$work/SHA256SUMS"
+fi
+
+sum() {
+    digest=$(release_checksum "loinc-$version-$1.zip" < "$work/SHA256SUMS") || return 1
+    printf '%s' "$digest" | tr 'A-F' 'a-f'
+}
+
+x64=$(sum x86_64-pc-windows-msvc)
+arm64=$(sum aarch64-pc-windows-msvc)
+x64_url=$base/loinc-$version-x86_64-pc-windows-msvc.zip
+arm64_url=$base/loinc-$version-aarch64-pc-windows-msvc.zip
+
+mkdir -p "$work/new/tools"
+
+cat >"$work/new/$id.nuspec" <<NUSPEC
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>$id</id>
+    <version>$version</version>
+    <packageSourceUrl>$repo</packageSourceUrl>
+    <owners>loinc-rust</owners>
+    <title>loinc</title>
+    <authors>Joel Parker Henderson</authors>
+    <projectUrl>https://loinc-rust.github.io/</projectUrl>
+    <copyright>Copyright (c) loinc-rust contributors</copyright>
+    <licenseUrl>$repo/blob/v$version/LICENSE-MIT</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>$repo</projectSourceUrl>
+    <docsUrl>https://docs.rs/loinc-cli/$version</docsUrl>
+    <bugTrackerUrl>$repo/issues</bugTrackerUrl>
+    <tags>loinc cli command-line healthcare laboratory rust terminology portable</tags>
+    <summary>Validate LOINC codes, search Loinc.csv, and generate fictional test data</summary>
+    <description>The loinc command validates LOINC codes, computes check digits, looks up, searches, filters, and summarizes a Loinc.csv file that you supply, and generates fictional LOINC-shaped releases for testing. It includes no LOINC content.
+
+LOINC is a registered United States trademark of Regenstrief Institute, Inc. This project is independent of Regenstrief Institute.</description>
+    <releaseNotes>$repo/releases/tag/v$version</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
+NUSPEC
+
+cat >"$work/new/tools/chocolateyInstall.ps1" <<INSTALL
+\$ErrorActionPreference = 'Stop'
+
+\$toolsDir = Split-Path -Parent \$MyInvocation.MyCommand.Definition
+\$arch = \$null
+try {
+  \$arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+} catch {
+  \$arch = \$null
+}
+if (-not \$arch) {
+  if (\$env:PROCESSOR_ARCHITEW6432) {
+    \$arch = \$env:PROCESSOR_ARCHITEW6432
+  } else {
+    \$arch = \$env:PROCESSOR_ARCHITECTURE
+  }
+}
+
+switch (\$arch.ToUpperInvariant()) {
+  'ARM64' {
+    \$url = '$arm64_url'
+    \$checksum = '$arm64'
+  }
+  { \$_ -in @('X64', 'AMD64') } {
+    \$url = '$x64_url'
+    \$checksum = '$x64'
+  }
+  default {
+    throw "Unsupported Windows architecture '\$arch': loinc requires x64 or arm64."
+  }
+}
+
+\$packageArgs = @{
+  packageName    = '$id'
+  unzipLocation  = \$toolsDir
+  url            = \$url
+  checksum       = \$checksum
+  checksumType   = 'sha256'
+  url64bit       = \$url
+  checksum64     = \$checksum
+  checksumType64 = 'sha256'
+}
+
+Install-ChocolateyZipPackage @packageArgs
+INSTALL
+
+cat >"$work/new/tools/VERIFICATION.txt" <<END_VERIFICATION
+VERIFICATION
+
+Verification is intended to assist moderators and users in verifying the
+security and integrity of this package.
+
+1. Download the official Windows release archives from GitHub Releases:
+   - x64:   $x64_url
+   - arm64: $arm64_url
+   - SHA256SUMS: $base/SHA256SUMS
+
+2. Verify the SHA-256 checksums using PowerShell:
+   Get-FileHash -Algorithm SHA256 loinc-$version-x86_64-pc-windows-msvc.zip
+   Get-FileHash -Algorithm SHA256 loinc-$version-aarch64-pc-windows-msvc.zip
+
+   Expected SHA-256 values:
+   - x64:   $x64
+   - arm64: $arm64
+
+3. Optional: verify the GitHub SLSA v1 build provenance attestation:
+   gh attestation verify loinc-$version-x86_64-pc-windows-msvc.zip -R loinc-rust/loinc-rust
+   gh attestation verify loinc-$version-aarch64-pc-windows-msvc.zip -R loinc-rust/loinc-rust
+
+The license texts in tools/LICENSE.txt are copied directly from LICENSE-MIT
+and LICENSE-APACHE in the repository at tag v$version.
+END_VERIFICATION
+
+{
+    printf 'loinc is dual-licensed under MIT OR Apache-2.0.\n\n'
+    printf '=== MIT License ===\n\n'
+    cat "$repo_root/LICENSE-MIT"
+    printf '\n=== Apache License, Version 2.0 ===\n\n'
+    cat "$repo_root/LICENSE-APACHE"
+} >"$work/new/tools/LICENSE.txt"
+
+if [ -d "$dir" ]; then mv "$dir" "$work/old"; fi
+mv "$work/new" "$dir"
+echo "$dir"

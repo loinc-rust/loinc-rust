@@ -278,6 +278,8 @@ fn install_directions_agree_everywhere() {
             "loinc-cli-installer.sh",
             "loinc-cli-installer.ps1",
             "winget install loinc",
+            "choco install loinc",
+            "scoop install loinc-rust/loinc",
             "cargo install loinc-cli",
         ] {
             assert!(text.contains(command), "{page}: {command}");
@@ -423,6 +425,83 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
     assert!(install.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
     assert!(workflow.contains("target-feature=+crt-static"));
     assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
+}
+
+#[test]
+fn chocolatey_package_pins_the_release_windows_archives() {
+    // spec/chocolatey rules 1-5.
+    let (Some(script), Some(workflow), Some(choco_wf), Some(spec)) = (
+        repository_file("bin/make-choco-package"),
+        repository_file(".github/workflows/release.yml"),
+        repository_file(".github/workflows/chocolatey.yml"),
+        repository_file("spec/chocolatey/index.md"),
+    ) else {
+        return;
+    };
+    for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
+        assert!(script.contains(&format!("-{target}.zip")), "{target}");
+        assert!(builds(&workflow, target), "{target}");
+    }
+    assert!(script.contains("<id>$id</id>"));
+    assert!(script.contains("Install-ChocolateyZipPackage"));
+    assert!(script.contains("tools/chocolateyInstall.ps1"));
+    assert!(script.contains("tools/VERIFICATION.txt"));
+    assert!(script.contains("tools/LICENSE.txt"));
+    assert!(choco_wf.contains("default: false"));
+    assert!(choco_wf.contains("windows-latest"));
+    assert!(choco_wf.contains("windows-11-arm"));
+    assert!(choco_wf.contains("bin/make-choco-package"));
+    assert!(choco_wf.contains("choco pack"));
+    assert!(choco_wf.contains("choco install loinc"));
+    assert!(choco_wf.contains("choco uninstall loinc"));
+    assert!(choco_wf.contains("CHOCOLATEY_API_KEY"));
+    assert!(choco_wf.contains("https://push.chocolatey.org/"));
+    assert!(choco_wf.contains(
+        "check-windows-architecture.ps1 -Path $installedBin -Architecture $env:RUNNER_ARCH"
+    ));
+    assert!(choco_wf.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
+    assert!(spec.contains("CHOCOLATEY_API_KEY"));
+}
+
+#[test]
+fn scoop_manifest_pins_the_release_windows_archives() {
+    // spec/scoop rules 1-4.
+    let (Some(script), Some(manifest), Some(workflow), Some(scoop_wf), Some(spec)) = (
+        repository_file("bin/make-scoop-manifest"),
+        repository_file("scoop-bucket/bucket/loinc.json"),
+        repository_file(".github/workflows/release.yml"),
+        repository_file(".github/workflows/scoop.yml"),
+        repository_file("spec/scoop/index.md"),
+    ) else {
+        return;
+    };
+    for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
+        assert!(script.contains(&format!("-{target}.zip")), "{target}");
+        assert!(manifest.contains(&format!("-{target}.zip\"")), "{target}");
+        assert!(builds(&workflow, target), "{target}");
+    }
+    let hashes: Vec<&str> = manifest
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("\"hash\": \""))
+        .filter_map(|rest| rest.strip_suffix('"'))
+        .collect();
+    assert_eq!(hashes.len(), 2);
+    assert!(
+        hashes
+            .iter()
+            .all(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+    );
+    assert!(manifest.contains("\"bin\": \"loinc.exe\""));
+    assert!(scoop_wf.contains("windows-latest"));
+    assert!(scoop_wf.contains("windows-11-arm"));
+    assert!(scoop_wf.contains("bin/make-scoop-manifest"));
+    assert!(scoop_wf.contains("scoop install $manifest"));
+    assert!(scoop_wf.contains("scoop uninstall loinc"));
+    assert!(scoop_wf.contains(
+        "check-windows-architecture.ps1 -Path $installedBin -Architecture $env:RUNNER_ARCH"
+    ));
+    assert!(scoop_wf.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
+    assert!(spec.contains("make publish-scoop"));
 }
 
 #[test]

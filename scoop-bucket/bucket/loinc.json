@@ -1,0 +1,33 @@
+{
+    "version": "0.7.1",
+    "description": "Validate LOINC codes, search Loinc.csv, and generate fictional test data",
+    "homepage": "https://loinc-rust.github.io/",
+    "license": "MIT OR Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.1/loinc-0.7.1-x86_64-pc-windows-msvc.zip",
+            "hash": "c290bc26962470feaede1fd925761e8da332bc76970956d4d75164c37569e564"
+        },
+        "arm64": {
+            "url": "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.1/loinc-0.7.1-aarch64-pc-windows-msvc.zip",
+            "hash": "76b7fd7b6d88ea54bc56feb7b5cd8c8284a86be32c4d19b966335cc52b90673f"
+        }
+    },
+    "bin": "loinc.exe",
+    "checkver": {
+        "github": "https://github.com/loinc-rust/loinc-rust"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/loinc-rust/loinc-rust/releases/download/v$version/loinc-$version-x86_64-pc-windows-msvc.zip"
+            },
+            "arm64": {
+                "url": "https://github.com/loinc-rust/loinc-rust/releases/download/v$version/loinc-$version-aarch64-pc-windows-msvc.zip"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    }
+}

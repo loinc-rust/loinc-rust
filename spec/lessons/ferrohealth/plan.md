@@ -12,7 +12,7 @@ Prioritize an importer that can round-trip published identifiers. Coded Parts ar
 
 ## Audit work, 2026-12-22
 
-The [audit](../../../docs/audits/2026-12-22.md) added tasks T9 to T24. All but T23 were done on 2026-12-23, and 0.5.0 releases them; see the [status](tasks.md#status-050).
+The 2026-12-22 audit added tasks T9 to T24. All but T23 were done on 2026-12-23, and 0.5.0 releases them; see the [status](tasks.md#status-050).
 
 | Order | Work | Decision or exit condition |
 | --- | --- | --- |

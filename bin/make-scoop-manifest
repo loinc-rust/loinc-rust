@@ -1,0 +1,98 @@
+#!/bin/sh
+# Write the Scoop manifest for a release's Windows archives (spec/scoop
+# rule 3). Run after the release workflow has finished.
+#
+# Run from the workspace root:
+#   bin/make-scoop-manifest VERSION [SHA256SUMS]   (such as 0.7.1)
+#
+# SHA256SUMS is a local copy of the release's checksum file; without it, the
+# script downloads the file from the release.
+
+set -eu
+
+usage() {
+    echo "usage: bin/make-scoop-manifest VERSION [SHA256SUMS]" >&2
+    exit 2
+}
+
+[ $# -eq 1 ] || [ $# -eq 2 ] || usage
+version=$1
+. "$(dirname "$0")/release-archive.sh"
+check_release_version "$version"
+
+repo=https://github.com/loinc-rust/loinc-rust
+base=$repo/releases/download/v$version
+
+dir=scoop-bucket/bucket
+manifest=$dir/loinc.json
+work=$dir/.manifest-$version
+mkdir -p "$dir"
+(umask 077 && mkdir "$work") || { echo "error: cannot reserve $work for manifest generation" >&2; exit 1; }
+cleanup() {
+    if [ -f "$work/old" ] && [ -f "$work/new" ]; then
+        mv "$work/old" "$manifest" || exit 1
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+if [ -L "$manifest" ] || { [ -e "$manifest" ] && [ ! -f "$manifest" ]; }; then
+    echo "error: expected a manifest file at $manifest" >&2
+    exit 1
+fi
+
+if [ $# -eq 2 ]; then
+    cp "$2" "$work/SHA256SUMS"
+else
+    curl -fsSL "$base/SHA256SUMS" -o "$work/SHA256SUMS"
+fi
+
+sum() {
+    digest=$(release_checksum "loinc-$version-$1.zip" < "$work/SHA256SUMS") || return 1
+    printf '%s' "$digest" | tr 'A-F' 'a-f'
+}
+
+x64=$(sum x86_64-pc-windows-msvc)
+arm64=$(sum aarch64-pc-windows-msvc)
+
+cat >"$work/new" <<MANIFEST
+{
+    "version": "$version",
+    "description": "Validate LOINC codes, search Loinc.csv, and generate fictional test data",
+    "homepage": "https://loinc-rust.github.io/",
+    "license": "MIT OR Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "$base/loinc-$version-x86_64-pc-windows-msvc.zip",
+            "hash": "$x64"
+        },
+        "arm64": {
+            "url": "$base/loinc-$version-aarch64-pc-windows-msvc.zip",
+            "hash": "$arm64"
+        }
+    },
+    "bin": "loinc.exe",
+    "checkver": {
+        "github": "$repo"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "$repo/releases/download/v\$version/loinc-\$version-x86_64-pc-windows-msvc.zip"
+            },
+            "arm64": {
+                "url": "$repo/releases/download/v\$version/loinc-\$version-aarch64-pc-windows-msvc.zip"
+            }
+        },
+        "hash": {
+            "url": "\$baseurl/SHA256SUMS"
+        }
+    }
+}
+MANIFEST
+
+if [ -f "$manifest" ]; then cp "$manifest" "$work/old"; fi
+mv "$work/new" "$manifest"
+rm -f "$work/old"
+echo "$manifest"

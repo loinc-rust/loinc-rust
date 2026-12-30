@@ -527,6 +527,135 @@ EOF
 )
 pass "bin/make-winget-manifest pins the release's Windows archives"
 
+# Chocolatey package generation (spec/chocolatey rule 3)
+(
+    choco_dir="$TMP_BASE/choco"
+    mkdir -p "$choco_dir"
+    cd "$choco_dir"
+    x64=$(printf 'a%.0s' $(seq 64))
+    arm64=$(printf 'b%.0s' $(seq 64))
+    other=$(printf 'c%.0s' $(seq 64))
+    cat > SHA256SUMS <<EOF
+$x64  loinc-9.8.7-x86_64-pc-windows-msvc.zip
+$arm64  loinc-9.8.7-aarch64-pc-windows-msvc.zip
+EOF
+    make_choco="$REPO_ROOT/bin/make-choco-package"
+    dir=$("$make_choco" 9.8.7 SHA256SUMS)
+    assert_eq "target/chocolatey/loinc/9.8.7" "$dir" "choco package directory"
+    assert_contains "$(cat "$dir/loinc.nuspec")" "<id>loinc</id>" "choco package id"
+    assert_contains "$(cat "$dir/loinc.nuspec")" "<version>9.8.7</version>" "choco version"
+    install_ps1=$(cat "$dir/tools/chocolateyInstall.ps1")
+    assert_contains "$install_ps1" "loinc-9.8.7-x86_64-pc-windows-msvc.zip" "choco x64 url"
+    assert_contains "$install_ps1" "loinc-9.8.7-aarch64-pc-windows-msvc.zip" "choco arm64 url"
+    assert_contains "$install_ps1" "'$x64'" "choco x64 sha256"
+    assert_contains "$install_ps1" "'$arm64'" "choco arm64 sha256"
+    assert_contains "$(cat "$dir/tools/VERIFICATION.txt")" "$x64" "choco verification x64"
+    assert_contains "$(cat "$dir/tools/VERIFICATION.txt")" "$arm64" "choco verification arm64"
+    assert_contains "$(cat "$dir/tools/LICENSE.txt")" "Apache License" "choco license apache"
+    assert_contains "$(cat "$dir/tools/LICENSE.txt")" "MIT License" "choco license mit"
+    cp -R "$dir" before
+    sed '/aarch64-pc-windows/s/^./z/' SHA256SUMS > nonhex
+    cat SHA256SUMS SHA256SUMS > duplicate
+    sed '/aarch64-pc-windows/s/$/ extra/' SHA256SUMS > extra
+    for invalid in nonhex duplicate extra; do
+        if "$make_choco" 9.8.7 "$invalid" >output 2>&1; then
+            fail "choco accepted $invalid checksums"
+        fi
+        assert_contains "$(cat output)" "expected one valid SHA-256" "choco checksum diagnostic"
+        diff -r before "$dir" || fail "bad checksums changed the choco package"
+    done
+    awk '{printf "%s *%s\r\n", toupper($1), $2}' SHA256SUMS > binary
+    "$make_choco" 9.8.7 binary >/dev/null
+    diff -r before "$dir" || fail "binary checksum format changed the choco package"
+    work=target/chocolatey/.package-9.8.7
+    sed "s/$arm64/$other/" SHA256SUMS > changed
+    mkdir "$work"
+    if "$make_choco" 9.8.7 changed >output 2>&1; then fail "concurrent choco write"; fi
+    assert_contains "$(cat output)" "cannot reserve" "concurrent choco diagnostic"
+    rmdir "$work" || fail "removed another choco writer's files"
+    echo keep > "$dir/tools/.notes"
+    if "$make_choco" 9.8.7 changed >output 2>&1; then fail "discarded unrelated choco files"; fi
+    assert_contains "$(cat output)" "unexpected file" "unrelated choco file diagnostic"
+    assert_eq keep "$(cat "$dir/tools/.notes")" "preserve unrelated choco file"
+    rm "$dir/tools/.notes"
+    mkdir wrappers
+    cat > wrappers/mv <<'EOF'
+#!/bin/sh
+if [ "$FAIL_STEP" = rename ] && [ "$1" = target/chocolatey/.package-9.8.7/new ]; then
+    test -d target/chocolatey/.package-9.8.7/old || exit 2
+    echo "rename failed" >&2
+    exit 1
+fi
+exec /bin/mv "$@"
+EOF
+    chmod +x wrappers/*
+    if FAIL_STEP=rename PATH="$PWD/wrappers:$PATH" "$make_choco" 9.8.7 changed >output 2>&1; then
+        fail "accepted choco rename failure"
+    fi
+    assert_contains "$(cat output)" "rename failed" "choco rename failure"
+    diff -r before "$dir" || fail "rename failure changed the choco package"
+    [ ! -e "$work" ] || fail "failed choco package left staging files"
+    sed 's/9\.8\.7/9.8.6/g' SHA256SUMS > previous
+    sibling=$("$make_choco" 9.8.6 previous)
+    cp -R "$sibling" saved
+    assert_eq "$dir" "$("$make_choco" 9.8.7 changed)" "choco retry directory"
+    assert_contains "$(cat "$dir/tools/chocolateyInstall.ps1")" "'$other'" "updated choco checksum"
+    diff -r saved "$sibling" || fail "choco update changed another version"
+    for bad in v9.8.7 9.8 ../9.8.7 9..7 9.8.7.1; do
+        if "$make_choco" "$bad" SHA256SUMS >/dev/null 2>&1; then
+            fail "choco version '$bad' must be refused"
+        fi
+    done
+)
+pass "bin/make-choco-package pins the release's Windows archives"
+
+# Scoop manifest generation (spec/scoop rule 3)
+(
+    scoop_dir="$TMP_BASE/scoop"
+    mkdir -p "$scoop_dir"
+    cd "$scoop_dir"
+    x64=$(printf 'a%.0s' $(seq 64))
+    arm64=$(printf 'b%.0s' $(seq 64))
+    other=$(printf 'c%.0s' $(seq 64))
+    cat > SHA256SUMS <<EOF
+$x64  loinc-9.8.7-x86_64-pc-windows-msvc.zip
+$arm64  loinc-9.8.7-aarch64-pc-windows-msvc.zip
+EOF
+    make_scoop="$REPO_ROOT/bin/make-scoop-manifest"
+    manifest=$("$make_scoop" 9.8.7 SHA256SUMS)
+    assert_eq "scoop-bucket/bucket/loinc.json" "$manifest" "scoop manifest path"
+    body=$(cat "$manifest")
+    assert_contains "$body" '"version": "9.8.7"' "scoop version"
+    assert_contains "$body" "loinc-9.8.7-x86_64-pc-windows-msvc.zip" "scoop x64 url"
+    assert_contains "$body" "loinc-9.8.7-aarch64-pc-windows-msvc.zip" "scoop arm64 url"
+    assert_contains "$body" "\"hash\": \"$x64\"" "scoop x64 hash"
+    assert_contains "$body" "\"hash\": \"$arm64\"" "scoop arm64 hash"
+    cp "$manifest" before
+    sed '/aarch64-pc-windows/s/^./z/' SHA256SUMS > nonhex
+    cat SHA256SUMS SHA256SUMS > duplicate
+    for invalid in nonhex duplicate; do
+        if "$make_scoop" 9.8.7 "$invalid" >output 2>&1; then
+            fail "scoop accepted $invalid checksums"
+        fi
+        assert_contains "$(cat output)" "expected one valid SHA-256" "scoop checksum diagnostic"
+        diff before "$manifest" || fail "bad checksums changed the scoop manifest"
+    done
+    work=scoop-bucket/bucket/.manifest-9.8.7
+    sed "s/$arm64/$other/" SHA256SUMS > changed
+    mkdir "$work"
+    if "$make_scoop" 9.8.7 changed >output 2>&1; then fail "concurrent scoop write"; fi
+    assert_contains "$(cat output)" "cannot reserve" "concurrent scoop diagnostic"
+    rmdir "$work" || fail "removed another scoop writer's files"
+    assert_eq "$manifest" "$("$make_scoop" 9.8.7 changed)" "scoop retry manifest"
+    assert_contains "$(cat "$manifest")" "\"hash\": \"$other\"" "updated scoop hash"
+    for bad in v9.8.7 9.8 ../9.8.7 9..7 9.8.7.1; do
+        if "$make_scoop" "$bad" SHA256SUMS >/dev/null 2>&1; then
+            fail "scoop version '$bad' must be refused"
+        fi
+    done
+)
+pass "bin/make-scoop-manifest pins the release's Windows archives"
+
 # Workflows name actions by commit (spec/tests/optimizations rule 7)
 (
     check_pins="$REPO_ROOT/bin/check-action-pins"

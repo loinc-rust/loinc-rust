@@ -17,7 +17,17 @@ record the implementation and verification details.
 ### Remaining backlog
 
 - [ ] Monitor [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (updated to `0.7.1` after `winget.yml` run `52646678562` passed on x64 and ARM64). Keep the availability notice until Microsoft accepts the package.
+- [ ] Configure `CHOCOLATEY_API_KEY` as a GitHub Actions secret and run `gh workflow run chocolatey.yml -f version=0.7.1 -f publish=true` to publish `loinc` to the Chocolatey Community Repository (`spec/chocolatey/index.md`). Keep the availability notice until Chocolatey approves the package.
 - [ ] The [remaining backlog](spec/lessons/ferrohealth/tasks.md#pending) needs a production OCI signing key (`CONTAINER_SIGNING_KEY`) and primary registry (`LOINC_OCI_REPOSITORY`), plus first-language review of website translations.
+
+### Audit archive assessment (2026-12-30)
+
+Reviewed and archived the three historical audit reports previously in `docs/audits/` (`2026-12-22`, `2026-12-25`, and `2026-12-26`):
+
+- **2026-12-22 (F1–F26)**: All 26 findings (CSV recovery, invalid UTF-8 row errors, duplicate header rejection, crate license texts, `--force` overwrite guard, pre-push hook integrity, 99% coverage floor, CI gaps, tag/version checks, CLI/error fixes, golden fake-data tests, `Scale` `#[non_exhaustive]`, streaming CLI queries, and GitHub repo protections) were resolved and verified in `0.5.0`–`0.6.0` (T9–T24).
+- **2026-12-25 (F27–F36)**: All 10 findings (concurrent fake-data writes, atomic release rollback, changed-scope base validation, shell/site error propagation, changed-mode pre-push cache key, `last_line` after EOF, CLI kind/quoting/control-char handling, bounded `retry-lost-jobs` errors, and bounded-memory limited queries) were resolved and verified in `0.6.1`.
+- **2026-12-26 (F01–F17)**: All 17 findings (OCI scan-before-publish gate, lockfile identity coverage, SBOM/provenance input verification, negative test isolation, independent transfer/runtime verification, stage-aware container pin checks, no-cache for skipped checks, workspace input errors, non-empty benchmark validation, README example tests, streamed JSON output, 1 MiB CSV record limit, Windows path escaping, separate bundle staging, docs alignment, installer pin checks, and build-only manual release default) were resolved and verified in `0.6.2`–`0.7.1` (T25–T41).
+- **Advice**: Keep the remaining backlog focused on the three open external/owner items above (monitoring WinGet PR `#515331`, provisioning `CONTAINER_SIGNING_KEY` and `LOINC_OCI_REPOSITORY`, and first-language translation review).
 
 ### Completed and verified
 
@@ -40,4 +50,4 @@ record the implementation and verification details.
 - [x] Inspect the format, CPU and runtime dependencies before packaging each release binary. A local rehearsal with the six 0.7.0 binaries rejected swapped architectures, preserved every binary and verified all 22 asset checksums. The four local 0.7.1 macOS and Linux builds passed inspection. Both Windows MSVC targets passed release-mode `cargo check`. The Windows CI job now links and inspects both executables before tagging.
 - [x] Investigate [cargo-dist run 52332291082](https://github.com/loinc-rust/loinc-rust/actions/runs/52332291082). Five jobs passed. GitHub could not assign an Apple silicon runner on either attempt. The published installer passed locally on Apple silicon. Future runs use the lost-job retry workflow. See the [post-release review](spec/lessons/ferrohealth/tasks.md#post-release-review-2026-12-28).
 
-The handoff records a direct push of `6842495` to `main` that bypassed the pull-request rule. The follow-up changes are on `release-0.7.1`.
+The handoff records a direct push of `6842495` to `main` that bypassed the pull-request rule. The follow-up changes were merged in [PR #30](https://github.com/loinc-rust/loinc-rust/pull/30) for `0.7.1`.

@@ -32,6 +32,8 @@ Linux), `sudo apt install loinc` (Debian, Ubuntu, after adding
 (macOS, Linux),
 `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"`
 (Windows), `winget install loinc` (Windows, not yet available),
+`choco install loinc` (Windows, not yet available),
+`scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc` (Windows),
 or `cargo install loinc-cli`.
 
 Up to 0.3.2 this crate held the logic now in `loinc-core`. It re-exports all
