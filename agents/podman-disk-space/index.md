@@ -27,5 +27,5 @@ Ask me first:
 - removing a container or volume you did not create
 
 Two things to weigh:
-- podman volume prune -f deletes data for good. If you ever remove a database container that had no named volume and expect its data later, leave that command out. It's also the cleanup I asked you about above, which I haven't run.
-- These are instructions, not a guarantee. An agent can miss them, and a killed script may skip its cleanup. If you want it to happen regardless, I can set up a daily scheduled job on your Mac that runs the two prune commands.
+- `podman volume prune -f` deletes data for good. If you ever remove a database container that had no named volume and expect its data later, leave that command out.
+- These are instructions, not a guarantee. An agent can miss them, and a killed script may skip its cleanup. To make sure the cleanup happens, schedule the two prune commands.

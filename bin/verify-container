@@ -7,7 +7,8 @@
 # 2. Ed25519 signatures on SHA256SUMS and *.provenance.intoto.json verify.
 # 3. Every file digest in SHA256SUMS matches.
 # 4. SBOM is valid CycloneDX with >= 8 components.
-# 5. Provenance is valid in-toto v1 / SLSA v1 matching every archive subject.
+# 5. Provenance is valid in-toto v1 / SLSA v1 matching every archive subject,
+#    from a rootless builder, naming the HEAD of this checkout.
 # 6. Every .oci.tar archive's internal Merkle tree (index.json -> manifest blob
 #    -> config blob and layer blobs) matches SHA-256 and signed provenance.
 #
@@ -121,6 +122,12 @@ jq -e --slurpfile expected "$tmp_dir/expected.json" '
     .metadata.component == $expected[0].metadata.component and
     (.components | sort_by(.purl)) == ($expected[0].components | sort_by(.purl))
 ' "$sbom_file" >/dev/null || { echo "error: SBOM components differ from workspace or Cargo.lock" >&2; exit 1; }
+
+head_commit=$(GIT_CONFIG_GLOBAL=/dev/null git -C "$root" rev-parse --verify -q HEAD) ||
+    { echo "error: cannot read the source commit: verify from a Git checkout of the built commit" >&2; exit 1; }
+jq -e --arg commit "$head_commit" '.predicate.buildDefinition.externalParameters.commit == $commit' \
+    "$prov_file" >/dev/null ||
+    { echo "error: signed source commit differs from the trusted checkout's HEAD ($head_commit)" >&2; exit 1; }
 
 base=$(sed -n 's/^ARG BASE_IMAGE=\([^ ]*\).*/\1/p' "$root/Containerfile")
 version=$(jq -er '.metadata.component.version' "$tmp_dir/expected.json")

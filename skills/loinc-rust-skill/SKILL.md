@@ -76,7 +76,7 @@ and every term has the synonym `Synthetic`. Never use it for patient care.
 `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh` (macOS, Linux),
 `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"` (Windows),
 `winget install loinc` (Windows, not yet available),
-`choco install loinc` (Windows, not yet available),
+`choco install loinc` (Windows),
 or `scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc` (Windows) installs the `loinc`
 binary (spec/11): `loinc code 8480-6`,
 `loinc check-digit 8480 --prefix LP`, `loinc search TABLE glucose`,

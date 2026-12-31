@@ -24,7 +24,7 @@ sudo apt install loinc              # Debian, Ubuntu (add the apt repository fir
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"
 winget install loinc                # Windows: not yet available, use the PowerShell installer or Cargo
-choco install loinc                 # Windows (Chocolatey): not yet available, use the PowerShell installer or Cargo
+choco install loinc                 # Windows (Chocolatey)
 scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc  # Windows (Scoop)
 cargo install loinc-cli             # any system with Rust
 ```
@@ -70,8 +70,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 - Shell and PowerShell installers (`cargo-dist`): built and attached by
   `.github/workflows/release.yml` via `bin/make-dist` (see
   [`spec/cargo-dist/index.md`](spec/cargo-dist/index.md))
-- Chocolatey: `gh workflow run chocolatey.yml -f version=VERSION` (and
-  `-f publish=true` once `CHOCOLATEY_API_KEY` is configured; see
+- Chocolatey: `gh workflow run chocolatey.yml -f version=VERSION`, then again
+  with `-f publish=true` (see
   [`spec/chocolatey/index.md`](spec/chocolatey/index.md))
 - Scoop bucket: `bin/make-scoop-manifest VERSION`, commit
   `scoop-bucket/bucket/loinc.json`, `make publish-scoop`, and

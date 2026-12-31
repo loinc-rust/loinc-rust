@@ -631,3 +631,35 @@ fn windows_suggestions_distinguish_variable_expansion() {
         assert!(!output.contains("cmd.exe"));
     }
 }
+
+#[test]
+fn table_values_cannot_control_the_terminal() {
+    // spec/11 rule 6.
+    let dir = temp_dir("controls");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Loinc.csv");
+    fs::write(
+        &path,
+        "LOINC_NUM,COMPONENT,PROPERTY,TIME_ASPCT,SYSTEM,SCALE_TYP,METHOD_TYP,CLASS,CLASSTYPE,STATUS,LONG_COMMON_NAME\n\
+         8480-6,\"Com\u{1b}[31m\",Pres,Pt,Arterial,Qn,,\"BP\u{7}\",2,ACTIVE,\"Two\nlines\there\u{1b}[2J\"\n",
+    )
+    .unwrap();
+    let path = path.display().to_string();
+    for command in [
+        vec!["lookup", path.as_str(), "8480-6"],
+        vec!["lookup", path.as_str(), "8480-6", "--format", "tsv"],
+        vec!["filter", path.as_str()],
+        vec!["stats", path.as_str()],
+    ] {
+        let out = ok(&command);
+        assert!(
+            out.chars()
+                .all(|c| !c.is_control() || c == '\n' || c == '\t'),
+            "{command:?}: {out:?}"
+        );
+    }
+    assert_eq!(ok(&["filter", &path]).lines().count(), 1);
+    let tsv = ok(&["filter", &path, "--format", "tsv"]);
+    assert!(tsv.ends_with("\tTwo lines here\\u{1b}[2J\n"), "{tsv:?}");
+    fs::remove_dir_all(&dir).unwrap();
+}

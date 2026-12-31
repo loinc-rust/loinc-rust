@@ -26,7 +26,7 @@ LOINC® is a registered United States trademark of Regenstrief Institute, Inc. T
 - Shell installer via `cargo-dist` (macOS and Linux, arm64 and x86_64; prebuilt, no Rust needed): `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh`; re-run to upgrade, `rm ~/.cargo/bin/loinc` to uninstall
 - PowerShell installer via `cargo-dist` (Windows, arm64 and x64; prebuilt, no Rust needed): `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"`; re-run to upgrade, `Remove-Item "$env:USERPROFILE\.cargo\bin\loinc.exe"` to uninstall
 - winget (Windows, arm64 and x64; prebuilt, no Rust needed): **not yet available**. It will be `winget install loinc`, or `winget install --id loinc-rust.loinc --exact` in scripts; then `winget upgrade loinc`, `winget uninstall loinc`. Until then use the PowerShell installer or Cargo on Windows
-- Chocolatey (Windows, arm64 and x64; prebuilt, no Rust needed): **not yet available**. It will be `choco install loinc`; then `choco upgrade loinc`, `choco uninstall loinc`. Until then use the PowerShell installer or Cargo on Windows
+- Chocolatey (Windows, arm64 and x64; prebuilt, no Rust needed): `choco install loinc`; upgrade with `choco upgrade loinc`, uninstall with `choco uninstall loinc`
 - Scoop (Windows, arm64 and x64; prebuilt, no Rust needed): `scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket` then `scoop install loinc-rust/loinc`; upgrade with `scoop update loinc`, uninstall with `scoop uninstall loinc`
 - Cargo (any system with Rust 1.99 or later): `cargo install loinc-cli`; `cargo uninstall loinc-cli`
 

@@ -1,5 +1,5 @@
 //! Text, TSV and JSON output (spec/11 rule 6).
-use super::{class_type_name, json};
+use super::{class_type_name, escape_control, json};
 use loinc_core::prelude::*;
 use std::fmt::Write as _;
 use std::io;
@@ -60,7 +60,7 @@ pub(super) fn render<'a>(
                 "{:<10} {:<11} {}\n",
                 t.code.to_string(),
                 t.status.code(),
-                t.long_common_name
+                escape_control(&t.long_common_name)
             ))?,
             Format::Tsv => {
                 let code = t.code.to_string();
@@ -77,10 +77,11 @@ pub(super) fn render<'a>(
                     t.parts.method.as_deref().unwrap_or(""),
                     &t.long_common_name,
                 ];
-                // A tab or line break inside a value would break the row.
+                // A tab or line break inside a value would break the row,
+                // and other control characters could control the terminal.
                 let fields: Vec<String> = fields
                     .iter()
-                    .map(|f| f.replace(['\t', '\n', '\r'], " "))
+                    .map(|f| escape_control(&f.replace(['\t', '\n', '\r'], " ")))
                     .collect();
                 emit(&fields.join("\t"))?;
                 emit("\n")?;
@@ -96,10 +97,10 @@ pub(super) fn render<'a>(
 /// A term as a block of `label: value` lines.
 fn detail(t: &LoincTerm) -> String {
     let mut out = String::new();
-    let _ = writeln!(out, "{}  {}", t.code, t.long_common_name);
+    let _ = writeln!(out, "{}  {}", t.code, escape_control(&t.long_common_name));
     let mut line = |label: &str, value: &str| {
         if !value.is_empty() {
-            let _ = writeln!(out, "  {label:<22} {value}");
+            let _ = writeln!(out, "  {label:<22} {}", escape_control(value));
         }
     };
     line("fully specified name", &t.fully_specified_name());

@@ -208,17 +208,24 @@ for archive in "$@"; do
     check_report "$base" "$img_report"
 done
 
-if command -v cargo-audit >/dev/null 2>&1; then
-    echo "== Running cargo-audit"
-    if [ "$offline" -eq 1 ]; then
-        if [ -d "${CARGO_HOME:-$HOME/.cargo}/advisory-db" ]; then
-            cargo audit --no-fetch --deny warnings
-        else
-            echo "note: cargo-audit advisory-db absent; skipping offline cargo-audit" >&2
-        fi
-    else
-        cargo audit --deny warnings
+# A missing tool or database is a skip, unless the audit is required (rule 6).
+skip_audit() {
+    if [ "${REQUIRE_CARGO_AUDIT:-0}" = 1 ]; then
+        echo "error: cargo-audit is required: $1" >&2
+        exit 1
     fi
+    echo "note: $1; skipped" >&2
+}
+
+# Called directly, so that the one on PATH runs, not another in CARGO_HOME.
+if ! command -v cargo-audit >/dev/null 2>&1; then
+    skip_audit "cargo-audit not installed"
+elif [ "$offline" -eq 0 ]; then
+    echo "== Running cargo-audit"
+    cargo-audit audit --deny warnings
+elif [ -d "${CARGO_HOME:-$HOME/.cargo}/advisory-db" ]; then
+    echo "== Running cargo-audit"
+    cargo-audit audit --no-fetch --deny warnings
 else
-    echo "note: cargo-audit not installed; skipped" >&2
+    skip_audit "cargo-audit advisory-db absent"
 fi

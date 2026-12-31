@@ -20,8 +20,14 @@ The local CI layer separates cheap fail-fast smoke checks from deeper local suit
 6. **Self-tests (`bin/test-ci-local`)**: verifies `bin/ci-changes`, `bin/ci-local --list` and `CARGO_NEXTEST=0`, docs-only zero-Cargo skip via an isolated temp repo with a failing `cargo` trap, 4-mirror `.githooks/pre-push` stamp deduplication, and that the hook checks the commits pushed.
 7. **Action pins (`bin/check-action-pins`)**: every workflow, the website's included, names each action by full commit with its version in a comment (`owner/name@COMMIT # vX.Y.Z`), because a tag can be moved to other code. Dependabot updates both. Rust comes from the runner's own `rustup`, not an action.
 8. **Lost jobs (`bin/retry-lost-jobs`, `retry.yml`)**: GitHub cancels a job that waits 15 minutes for a runner, which happens often on macOS and marks the run as failed though nothing ran. When that happens to `macos.yml`, `homebrew.yml`, `dist.yml` or `release.yml`, `retry.yml` runs those jobs again, up to 6 times. It never retries a job that started and failed, or a run that somebody cancelled. Status polling stops after three consecutive API failures. A successful poll resets this count independently of the rerun budget. Run macOS tests on pull requests, nightly and on demand. Superseded pull request runs may be cancelled.
+9. **rustdoc**: every rustdoc check, local and hosted, uses `--all-features` and `-D warnings`.
+10. **Workflow tests**: a repository test that requires a workflow to run a command finds it in a `run:` step, ignoring comments. A mention elsewhere does not count.
+11. **Downloads in workflows**: a workflow runs a third-party script or program that it downloads only after checking a pinned SHA-256, and installs a Cargo tool only at a named version.
+12. **Required checks**: the `main` ruleset requires these checks, so each workflow runs on every pull request: `fmt + clippy + test`, `Test on Windows`, `Scripts, git hook, and Markdown`, `Line coverage of at least 99%`, `MSRV (current stable minus 2)`, `Website (check + build)`, `Test on macOS`, `Podman independence (ubuntu-latest)`, `Podman independence (ubuntu-24.04-arm)`, `Verify transferred bundle (amd64)` and `Verify transferred bundle (arm64)`. A test keeps the names matching the jobs. Renaming a job also means changing the ruleset. Administrators can bypass it.
 
 ## Measured timings
+
+The self-test suite has grown since these measurements: in CI run `52793717385` (2026-12-30, `ubuntu-latest`), `bin/ci-local --scripts` ran 22 self-test groups in about 22 s.
 
 Historical measurements on macOS (`aarch64-apple-darwin`, Rust `1.100.1`, `cargo-nextest 0.9.149`) using `/usr/bin/time -p`:
 
@@ -53,7 +59,7 @@ To keep `--smoke` and default `pre-push` runs fast and fail-fast, the following 
 - **Deferred from `--smoke` to `--fast` (`make ci-fast`)**:
   - Integration tests (`loinc-core/tests/main.rs`) and example tests (`examples/check_release.rs`) via `cargo nextest run --profile ci --workspace --all-targets --all-features`.
   - Doctests (`cargo test --workspace --doc`).
-  - Documentation build with `-D warnings` (`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace`).
+  - Documentation build with `-D warnings` (`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --all-features`).
   - Website static checks (`pnpm run check:locales` and `pnpm run check` in `loinc-rust.github.io/`).
 - **Deferred from `--fast` to `--full` (`bin/ci-local --full`)**:
   - `cargo clippy --workspace --all-targets --all-features -- -D warnings`.

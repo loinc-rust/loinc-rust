@@ -1,0 +1,34 @@
+#!/bin/sh
+# Install a pinned, checked cargo-audit release on a Linux CI runner
+# (spec/containerization-with-podman rule 6).
+#
+# Usage:
+#   bin/install-cargo-audit DIR
+
+set -eu
+
+[ $# -eq 1 ] || { echo "usage: bin/install-cargo-audit DIR" >&2; exit 2; }
+dir=$1
+version=0.23.0
+
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64)
+        target=x86_64-unknown-linux-gnu
+        sha=b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59 ;;
+    Linux-aarch64)
+        target=aarch64-unknown-linux-gnu
+        sha=00eff3158429b9629abe8748e971f29f99ee53d4cff54a25072cbb15167bdda8 ;;
+    *) echo "error: no pinned cargo-audit for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
+
+name=cargo-audit-$target-v$version
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/cargo-audit.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+curl -fsSL --retry 2 "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v$version/$name.tgz" \
+    -o "$tmp/$name.tgz"
+echo "$sha  $tmp/$name.tgz" | sha256sum -c - >/dev/null
+tar -xzf "$tmp/$name.tgz" -C "$tmp" "$name/cargo-audit"
+mkdir -p "$dir"
+install -m 0755 "$tmp/$name/cargo-audit" "$dir/cargo-audit"
+"$dir/cargo-audit" audit --version

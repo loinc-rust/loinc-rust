@@ -190,6 +190,112 @@ fn repository_input(manifest: &std::path::Path, path: &str) -> Option<String> {
     Some(std::fs::read_to_string(manifest.join("..").join(path)).expect(path))
 }
 
+/// A workflow without its comments, which run nothing.
+fn live(workflow: &str) -> String {
+    workflow
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .map(|line| line.split_once(" #").map_or(line, |(code, _)| code))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A workflow file, without its comments.
+fn workflow_file(name: &str) -> Option<String> {
+    repository_file(&format!(".github/workflows/{name}")).map(|text| live(&text))
+}
+
+/// The shell lines of each `run:` value in a workflow.
+fn run_lines(workflow: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut block = None;
+    for line in live(workflow).lines() {
+        let text = line.trim_start();
+        let indent = line.len().saturating_sub(text.len());
+        if let Some(depth) = block {
+            if text.is_empty() || indent > depth {
+                lines.push(text.to_owned());
+                continue;
+            }
+            block = None;
+        }
+        let (text, dash) = text
+            .strip_prefix("- ")
+            .map_or((text, 0), |rest| (rest, 2_usize));
+        if let Some(value) = text.strip_prefix("run:") {
+            let value = value.trim();
+            if value.starts_with(['|', '>']) {
+                block = Some(indent.saturating_add(dash));
+            } else {
+                lines.push(value.to_owned());
+            }
+        }
+    }
+    lines
+}
+
+/// Whether a step runs `command`, rather than merely mentioning it. A
+/// workflow that switches anything off for good can be relied on for nothing.
+fn runs(workflow: &str, command: &str) -> bool {
+    let switched_off = live(workflow).lines().any(|line| {
+        let line = line.trim_start();
+        let line = line.strip_prefix("- ").unwrap_or(line);
+        matches!(line.trim_end(), "if: false" | "if: ${{ false }}")
+    });
+    !switched_off
+        && run_lines(workflow).iter().any(|line| {
+            line.split(['(', ';', '|', '&']).any(|part| {
+                let mut part = part.trim_start();
+                loop {
+                    let found = part
+                        .strip_prefix(command)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ')']));
+                    if found {
+                        return true;
+                    }
+                    // Skip a leading `NAME=value`.
+                    match part.split_once(' ') {
+                        Some((word, rest)) if word.contains('=') => part = rest.trim_start(),
+                        _ => return false,
+                    }
+                }
+            })
+        })
+}
+
+#[test]
+fn a_mention_of_a_command_does_not_run_it() {
+    // spec/tests/optimizations rule 10.
+    for disabled in [
+        "      - run: \"true\" # bin/test-container\n",
+        "      # - run: bin/test-container\n",
+        "      - run: |\n          true # bin/test-container\n",
+        "      - run: echo bin/test-container\n",
+        "      - name: bin/test-container\n",
+        "      - if: false\n        run: bin/test-container\n",
+        "      - run: bin/test-container\n        if: ${{ false }}\n",
+        "      - run: bin/test-container-runtime\n",
+        "      - run: |\n          true\n        env:\n          X: bin/test-container\n",
+    ] {
+        assert!(!runs(disabled, "bin/test-container"), "{disabled}");
+    }
+    for enabled in [
+        "      - run: bin/test-container\n",
+        "        run: |\n          cd x\n\n          DIR=1 bin/test-container host\n",
+        "      - run: |\n          dir=$(bin/test-container)\n",
+        "      - run: cd x && bin/test-container\n",
+    ] {
+        assert!(runs(enabled, "bin/test-container"), "{enabled}");
+    }
+}
+
+/// The step that checks an installed executable's machine type.
+fn architecture_check(path: &str) -> String {
+    format!(
+        "./.github/scripts/check-windows-architecture.ps1 -Path {path} -Architecture $env:RUNNER_ARCH"
+    )
+}
+
 /// Whether a job of `release.yml` lists `target` among its `targets`.
 fn builds(workflow: &str, target: &str) -> bool {
     workflow
@@ -204,7 +310,7 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
     // spec/homebrew rules 1-2.
     let (Some(formula), Some(workflow)) = (
         repository_file("homebrew-tap/Formula/loinc.rb"),
-        repository_file(".github/workflows/release.yml"),
+        workflow_file("release.yml"),
     ) else {
         return;
     };
@@ -222,10 +328,10 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
     assert!(workflow.contains("default: false"));
     assert!(workflow.contains("needs.version.outputs.commit == github.sha"));
     assert!(workflow.contains("ref: ${{ needs.version.outputs.commit }}"));
-    let brew = repository_file(".github/workflows/homebrew.yml").expect("workspace workflow");
-    assert!(brew.contains("shasum -a 256 -c -"));
+    let brew = workflow_file("homebrew.yml").expect("workspace workflow");
+    assert!(runs(&brew, "shasum -a 256 -c -"));
     assert!(!brew.contains("install/HEAD"));
-    let mac = repository_file(".github/workflows/macos.yml").expect("workspace workflow");
+    let mac = workflow_file("macos.yml").expect("workspace workflow");
     assert!(mac.contains("  pull_request:"));
     assert!(workflow.contains(r#"if [ "$TAG" != "v$version" ]"#));
     let digests: Vec<&str> = formula
@@ -253,10 +359,46 @@ fn homebrew_formula_installs_pinned_builds_of_the_release_targets() {
     assert!(!formula.contains("depends_on"), "{formula}");
 }
 
+/// Whether a line of `page` says that `manager` is not yet available.
+fn marked_pending(page: &str, manager: &str) -> bool {
+    page.lines().any(|line| {
+        let line = line.to_lowercase();
+        line.contains("not yet available") && line.contains(manager)
+    })
+}
+
+/// What `llms.json` records for a package manager.
+fn available(json: &str, manager: &str) -> bool {
+    let entry = json
+        .split_once(&format!("\"manager\": \"{manager}\""))
+        .and_then(|(_, rest)| rest.split('}').next())
+        .expect(manager);
+    let available = entry.contains("\"available\": true");
+    assert_ne!(
+        available,
+        entry.contains("\"available\": false"),
+        "{manager}"
+    );
+    assert_ne!(
+        available,
+        entry.contains("Not yet available"),
+        "{manager}: note"
+    );
+    available
+}
+
+#[test]
+fn one_managers_notice_does_not_stand_for_anothers() {
+    let page = "winget install loinc  # not yet available\nchoco install loinc  # Windows\n";
+    assert!(marked_pending(page, "winget"));
+    assert!(!marked_pending(page, "choco"));
+}
+
 #[test]
 fn install_directions_agree_everywhere() {
-    // spec/homebrew and spec/winget: every page gives the same commands, and
-    // until winget has the package, every page says so.
+    // spec/homebrew, spec/winget rule 6 and spec/chocolatey rule 6: every page
+    // gives the same commands, and says that a package is not yet available
+    // exactly when llms.json does.
     let pages = [
         "README.md",
         "loinc-cli/README.md",
@@ -270,7 +412,8 @@ fn install_directions_agree_everywhere() {
     if texts.len() < pages.len() {
         return;
     }
-    let pending = |text: &str| text.to_lowercase().contains("not yet available");
+    let json = texts.last().expect("llms.json");
+    let managers = [("winget", "winget"), ("choco", "Chocolatey")];
     for (page, text) in pages.iter().zip(&texts) {
         for command in [
             "brew install loinc-rust/tap/loinc",
@@ -284,9 +427,24 @@ fn install_directions_agree_everywhere() {
         ] {
             assert!(text.contains(command), "{page}: {command}");
         }
-        assert_eq!(pending(text), pending(&texts[0]), "{page}");
         if page.ends_with("llms.json") {
-            assert_eq!(pending(text), text.contains("\"available\": false"));
+            continue;
+        }
+        for (word, manager) in managers {
+            assert_eq!(
+                marked_pending(text, word),
+                !available(json, manager),
+                "{page}: {manager}"
+            );
+        }
+        // A notice that names no manager could not be checked.
+        for line in text.lines() {
+            let line = line.to_lowercase();
+            assert!(
+                !line.contains("not yet available")
+                    || managers.iter().any(|(word, _)| line.contains(word)),
+                "{page}: {line}"
+            );
         }
     }
 }
@@ -298,8 +456,8 @@ fn cargo_dist_installers_cover_every_release_target() {
         repository_file("dist-workspace.toml"),
         repository_file("Cargo.toml"),
         repository_file("bin/make-dist"),
-        repository_file(".github/workflows/release.yml"),
-        repository_file(".github/workflows/dist.yml"),
+        workflow_file("release.yml"),
+        workflow_file("dist.yml"),
         repository_file("spec/cargo-dist/index.md"),
     ) else {
         return;
@@ -322,12 +480,18 @@ fn cargo_dist_installers_cover_every_release_target() {
     }
     let dist_sha = "85bb7c989c9845f0a49fa6dd222cd364620e1c6af083efc7362c7a9919fc3727";
     assert!(release.contains(dist_sha));
-    assert!(release.contains("bin/make-dist"));
+    assert!(runs(&release, "bin/make-dist"));
     assert!(release.contains("checker=bin/check-release-binary"));
     for binary in ["loinc", "loinc.exe"] {
-        assert!(release.contains(&format!(r#"sh "$checker" "$target" "$stage/{binary}""#)));
+        assert!(runs(
+            &release,
+            &format!(r#"sh "$checker" "$target" "$stage/{binary}""#)
+        ));
     }
-    assert!(release.contains("sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS"));
+    assert!(runs(
+        &release,
+        "sha256sum loinc-cli-* dist-manifest.json sha256.sum >> SHA256SUMS"
+    ));
     let (before, after) = release
         .split_once(r#"../source/bin/check-release-assets "${TAG#v}" ."#)
         .expect("verify the final set of release files");
@@ -335,18 +499,16 @@ fn cargo_dist_installers_cover_every_release_target() {
     assert!(after.contains("subject-checksums: dist/SHA256SUMS"));
     assert!(after.contains("gh release create"));
     for installer in ["loinc-cli-installer.sh", "loinc-cli-installer.ps1"] {
-        assert!(dist_wf.contains(&format!(
-            r#"bin/fetch-dist-installer "$VERSION" {installer} "$RUNNER_TEMP""#
-        )));
+        assert!(runs(
+            &dist_wf,
+            &format!(r#"bin/fetch-dist-installer "$VERSION" {installer} "$RUNNER_TEMP""#)
+        ));
     }
     assert!(spec.contains("0.33.1"));
     assert!(spec.contains(dist_sha));
-    assert!(
-        dist_wf
-            .contains("check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH")
-    );
+    assert!(runs(&dist_wf, &architecture_check("$bin")));
     // spec/tests/optimizations rule 8. Installer jobs also use macOS runners.
-    let retry = repository_file(".github/workflows/retry.yml").expect("workspace");
+    let retry = workflow_file("retry.yml").expect("workspace");
     assert!(dist_wf.lines().any(|line| line == "name: cargo-dist"));
     assert!(
         retry
@@ -363,7 +525,7 @@ fn apt_repository_and_packages_follow_the_apt_spec() {
         repository_file("bin/make-apt-repo"),
         repository_file("bin/test-deb"),
         repository_file("spec/apt/index.md"),
-        repository_file(".github/workflows/apt.yml"),
+        workflow_file("apt.yml"),
     ) else {
         return;
     };
@@ -395,36 +557,34 @@ fn the_release_builds_the_archives_the_winget_manifest_pins() {
     // spec/winget rules 1-2 and 4-5.
     let (Some(script), Some(workflow)) = (
         repository_file("bin/make-winget-manifest"),
-        repository_file(".github/workflows/release.yml"),
+        workflow_file("release.yml"),
     ) else {
         return;
     };
-    let ci = repository_file(".github/workflows/ci.yml").expect("workspace CI");
+    let ci = workflow_file("ci.yml").expect("workspace CI");
     assert!(ci.contains("target-feature=+crt-static"));
-    assert!(
-        ci.contains(r#"bin/check-release-binary "$target" "target/$target/release/loinc.exe""#)
-    );
+    assert!(runs(
+        &ci,
+        r#"bin/check-release-binary "$target" "target/$target/release/loinc.exe""#
+    ));
     for target in ["aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"] {
         assert!(script.contains(&format!("-{target}.zip")), "{target}");
         assert!(builds(&workflow, target), "{target}");
         assert!(ci.contains(target), "{target}");
     }
-    let install = repository_file(".github/workflows/winget.yml").expect("workspace workflow");
+    let install = workflow_file("winget.yml").expect("workspace workflow");
     let checker = repository_file(".github/scripts/check-windows-architecture.ps1")
         .expect("workspace installer architecture check");
     assert!(checker.contains("PEHeaders.CoffHeader.Machine"));
     assert!(ci.contains("check-windows-architecture.ps1"));
-    assert!(
-        install
-            .contains("check-windows-architecture.ps1 -Path $bin -Architecture $env:RUNNER_ARCH")
-    );
+    assert!(runs(&install, &architecture_check("$bin")));
     assert!(install.contains("MANIFEST: ${{ steps.manifest.outputs.directory }}"));
     assert!(install.contains("path: ${{ steps.manifest.outputs.directory }}"));
-    assert!(install.contains("gh release download v"));
+    assert!(runs(&install, "gh release download"));
     assert!(install.contains("Get-FileHash -Algorithm SHA256"));
     assert!(install.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
     assert!(workflow.contains("target-feature=+crt-static"));
-    assert!(workflow.contains("sha256sum *.tar.gz *.zip > SHA256SUMS"));
+    assert!(runs(&workflow, "sha256sum *.tar.gz *.zip > SHA256SUMS"));
 }
 
 #[test]
@@ -432,8 +592,8 @@ fn chocolatey_package_pins_the_release_windows_archives() {
     // spec/chocolatey rules 1-5.
     let (Some(script), Some(workflow), Some(choco_wf), Some(spec)) = (
         repository_file("bin/make-choco-package"),
-        repository_file(".github/workflows/release.yml"),
-        repository_file(".github/workflows/chocolatey.yml"),
+        workflow_file("release.yml"),
+        workflow_file("chocolatey.yml"),
         repository_file("spec/chocolatey/index.md"),
     ) else {
         return;
@@ -450,15 +610,13 @@ fn chocolatey_package_pins_the_release_windows_archives() {
     assert!(choco_wf.contains("default: false"));
     assert!(choco_wf.contains("windows-latest"));
     assert!(choco_wf.contains("windows-11-arm"));
-    assert!(choco_wf.contains("bin/make-choco-package"));
-    assert!(choco_wf.contains("choco pack"));
-    assert!(choco_wf.contains("choco install loinc"));
-    assert!(choco_wf.contains("choco uninstall loinc"));
+    assert!(runs(&choco_wf, "bin/make-choco-package"));
+    assert!(runs(&choco_wf, "choco pack"));
+    assert!(runs(&choco_wf, "choco install loinc"));
+    assert!(runs(&choco_wf, "choco uninstall loinc"));
     assert!(choco_wf.contains("CHOCOLATEY_API_KEY"));
     assert!(choco_wf.contains("https://push.chocolatey.org/"));
-    assert!(choco_wf.contains(
-        "check-windows-architecture.ps1 -Path $installedBin -Architecture $env:RUNNER_ARCH"
-    ));
+    assert!(runs(&choco_wf, &architecture_check("$installedBin")));
     assert!(choco_wf.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
     assert!(spec.contains("CHOCOLATEY_API_KEY"));
 }
@@ -469,8 +627,8 @@ fn scoop_manifest_pins_the_release_windows_archives() {
     let (Some(script), Some(manifest), Some(workflow), Some(scoop_wf), Some(spec)) = (
         repository_file("bin/make-scoop-manifest"),
         repository_file("scoop-bucket/bucket/loinc.json"),
-        repository_file(".github/workflows/release.yml"),
-        repository_file(".github/workflows/scoop.yml"),
+        workflow_file("release.yml"),
+        workflow_file("scoop.yml"),
         repository_file("spec/scoop/index.md"),
     ) else {
         return;
@@ -494,12 +652,10 @@ fn scoop_manifest_pins_the_release_windows_archives() {
     assert!(manifest.contains("\"bin\": \"loinc.exe\""));
     assert!(scoop_wf.contains("windows-latest"));
     assert!(scoop_wf.contains("windows-11-arm"));
-    assert!(scoop_wf.contains("bin/make-scoop-manifest"));
-    assert!(scoop_wf.contains("scoop install $manifest"));
-    assert!(scoop_wf.contains("scoop uninstall loinc"));
-    assert!(scoop_wf.contains(
-        "check-windows-architecture.ps1 -Path $installedBin -Architecture $env:RUNNER_ARCH"
-    ));
+    assert!(runs(&scoop_wf, "bin/make-scoop-manifest"));
+    assert!(runs(&scoop_wf, "scoop install $manifest"));
+    assert!(runs(&scoop_wf, "scoop uninstall loinc"));
+    assert!(runs(&scoop_wf, &architecture_check("$installedBin")));
     assert!(scoop_wf.contains(r#""loinc $env:VERSION" -cne (loinc --version)"#));
     assert!(spec.contains("make publish-scoop"));
 }
@@ -531,12 +687,104 @@ fn suggested_commands_accept_a_leading_hyphen() {
 }
 
 #[test]
+fn workflows_pin_what_they_download() {
+    // spec/tests/optimizations rules 9 and 11, container rule 6.
+    let (Some(ci), Some(choco), Some(scoop), Some(container)) = (
+        workflow_file("ci.yml"),
+        workflow_file("chocolatey.yml"),
+        workflow_file("scoop.yml"),
+        workflow_file("container.yml"),
+    ) else {
+        return;
+    };
+    assert!(runs(
+        &ci,
+        "cargo install cargo-llvm-cov --version 0.9.2 --locked"
+    ));
+    let rustdoc = r#"RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --all-features"#;
+    assert!(runs(&ci, rustdoc), "{rustdoc}");
+    assert!(!choco.contains("Invoke-Expression"));
+    assert!(!choco.contains("DownloadString"));
+    assert!(!scoop.contains("get.scoop.sh"));
+    assert!(scoop.contains("Get-FileHash -Algorithm SHA256"));
+    assert!(runs(&container, "bin/install-cargo-audit"));
+    assert!(container.contains("REQUIRE_CARGO_AUDIT: '1'"));
+}
+
+#[test]
+fn the_checks_that_block_a_merge_exist() {
+    // spec/tests/optimizations rule 12. A renamed job would leave its
+    // required check waiting for ever.
+    let (Some(ci), Some(macos), Some(container), Some(spec)) = (
+        workflow_file("ci.yml"),
+        workflow_file("macos.yml"),
+        workflow_file("container.yml"),
+        repository_file("spec/tests/optimizations/index.md"),
+    ) else {
+        return;
+    };
+    for (workflow, job, check) in [
+        (&ci, "fmt + clippy + test", "fmt + clippy + test"),
+        (&ci, "Test on Windows", "Test on Windows"),
+        (
+            &ci,
+            "Scripts, git hook, and Markdown",
+            "Scripts, git hook, and Markdown",
+        ),
+        (
+            &ci,
+            "Line coverage of at least 99%",
+            "Line coverage of at least 99%",
+        ),
+        (
+            &ci,
+            "MSRV (current stable minus 2)",
+            "MSRV (current stable minus 2)",
+        ),
+        (&ci, "Website (check + build)", "Website (check + build)"),
+        (&macos, "Test on macOS", "Test on macOS"),
+        (
+            &container,
+            "Podman independence (${{ matrix.os }})",
+            "Podman independence (ubuntu-latest)",
+        ),
+        (
+            &container,
+            "Podman independence (${{ matrix.os }})",
+            "Podman independence (ubuntu-24.04-arm)",
+        ),
+        (
+            &container,
+            "Verify transferred bundle (${{ matrix.arch }})",
+            "Verify transferred bundle (amd64)",
+        ),
+        (
+            &container,
+            "Verify transferred bundle (${{ matrix.arch }})",
+            "Verify transferred bundle (arm64)",
+        ),
+    ] {
+        assert!(workflow.contains("pull_request:"), "{check}");
+        assert!(
+            workflow
+                .lines()
+                .any(|line| line.trim() == format!("name: {job}")),
+            "{check}"
+        );
+        assert!(spec.contains(&format!("`{check}`")), "{check}");
+    }
+    assert!(container.contains("os: [ubuntu-latest, ubuntu-24.04-arm]"));
+    assert!(container.contains("arch: amd64"));
+    assert!(container.contains("arch: arm64"));
+}
+
+#[test]
 fn containerfile_and_scripts_follow_the_podman_spec() {
     // spec/containerization-with-podman rules 1-8.
     let (Some(cf), Some(ci), Some(wf), Some(exc)) = (
         repository_file("Containerfile"),
         repository_file(".containerignore"),
-        repository_file(".github/workflows/container.yml"),
+        workflow_file("container.yml"),
         repository_file("spec/containerization-with-podman/exceptions.json"),
     ) else {
         return;
@@ -560,14 +808,14 @@ fn containerfile_and_scripts_follow_the_podman_spec() {
 
     assert!(wf.contains("ubuntu-latest"));
     assert!(wf.contains("ubuntu-24.04-arm"));
-    assert!(wf.contains("bin/test-container"));
-    assert!(wf.contains("bin/test-container-runtime"));
-    assert!(wf.contains("bin/rescan-container"));
+    assert!(runs(&wf, "bin/test-container"));
+    assert!(runs(&wf, "bin/test-container-runtime"));
+    assert!(runs(&wf, "bin/rescan-container"));
     assert!(wf.contains("REQUIRE_FRESH_STORE: '1'"));
     assert!(wf.contains("needs.container.outputs"));
     let runtime = repository_file("bin/test-container-runtime").expect("workspace runtime");
     assert!(runtime.contains("--pull=never"));
-    assert!(wf.contains("bin/update-container-pins --check"));
+    assert!(runs(&wf, "bin/update-container-pins --check"));
     assert!(!wf.contains("uses: docker/"));
     assert!(!wf.contains("uses: google-github-actions/"));
 

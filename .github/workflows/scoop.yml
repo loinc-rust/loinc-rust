@@ -41,7 +41,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
             $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
-            Invoke-RestMethod -Uri 'https://get.scoop.sh' -OutFile $installer
+            # The installer at a pinned commit, checked before it runs.
+            $commit = 'e983215f03f87e63e341337fe106fb5fc9c35bd1'
+            Invoke-RestMethod -Uri "https://raw.githubusercontent.com/ScoopInstaller/Install/$commit/install.ps1" -OutFile $installer
+            $expected = '4d2e09ddc6deba5268dc8125f5234c16327cc3f39b104172e91fe3838ac9c639'
+            if ((Get-FileHash -Algorithm SHA256 $installer).Hash -ne $expected) { throw 'the Scoop installer differs from the pinned one' }
             & $installer -RunAsAdmin
             $shims = Join-Path $env:USERPROFILE 'scoop\shims'
             Add-Content -Path $env:GITHUB_PATH -Value $shims

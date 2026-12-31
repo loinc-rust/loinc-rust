@@ -314,7 +314,8 @@ pub enum AnswerIndexError {
     Lists(TableError),
     /// An error reading `LoincAnswerListLink.csv`.
     Links(TableError),
-    /// A row disagrees with earlier rows of its list on the name or on `ExtDefinedYN`.
+    /// A row disagrees with earlier rows of its list on the name, on
+    /// `ExtDefinedYN`, or on an OID, code system or link that both give.
     InconsistentList {
         /// The row's starting line in the list file.
         line: usize,
@@ -380,6 +381,18 @@ fn sort_answers(answers: &mut [Answer]) {
     answers.sort_by_key(|a| (a.sequence.is_none(), a.sequence));
 }
 
+/// Keep the first value given for a list; `false` when a later row gives another.
+fn merge(kept: &mut Option<String>, value: Option<String>) -> bool {
+    match (kept.as_ref(), value) {
+        (None, value) => {
+            *kept = value;
+            true
+        }
+        (Some(_), None) => true,
+        (Some(first), Some(value)) => *first == value,
+    }
+}
+
 impl AnswerIndex {
     /// Build an index from `AnswerList.csv` and `LoincAnswerListLink.csv`
     /// (spec/09 rules 6-8).
@@ -413,16 +426,13 @@ impl AnswerIndex {
             if list.name != row.list_name || list.is_external() != row.external {
                 return Err(AnswerIndexError::InconsistentList { line, code });
             }
-            if list.oid.is_none() {
-                list.oid.clone_from(&row.oid);
-            }
+            let mut agrees = merge(&mut list.oid, row.oid);
             if let AnswerListKind::External { code_system, link } = &mut list.kind {
-                if code_system.is_none() {
-                    code_system.clone_from(&row.external_code_system);
-                }
-                if link.is_none() {
-                    link.clone_from(&row.external_link);
-                }
+                agrees &= merge(code_system, row.external_code_system);
+                agrees &= merge(link, row.external_link);
+            }
+            if !agrees {
+                return Err(AnswerIndexError::InconsistentList { line, code });
             }
             match (&mut list.kind, row.answer) {
                 (AnswerListKind::External { .. }, _) => {}

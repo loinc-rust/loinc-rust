@@ -89,7 +89,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-r
 # or with winget (Windows): not yet available
 winget install loinc
 
-# or with Chocolatey (Windows): not yet available
+# or with Chocolatey (Windows)
 choco install loinc
 
 # or with Scoop (Windows)

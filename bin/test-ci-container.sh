@@ -79,6 +79,25 @@ ENTRYPOINT ["/usr/bin/loinc"]'; do
 )
 pass "bin/check-container-pins enforces Podman supply-chain rules"
 
+# A newer base image digest fails the check (spec/containerization-with-podman rule 8).
+(
+    mkdir -p "$TMP_BASE/pins/bin"
+    cp "$REPO_ROOT/bin/update-container-pins" "$TMP_BASE/pins/bin/"
+    cat > "$TMP_BASE/pins/bin/curl" <<'EOF'
+#!/bin/sh
+case "$1" in
+    -fsSI) echo "docker-content-digest: sha256:newer" ;;
+    *) echo '{"token":"t"}' ;;
+esac
+EOF
+    chmod +x "$TMP_BASE/pins/bin/curl"
+    if PATH="$TMP_BASE/pins/bin:$PATH" "$TMP_BASE/pins/bin/update-container-pins" --check >"$TMP_BASE/pins/log" 2>&1; then
+        fail "a stale digest pin passed the check"
+    fi
+    assert_contains "$(cat "$TMP_BASE/pins/log")" "5 digest update(s) available" "stale pins"
+)
+pass "bin/update-container-pins fails on a stale pin"
+
 # Container vulnerability scan coverage and exception gates (spec/containerization-with-podman rule 6)
 (
     mkdir -p "$TMP_BASE/policy/bin" "$TMP_BASE/policy/target/container"
@@ -92,8 +111,12 @@ pass "bin/check-container-pins enforces Podman supply-chain rules"
 #!/bin/sh
 cat "$MOCK_TRIVY_JSON"
 EOF
-    printf '#!/bin/sh\nexit 0\n' > "$mock_bin/cargo-audit"
+    printf '#!/bin/sh\necho "$*" >> "$MOCK_AUDIT_CALLS"\nexit "${MOCK_AUDIT_STATUS:-0}"\n' > "$mock_bin/cargo-audit"
     chmod +x "$mock_bin/trivy" "$mock_bin/cargo-audit"
+    export MOCK_AUDIT_CALLS="$TMP_BASE/audit-calls"
+    # A CARGO_HOME with an advisory database, so an offline audit runs.
+    export CARGO_HOME="$TMP_BASE/cargo-home"
+    mkdir -p "$CARGO_HOME/advisory-db"
     report="$TMP_BASE/trivy.json"
     exc="$TMP_BASE/exceptions.json"
     printf '{"exceptions":[]}\n' > "$exc"
@@ -117,6 +140,23 @@ EOF
     # Complete lockfile report passes.
     printf '{"Results":[{"Type":"cargo","Packages":%s,"Vulnerabilities":[]}]}\n' "$pkgs" > "$report"
     PATH="$mock_bin:$PATH" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null || fail "clean 8-package report should pass"
+
+    # cargo-audit's verdict counts, and it can be required.
+    grep -q '^audit ' "$MOCK_AUDIT_CALLS" || fail "cargo-audit was not run"
+    if PATH="$mock_bin:$PATH" MOCK_AUDIT_STATUS=1 MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >/dev/null 2>&1; then
+        fail "a cargo-audit failure was ignored"
+    fi
+    mkdir "$TMP_BASE/mock-no-audit"
+    cp "$mock_bin/trivy" "$TMP_BASE/mock-no-audit/"
+    no_audit=$TMP_BASE/mock-no-audit:$(printf '%s' "$PATH" | tr ':' '\n' | while read -r d; do
+        [ -x "$d/cargo-audit" ] || printf '%s:' "$d"
+    done)
+    PATH="$no_audit" MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >log 2>&1 || fail "cargo-audit is optional by default"
+    assert_contains "$(cat log)" "cargo-audit not installed" "say what was skipped"
+    if PATH="$no_audit" REQUIRE_CARGO_AUDIT=1 MOCK_TRIVY_JSON="$report" bin/scan-container --offline --exceptions "$exc" >log 2>&1; then
+        fail "a required cargo-audit was missing"
+    fi
+    assert_contains "$(cat log)" "cargo-audit is required" "missing required audit"
 
     # Fixable HIGH must be blocked even when listed in exceptions.
     printf '{"exceptions":[{"id":"CVE-2099-0001","reason":"test","owner":"sec","mitigation":"none","expires":"2099-12-31"}]}\n' > "$exc"
@@ -188,6 +228,17 @@ EOF
     touch target/container/old/stale.oci.tar
     export PATH="$vdir/bin:$PATH" CONTAINER_ENGINE="$vdir/bin/podman"
     export calls="$vdir/calls" clean="$vdir/clean.json"
+    # The build inputs are a Git checkout of their own (rule 5). Hooks export
+    # variables that would point Git at the real repository instead.
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+    printf '*\n!loinc-core/**\n**/*.pem\n' > .containerignore
+    mkdir -p loinc-core/src
+    echo '// committed' > loinc-core/src/lib.rs
+    git init -q
+    git add -f Cargo.toml Cargo.lock Containerfile .containerignore rust-toolchain.toml loinc-core
+    git -c user.name=test -c user.email=test@example.invalid commit -qm inputs
+    commit=$(git rev-parse HEAD)
     awk -F '"' '/^name = / { name=$2 } /^version = "/ { print name, $2 }' Cargo.lock |
         jq -Rn '[inputs | split(" ") | {Name:.[0],Version:.[1]}] | {Results:[{Type:"cargo",Packages:.}]}' > "$clean"
     cat > bin/trivy <<'EOF'
@@ -300,8 +351,8 @@ case "$1" in
     *) exit 1 ;;
 esac
 EOF
-    printf '#!/bin/sh\nexit 0\n' > bin/cargo
-    chmod +x bin/trivy bin/podman bin/cargo bin/skopeo
+    printf '#!/bin/sh\nexit 0\n' > bin/cargo-audit
+    chmod +x bin/trivy bin/podman bin/cargo-audit bin/skopeo
 
     # Sign two distinct archives so that rejection of the last image exercises
     # the whole bundle before the publisher touches the manifest.
@@ -323,11 +374,45 @@ EOF
         tar -cf "inputs/$name" -C "$arc_root" oci-layout index.json blobs
     done
     export CONTAINER_SIGNING_KEY="$vdir/keys/rel.key.pem"
+    channel_name=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
     bin/make-container --arch all --output "$bundle" >/dev/null
+    assert_eq "$commit" "$(jq -r '.predicate.buildDefinition.externalParameters.commit' "$bundle/loinc-9.9.9.provenance.intoto.json")" "signed commit"
     if bin/make-container --arch amd64 --output "$bundle" >output 2>&1; then
         fail "accepted stale arm64 artifact"
     fi
     assert_contains "$(cat output)" "unrelated artifact" "stale archive diagnostic"
+
+    # rule 5. A signed build refuses inputs that are not in the commit.
+    refuse_dirty() {
+        if bin/make-container --arch amd64 --output dirty > output 2>&1; then
+            fail "signed a build with $1"
+        fi
+        assert_contains "$(cat output)" "build inputs differ from HEAD" "$1"
+        [ ! -e dirty ] || fail "began a build with $1"
+    }
+    echo '// edited' >> loinc-core/src/lib.rs
+    refuse_dirty "an edited source file"
+    git checkout -q loinc-core/src/lib.rs
+    echo '// new' > loinc-core/src/new.rs
+    refuse_dirty "an untracked source file"
+    rm loinc-core/src/new.rs
+    echo 'loinc-core/src/table.csv' > .git/info/exclude
+    echo 'rows' > loinc-core/src/table.csv
+    refuse_dirty "an ignored file in the build context"
+    rm loinc-core/src/table.csv
+    # An unsigned build may proceed, but says so.
+    echo '// edited' >> loinc-core/src/lib.rs
+    env -u CONTAINER_SIGNING_KEY bin/make-container --arch amd64 --output unsigned > /dev/null 2>&1
+    assert_eq "$commit-dirty" "$(jq -r '.predicate.buildDefinition.externalParameters.commit' unsigned/*.provenance.intoto.json)" "unsigned dirty commit"
+    git checkout -q loinc-core/src/lib.rs
+    # The builder is recorded as observed, and a rootful one does not verify.
+    (export ROOTLESS=false CONTAINER_ALLOW_ROOTFUL=1
+        bin/make-container --arch amd64 --output rootful > /dev/null)
+    assert_eq "podman/rootful/$channel_name" "$(jq -r '.predicate.runDetails.builder.id' rootful/*.provenance.intoto.json)" "rootful builder"
+    if bin/verify-container --public-key keys/rel.pub.pem rootful > output 2>&1; then
+        fail "verified a rootful build"
+    fi
+    assert_contains "$(cat output)" "signed build inputs" "rootful provenance"
 
     # rule 5. A substituted cache tag must not reach the build.
     channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
@@ -364,6 +449,8 @@ EOF
     reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies |= map({})' "signed build inputs"
     reject_metadata "$prov" '.predicate.buildDefinition.resolvedDependencies[0].digest.sha256=("a"*64)' "signed build inputs"
     reject_metadata "$prov" '.subject[0].annotations.architecture="arm64"' "platform differs"
+    reject_metadata "$prov" '.predicate.buildDefinition.externalParameters.commit=("a"*40)' "source commit"
+    reject_metadata "$prov" 'del(.predicate.buildDefinition.externalParameters.commit)' "source commit"
 
     # Rule 7 allows a single platform for transfer tests, but never for publication.
     bin/make-container --arch amd64 --output single >/dev/null
@@ -552,9 +639,6 @@ volume rm" "$(cat "$calls")" "only clean up the volume after a failed store chec
     # Rule 8. Scan the released digest and tagged lockfile, independently
     # of the current branch or any rebuild.
     (
-        git init -q
-        git add Cargo.toml Cargo.lock
-        git -c commit.gpgsign=false -c user.name=Test -c user.email=test@example.invalid commit -qm release
         git -c tag.gpgsign=false tag v9.9.9
         printf 'unreleased\n' > Cargo.lock
         for remote_error in one extra platform os digest malformed multiple; do

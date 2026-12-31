@@ -34,9 +34,14 @@ jobs:
           command -v podman >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y podman jq openssl; }
           command -v jq >/dev/null || { sudo apt-get -qq update && sudo apt-get -qq install -y jq; }
           podman info --format '{{.Host.Security.Rootless}}'
+      - name: Install the pinned cargo-audit
+        run: |
+          bin/install-cargo-audit "$RUNNER_TEMP/tools"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
       - name: Run independence suite
         id: suite
         env:
+          REQUIRE_CARGO_AUDIT: '1'
           TEST_CONTAINER_EXPORT: ${{ runner.temp }}/transfer
           TEST_CONTAINER_ARCH: host
         run: bin/test-container
@@ -45,9 +50,6 @@ jobs:
           name: transfer-${{ matrix.os }}
           path: ${{ runner.temp }}/transfer
           if-no-files-found: error
-      - name: Check pinned image digests (scheduled / manual)
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: bin/update-container-pins --check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -81,6 +83,16 @@ jobs:
           printf '%s' "$TRUSTED_KEY" | base64 -d > "$RUNNER_TEMP/release.pub.pem"
           bin/test-container-runtime "$RUNNER_TEMP/release.pub.pem" transfer
 
+  # A job of its own: a newer digest is a reason to update, not to hold back
+  # the image tests.
+  pins:
+    name: Pinned image digests
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bin/update-container-pins --check
+
   # Leave this job visibly skipped until the first registry is configured.
   rescan:
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && vars.LOINC_OCI_REPOSITORY != ''
@@ -92,7 +104,9 @@ jobs:
       - name: Rescan published image digests
         env:
           REPOSITORY: ${{ vars.LOINC_OCI_REPOSITORY }}
+          REQUIRE_CARGO_AUDIT: '1'
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y skopeo podman
-          bin/rescan-container "$REPOSITORY"
+          bin/install-cargo-audit "$RUNNER_TEMP/tools"
+          PATH="$RUNNER_TEMP/tools:$PATH" bin/rescan-container "$REPOSITORY"

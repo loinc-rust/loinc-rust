@@ -237,6 +237,35 @@ fn list_consistency_errors() {
         flipped,
         AnswerIndexError::InconsistentList { line: 3, .. }
     ));
+    // spec/09 rule 7. An OID, code system or link may not change either.
+    let header = "AnswerListId,AnswerListName,ExtDefinedYN,AnswerStringId,AnswerListOID,ExtDefinedAnswerListCodeSystem,ExtDefinedAnswerListLink\n";
+    let build_rows = |rows: &str| {
+        AnswerIndex::from_readers(format!("{header}{rows}").as_bytes(), links.as_bytes())
+    };
+    for rows in [
+        "LL360-9,A,N,LA6576-8,1.2,,\nLL360-9,A,N,LA6577-6,9.9,,\n",
+        "LL360-9,A,Y,,,x,\nLL360-9,A,Y,,,y,\n",
+        "LL360-9,A,Y,,,,http://a\nLL360-9,A,Y,,,,http://b\n",
+    ] {
+        assert!(
+            matches!(
+                build_rows(rows),
+                Err(AnswerIndexError::InconsistentList { line: 3, .. })
+            ),
+            "{rows}"
+        );
+    }
+    let filled = build_rows(
+        "LL360-9,A,N,LA6576-8,,,\nLL360-9,A,N,LA6577-6,1.2,,\nLL360-9,A,N,LA6578-4,,,\n",
+    )
+    .expect("an empty value disagrees with nothing");
+    assert_eq!(
+        filled
+            .list_str("LL360-9")
+            .and_then(|list| list.oid.as_deref()),
+        Some("1.2")
+    );
+
     let unanswered = build("LL360-9,Pos|Neg,N,,1\n");
     assert!(matches!(
         unanswered,
