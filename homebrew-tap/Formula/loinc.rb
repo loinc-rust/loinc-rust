@@ -1,36 +1,36 @@
 class Loinc < Formula
   desc "Validate LOINC codes, search Loinc.csv, and generate fictional test data"
   homepage "https://loinc-rust.github.io/"
-  version "0.7.1"
+  version "0.7.2"
   license any_of: ["MIT", "Apache-2.0"]
 
   bottle do
-    root_url "https://github.com/loinc-rust/homebrew-tap/releases/download/loinc-0.7.1"
-    sha256 cellar: :any_skip_relocation, arm64_big_sur: "48bad6ef53eb02eb5145009e1cbdd7087659e73962669323c6feab33a960fca1"
-    sha256 cellar: :any_skip_relocation, big_sur:       "f601e3a30177b9174c86bf8636b8100f787e4bc41fb2a1cd60e0a2cb2a1c1a71"
-    sha256 cellar: :any_skip_relocation, arm64_linux:   "5b5d5080b404d25bf9309df22d015d8ef1d599ccd4e1b90c4a34b6144e57a48f"
-    sha256 cellar: :any_skip_relocation, x86_64_linux:  "bb0789a1b797569dc5e0fcc486104f786c6e2a89bf5634c7aba660de227c1a7b"
+    root_url "https://github.com/loinc-rust/homebrew-tap/releases/download/loinc-0.7.2"
+    sha256 cellar: :any_skip_relocation, arm64_big_sur: "3cb05310ab20166b8a7a6ac3d5b5515fc35e0790aef0973cc8b1ff9321f514a2"
+    sha256 cellar: :any_skip_relocation, big_sur:       "b1d6eada3945fb2c28593ce71909d5e93be68720346e44a5bbf96615e27bfee5"
+    sha256 cellar: :any_skip_relocation, arm64_linux:   "0061e7c4c767ad386c76e463dcc472b96c140095aca50ec0f4c73f7830dc599e"
+    sha256 cellar: :any_skip_relocation, x86_64_linux:  "ae0c69db4d74e116c13c86ab7ffea17dcec558c6d30dcbc2101aacffa96a673d"
   end
 
   on_macos do
     on_arm do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.1/loinc-0.7.1-aarch64-apple-darwin.tar.gz"
-      sha256 "1b32f7224e35fededffed9d134e343ebcd638b64fe7dc245c21e83eb04e71b2c"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.2/loinc-0.7.2-aarch64-apple-darwin.tar.gz"
+      sha256 "3424cdb4434c8f7b973771556deac57c37267205970464b749f1602c32840283"
     end
     on_intel do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.1/loinc-0.7.1-x86_64-apple-darwin.tar.gz"
-      sha256 "562772768f130020c40cced2ce40a61f2741c60d0e8b2f3617b1b6cf1113e6e1"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.2/loinc-0.7.2-x86_64-apple-darwin.tar.gz"
+      sha256 "fa0b8658dc7481f0f299bc9517a525ca6729d57ce5a9697000fd5ac017ff7625"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.1/loinc-0.7.1-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "272419e95698e689166446467f96fe8dfc9f4af2712917918ee5f5bb068cb9de"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.2/loinc-0.7.2-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "0e2eaa67baa2aba5e55da64634050e1a093bff5c08d9e3900fb2965fa702c5d9"
     end
     on_intel do
-      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.1/loinc-0.7.1-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "7f43ffef89cdaad39811ca77dc4d7875d972c5741157d2e2f81a8e46a976da3d"
+      url "https://github.com/loinc-rust/loinc-rust/releases/download/v0.7.2/loinc-0.7.2-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "9333e7a0174eca47fca9689fe6bf9b492e86ff4ac74ca1d26441224e6667b540"
     end
   end
 
