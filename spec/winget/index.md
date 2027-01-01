@@ -3,10 +3,9 @@
 `winget install loinc` installs the `loinc` command on Windows
 from the [Windows Package Manager community repository](https://github.com/microsoft/winget-pkgs).
 
-**Pending Microsoft review** (2026-12-30). Version 0.7.1 installs, runs and uninstalls from
-its manifest on x64 and arm64 (rule 4), and the manifest is submitted to
-Microsoft as [microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331).
-The install command does not work until they accept it.
+**Published.** Microsoft accepted version 0.7.1 on 2027-01-01
+([microsoft/winget-pkgs#515331](https://github.com/microsoft/winget-pkgs/pull/515331)).
+A new version is installable only after Microsoft accepts it.
 
 1. The package is `loinc-rust.loinc`, with the moniker `loinc`. It is a portable program in a zip, for x64 and arm64, pinned by SHA-256. It installs no LOINC content.
 2. `.github/workflows/release.yml` builds both zips with the other archives and lists them in `SHA256SUMS`. The C runtime is linked statically, so `loinc.exe` needs no Visual C++ Redistributable. Check the imported DLLs for both architectures and stop if either binary imports a dynamic C or Visual C++ runtime.

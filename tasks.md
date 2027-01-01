@@ -1,5 +1,15 @@
 # Tasks
 
+## Release 0.7.2 (2027-01-01)
+
+Published `0.7.2` from signed tag `v0.7.2` at `24a0b7d` ([PR #38](https://github.com/loinc-rust/loinc-rust/pull/38)): the December 31 audit fixes (PR #37) and help with exit 0 for bare `loinc fake`.
+All 22 release assets passed `bin/check-release-assets 0.7.2`, the six archives and both installers passed `gh attestation verify`, and the four crates are on crates.io.
+Published the website, apt packages, Homebrew bottles and formula, Scoop manifest and Chocolatey package; the `dist.yml`, `apt.yml`, `homebrew.yml`, `scoop.yml`, `winget.yml` and `chocolatey.yml` runs passed.
+No signed OCI image was published: there is no production signing key or registry yet.
+
+- [ ] Chocolatey approval of 0.7.2.
+- [ ] Microsoft acceptance of [winget-pkgs#524941](https://github.com/microsoft/winget-pkgs/pull/524941) (0.7.2).
+
 ## Release 0.7.1 (2026-12-29)
 
 Published `0.7.1` from signed tag `v0.7.1` at `52f9e21` ([PR #30](https://github.com/loinc-rust/loinc-rust/pull/30)).
@@ -16,7 +26,7 @@ record the implementation and verification details.
 
 ### Remaining backlog
 
-- [ ] Monitor [Microsoft submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (updated to `0.7.1` after `winget.yml` run `52646678562` passed on x64 and ARM64). Keep the availability notice until Microsoft accepts the package.
+- [x] Microsoft accepted [submission #515331](https://github.com/microsoft/winget-pkgs/pull/515331) (`0.7.1`) on 2027-01-01, and the winget availability notices are removed.
 - [x] Publish `loinc` 0.7.1 to the Chocolatey Community Repository (`spec/chocolatey/index.md`). Chocolatey approved it on 2026-12-30, and the availability notices are removed.
 - [ ] The [remaining backlog](spec/lessons/ferrohealth/tasks.md#pending) needs a production OCI signing key (`CONTAINER_SIGNING_KEY`) and primary registry (`LOINC_OCI_REPOSITORY`), plus first-language review of website translations.
 
