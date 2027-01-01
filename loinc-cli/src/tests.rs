@@ -120,7 +120,6 @@ fn usage_errors_help_and_version() {
     for bad in [
         &["nope"][..],
         &["code"],
-        &["fake"],
         // The name up to 0.3.2 (spec/11 rule 2).
         &["random", "codes"],
         &["fake", "codes", "--count", "x"],
@@ -138,6 +137,8 @@ fn usage_errors_help_and_version() {
     // spec/11 rule 3: no arguments at all is not a usage error.
     assert!(ok(&[]).contains("Examples:"));
     assert!(ok(&["help", "fake"]).contains("9000000..=9999999"));
+    // spec/11 rule 3: nor is `loinc fake` alone; it prints its own help.
+    assert!(ok(&["fake"]).contains("Usage: loinc fake"));
     assert!(ok(&["filter", "--help"]).contains("--component <VALUE>"));
     assert_eq!(
         ok(&["--version"]),
