@@ -84,7 +84,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/r
 # or with the prebuilt PowerShell installer (Windows)
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"
 
-# or with winget (Windows): not yet available
+# or with winget (Windows)
 winget install loinc
 
 # or with Chocolatey (Windows)

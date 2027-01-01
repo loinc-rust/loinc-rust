@@ -23,7 +23,7 @@ brew install loinc-rust/tap/loinc   # macOS, Linux
 sudo apt install loinc              # Debian, Ubuntu (add the apt repository first; see loinc-cli/README.md#install)
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"
-winget install loinc                # Windows: not yet available, use the PowerShell installer or Cargo
+winget install loinc                # Windows (winget)
 choco install loinc                 # Windows (Chocolatey)
 scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc  # Windows (Scoop)
 cargo install loinc-cli             # any system with Rust

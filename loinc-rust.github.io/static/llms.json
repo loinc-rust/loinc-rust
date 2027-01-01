@@ -102,8 +102,7 @@
 				{
 					"manager": "winget",
 					"platforms": ["Windows"],
-					"available": false,
-					"note": "Not yet available: use the PowerShell installer or Cargo on Windows until the package is published.",
+					"available": true,
 					"id": "loinc-rust.loinc",
 					"install": "winget install loinc",
 					"upgrade": "winget upgrade loinc",

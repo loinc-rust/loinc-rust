@@ -31,7 +31,7 @@ Linux), `sudo apt install loinc` (Debian, Ubuntu, after adding
 `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh | sh`
 (macOS, Linux),
 `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 | iex"`
-(Windows), `winget install loinc` (Windows, not yet available),
+(Windows), `winget install loinc` (Windows),
 `choco install loinc` (Windows),
 `scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc` (Windows),
 or `cargo install loinc-cli`.
