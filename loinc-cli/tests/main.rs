@@ -60,7 +60,7 @@ fn usage_errors_exit_two() {
     assert!(out.stdout.is_empty());
     assert!(text(&out.stderr).contains("Usage:"));
     // spec/11 rule 3: a command without the arguments it needs.
-    assert_eq!(loinc(&["fake"]).status.code(), Some(2));
+    assert_eq!(loinc(&["code"]).status.code(), Some(2));
 }
 
 #[test]
@@ -69,6 +69,11 @@ fn no_arguments_print_the_help() {
     let out = loinc(&[]);
     assert_eq!(out.status.code(), Some(0));
     assert!(text(&out.stdout).contains("Usage: loinc"));
+    assert!(out.stderr.is_empty());
+
+    let out = loinc(&["fake"]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out.stdout).contains("Usage: loinc fake"));
     assert!(out.stderr.is_empty());
 }
 

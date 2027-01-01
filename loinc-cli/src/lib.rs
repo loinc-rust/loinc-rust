@@ -309,8 +309,11 @@ fn dispatch(
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
                     emit(&e.to_string()).map_err(CliError::Output)
                 }
-                // `loinc` alone asks for nothing wrong (spec/11 rule 3).
-                _ if args.is_empty() => emit(&e.to_string()).map_err(CliError::Output),
+                // `loinc` or `loinc fake` alone asks for nothing wrong
+                // (spec/11 rule 3).
+                _ if args.is_empty() || matches!(args, [only] if only == "fake") => {
+                    emit(&e.to_string()).map_err(CliError::Output)
+                }
                 _ => Err(CliError::Usage(e.to_string())),
             };
         }
