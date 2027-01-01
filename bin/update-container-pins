@@ -111,5 +111,6 @@ check_pin "Ubuntu 24.04" \
     bin/test-deb bin/update-container-pins spec/containerization-with-podman/index.md
 
 if [ "$mode" = "check" ] && [ "$updates" -gt 0 ]; then
-    echo "note: $updates digest update(s) available; run bin/update-container-pins --apply" >&2
+    echo "error: $updates digest update(s) available; run bin/update-container-pins --apply" >&2
+    exit 1
 fi

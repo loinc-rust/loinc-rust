@@ -122,7 +122,7 @@ assert_not_contains "$list_no_nextest" "cargo nextest" "CARGO_NEXTEST=0 avoids n
 
 list_fast=$("$SCRIPT_DIR/ci-local" --fast --list)
 assert_contains "$list_fast" "cargo test --workspace --doc" "fast list includes doctests"
-assert_contains "$list_fast" "cargo doc --no-deps --workspace" "fast list includes cargo doc"
+assert_contains "$list_fast" "cargo doc --no-deps --workspace --all-features" "fast list includes cargo doc"
 
 list_full=$("$SCRIPT_DIR/ci-local" --full --list)
 assert_contains "$list_full" "--all-features" "full list includes --all-features"
@@ -1163,6 +1163,17 @@ EOF
     assert_contains "$(cat "$dist_dir/error")" "expected one valid SHA-256" "cargo-dist duplicate digest"
     mv "$dist_dir/sums" "$rel_dir/SHA256SUMS"
     "$make_dist" 9.8.7 "$rel_dir" "$out_dir" >/dev/null
+    # Rule 3: every input archive carries both licenses.
+    mac=loinc-9.8.7-aarch64-apple-darwin.tar.gz
+    cp "$rel_dir/$mac" "$dist_dir/mac-archive"
+    tar -czf "$rel_dir/$mac" -C "$dist_dir/unix" loinc LICENSE-MIT
+    (cd "$rel_dir" && shasum -a 256 -- *.tar.gz *.zip > SHA256SUMS)
+    if "$make_dist" 9.8.7 "$rel_dir" "$dist_dir/bad" >"$dist_dir/error" 2>&1; then
+        fail "bin/make-dist packaged an archive without a license"
+    fi
+    assert_contains "$(cat "$dist_dir/error")" "missing LICENSE-APACHE" "missing license"
+    cp "$dist_dir/mac-archive" "$rel_dir/$mac"
+    (cd "$rel_dir" && shasum -a 256 -- *.tar.gz *.zip > SHA256SUMS)
     . "$SCRIPT_DIR/test-ci-release-assets.sh"
     set -- "$out_dir"/*
     assert_eq 16 "$#" "cargo-dist artifact count"

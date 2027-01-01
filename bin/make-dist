@@ -91,7 +91,8 @@ for target in $UNIX_TARGETS; do
     [ -f "$pkg_dir/loinc" ] || { echo "error: missing loinc binary in loinc-$version-$target.tar.gz" >&2; exit 1; }
     chmod 755 "$pkg_dir/loinc"
     for doc in LICENSE-MIT LICENSE-APACHE; do
-        [ -f "$pkg_dir/$doc" ] && chmod 644 "$pkg_dir/$doc"
+        [ -f "$pkg_dir/$doc" ] || { echo "error: missing $doc in loinc-$version-$target.tar.gz" >&2; exit 1; }
+        chmod 644 "$pkg_dir/$doc"
     done
     if [ -f "$REPO_ROOT/loinc-cli/README.md" ]; then
         cp "$REPO_ROOT/loinc-cli/README.md" "$pkg_dir/README.md"
@@ -118,7 +119,8 @@ for target in $WIN_TARGETS; do
     fi
     [ -f "$win_dir/loinc.exe" ] || { echo "error: missing loinc.exe in loinc-$version-$target.zip" >&2; exit 1; }
     for doc in LICENSE-MIT LICENSE-APACHE; do
-        [ -f "$win_dir/$doc" ] && chmod 644 "$win_dir/$doc"
+        [ -f "$win_dir/$doc" ] || { echo "error: missing $doc in loinc-$version-$target.zip" >&2; exit 1; }
+        chmod 644 "$win_dir/$doc"
     done
     if [ -f "$REPO_ROOT/loinc-cli/README.md" ]; then
         cp "$REPO_ROOT/loinc-cli/README.md" "$win_dir/README.md"

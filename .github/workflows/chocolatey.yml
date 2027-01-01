@@ -41,17 +41,11 @@ jobs:
         run: |
           directory=$(bin/make-choco-package "$VERSION")
           echo "directory=$directory" >> "$GITHUB_OUTPUT"
-      - name: Ensure Chocolatey CLI is available
+      # Both Windows runner images ship Chocolatey. Installing it here would
+      # run an unpinned download.
+      - name: Check that Chocolatey CLI is available
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
-            Set-ExecutionPolicy Bypass -Scope Process -Force
-            [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
-            Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-            $chocoBin = Join-Path $env:ProgramData 'chocolatey\bin'
-            Add-Content -Path $env:GITHUB_PATH -Value $chocoBin
-            $env:PATH = "$chocoBin;$env:PATH"
-          }
           choco --version
           if ($LASTEXITCODE -ne 0) { throw 'choco does not run' }
       - name: Pack, install, run, and uninstall

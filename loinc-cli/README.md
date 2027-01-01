@@ -13,7 +13,7 @@ LOINC-shaped releases to try it all without a LOINC download.
 | [Shell (`cargo-dist`)](https://github.com/loinc-rust/loinc-rust/releases/latest) | macOS, Linux | `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.sh \| sh` |
 | [PowerShell (`cargo-dist`)](https://github.com/loinc-rust/loinc-rust/releases/latest) | Windows | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/loinc-rust/loinc-rust/releases/latest/download/loinc-cli-installer.ps1 \| iex"` |
 | [winget](https://learn.microsoft.com/windows/package-manager/winget/) | Windows | `winget install loinc` (not yet available) |
-| [Chocolatey](https://community.chocolatey.org/packages/loinc) | Windows | `choco install loinc` (not yet available) |
+| [Chocolatey](https://community.chocolatey.org/packages/loinc) | Windows | `choco install loinc` |
 | [Scoop](https://scoop.sh) | Windows | `scoop bucket add loinc-rust https://github.com/loinc-rust/scoop-bucket && scoop install loinc-rust/loinc` |
 | [Cargo](https://doc.rust-lang.org/cargo/) | any, with Rust | `cargo install loinc-cli` |
 
@@ -32,8 +32,8 @@ sudo apt update
 sudo apt install loinc
 ```
 
-**winget and Chocolatey are not yet available.** Both need repository
-approval first. Until then, use the PowerShell installer or Cargo on Windows.
+**winget is not yet available.** It needs repository approval first. Until
+then, use Chocolatey, Scoop, the PowerShell installer or Cargo on Windows.
 
 | | Upgrade | Uninstall |
 |---|---|---|

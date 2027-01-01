@@ -85,12 +85,44 @@ case "$(basename "$engine")" in
     *) echo "error: only podman is supported (got $engine; spec/containerization-with-podman rule 4)" >&2; exit 1 ;;
 esac
 
-if [ "${CONTAINER_ALLOW_ROOTFUL:-0}" != "1" ]; then
-    rootless=$("$engine" info --format '{{.Host.Security.Rootless}}' 2>/dev/null || echo "unknown")
-    if [ "$rootless" != "true" ]; then
-        echo "error: rootless Podman is required (got Rootless='$rootless')" >&2
-        exit 1
-    fi
+# The provenance records what Podman reports, even when the check is overridden.
+rootless=$("$engine" info --format '{{.Host.Security.Rootless}}' 2>/dev/null || echo "unknown")
+case "$rootless" in
+    true) builder_mode=rootless ;;
+    false) builder_mode=rootful ;;
+    *) builder_mode=unverified ;;
+esac
+if [ "${CONTAINER_ALLOW_ROOTFUL:-0}" != "1" ] && [ "$rootless" != "true" ]; then
+    echo "error: rootless Podman is required (got Rootless='$rootless')" >&2
+    exit 1
+fi
+
+# The commit the provenance names (rule 5): HEAD when every build input matches
+# it, HEAD-dirty when one does not, unknown outside a checkout of this workspace.
+source_commit() {
+    prefix=$(GIT_CONFIG_GLOBAL=/dev/null git rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ] &&
+        head=$(GIT_CONFIG_GLOBAL=/dev/null git rev-parse --verify -q HEAD) || { echo unknown; return; }
+    # The inputs are what .containerignore admits, less what it excludes again.
+    set -f
+    set -- Containerfile .containerignore
+    for path in $(sed -n 's/^!//p' .containerignore | sed 's|/\*\*$||; s|/$||' | sort -u); do
+        set -- "$@" "$path"
+    done
+    for pattern in $(sed -n 's|^\*\*/||p' .containerignore); do
+        set -- "$@" ":(exclude,glob)**/$pattern" ":(exclude,glob)**/$pattern/**"
+    done
+    # Tracked changes, then untracked files, ignored ones included: the build
+    # copies those too. (git status ignores the pathspec for ignored files.)
+    changes=$(GIT_CONFIG_GLOBAL=/dev/null git diff --name-only HEAD -- "$@" &&
+        GIT_CONFIG_GLOBAL=/dev/null git ls-files --others -- "$@") || { echo unknown; return; }
+    if [ -n "$changes" ]; then echo "$head-dirty"; else echo "$head"; fi
+}
+git_commit=$(source_commit)
+if [ -n "${CONTAINER_SIGNING_KEY:-}" ]; then
+    case "$git_commit" in
+        unknown) echo "error: a signed build needs a Git checkout with a commit" >&2; exit 1 ;;
+        *-dirty) echo "error: a signed build is refused: build inputs differ from HEAD (see git status)" >&2; exit 1 ;;
+    esac
 fi
 
 # Workspace version and pinned Rust toolchain.
@@ -218,7 +250,7 @@ jq -e '.components | length >= 8' "$sbom_file" >/dev/null || {
 }
 
 # Emit SLSA v1 in-toto provenance.
-git_commit=$(GIT_CONFIG_GLOBAL=/dev/null git rev-parse HEAD 2>/dev/null || echo "unknown")
+[ "$(source_commit)" = "$git_commit" ] || { echo "error: build inputs changed during the build" >&2; exit 1; }
 build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 if [ -n "${CONTAINER_SOURCE_EPOCH:-}" ]; then
     build_time=$(date -u -d "@$CONTAINER_SOURCE_EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$CONTAINER_SOURCE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
@@ -239,6 +271,7 @@ jq -nR \
     --arg build_time "$build_time" \
     --arg base_image "$base_digest" \
     --arg rust_channel "$rust_channel" \
+    --arg builder_mode "$builder_mode" \
     --arg sbom_name "loinc-${version}.sbom.cdx.json" \
     --arg sbom_sha "$sbom_sha" \
     --arg lock_sha "$lock_sha" \
@@ -270,7 +303,7 @@ jq -nR \
                 ] + (if $offline then [{uri:"podman:build-cache",digest:{sha256:$cache_id}}] else [] end))
             },
             runDetails: {
-                builder: { id: ("podman/rootless/" + $rust_channel) },
+                builder: { id: ("podman/" + $builder_mode + "/" + $rust_channel) },
                 metadata: { finishedOn: $build_time }
             }
         }

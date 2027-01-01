@@ -671,7 +671,7 @@ fn cmd_stats(path: &Path) -> Result<String, CliError> {
     let shown = classes.len().min(TOP_CLASSES);
     let _ = writeln!(out, "classes: {} (top {shown})", classes.len());
     for (k, n) in classes.into_iter().take(TOP_CLASSES) {
-        let _ = writeln!(out, "  {k:<12} {n}");
+        let _ = writeln!(out, "  {:<12} {n}", escape_control(&k));
     }
     Ok(out)
 }

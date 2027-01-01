@@ -112,8 +112,7 @@
 				{
 					"manager": "Chocolatey",
 					"platforms": ["Windows"],
-					"available": false,
-					"note": "Not yet available: use the PowerShell installer or Cargo on Windows until the package is published.",
+					"available": true,
 					"id": "loinc",
 					"install": "choco install loinc",
 					"upgrade": "choco upgrade loinc",

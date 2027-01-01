@@ -195,8 +195,11 @@ security and integrity of this package.
    gh attestation verify loinc-$version-x86_64-pc-windows-msvc.zip -R loinc-rust/loinc-rust
    gh attestation verify loinc-$version-aarch64-pc-windows-msvc.zip -R loinc-rust/loinc-rust
 
-The license texts in tools/LICENSE.txt are copied directly from LICENSE-MIT
-and LICENSE-APACHE in the repository at tag v$version.
+tools/LICENSE.txt holds the repository's LICENSE-MIT and LICENSE-APACHE, copied
+from the checkout that generated this package. Compare them with the files at
+the release tag:
+   $repo/blob/v$version/LICENSE-MIT
+   $repo/blob/v$version/LICENSE-APACHE
 END_VERIFICATION
 
 {

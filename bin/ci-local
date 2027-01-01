@@ -203,7 +203,7 @@ run_rust_all_tests() {
 }
 
 run_rustdoc() {
-    RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
+    RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --all-features
 }
 
 run_site_checks() {
@@ -302,7 +302,7 @@ case "$mode" in
             run_step "cargo test --workspace --all-targets --all-features" run_rust_all_tests
         fi
         run_step "cargo test --workspace --doc" cargo test --workspace --doc
-        run_step "cargo doc --no-deps --workspace" run_rustdoc
+        run_step "cargo doc --no-deps --workspace --all-features" run_rustdoc
         run_step "site checks" run_site_checks
         ;;
     full)
@@ -314,7 +314,7 @@ case "$mode" in
             run_step "cargo test --workspace --all-targets --all-features" run_rust_all_tests
         fi
         run_step "cargo test --workspace --doc" cargo test --workspace --doc
-        run_step "cargo doc --no-deps --workspace" run_rustdoc
+        run_step "cargo doc --no-deps --workspace --all-features" run_rustdoc
         run_step "site full build" run_site_checks
         run_step "MSRV check" run_msrv
         ;;
